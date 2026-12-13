@@ -46,11 +46,11 @@ test('all twenty tracks have finite samples and an AI driver can finish',()=>{
     assert.ok(Math.abs(v.offset)<=track.route.width/2-1);
   }
 });
-test('boost can exceed 300 km/h and collisions keep the vehicle inside barriers',()=>{
+test('high-speed acceleration exceeds 300 km/h and collisions keep the vehicle inside barriers',()=>{
   const track=makeTrack({...tracks.get('b')!.route,anchors:[[139.76,35.58,10],[139.76,35.67,10]]});
   const v=spawn();
   for(let i=1;i<=2200;i++) simulate(v,{...neutral,gas:1},track,cars[2],i);
-  for(let i=2201;i<=2500;i++) simulate(v,{...neutral,gas:1,boost:true},track,cars[2],i);
+  for(let i=2201;i<=2500;i++) simulate(v,{...neutral,gas:1},track,cars[2],i);
   assert.ok(v.speed*3.6>300,String(v.speed*3.6));
   assert.equal(v.gear,7);
   let impact=0;
@@ -253,7 +253,7 @@ test('a faster late crossing cannot steal a win or change the order behind it',(
   assert.ok(c.s>d.s);
 });
 
-test('boost release preserves momentum and lifting into a bend initiates slip',()=>{
+test('throttle lift preserves momentum and initiates automatic drift in a bend',()=>{
   const track=tracks.get('b')!;
   const car=cars[0];
   const v={...spawn(),speed:car.top+11,throttle:1,steer:.18};

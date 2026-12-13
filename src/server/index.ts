@@ -78,7 +78,7 @@ function clean(value:unknown,max:number) {
 }
 function inputFrom(p:Record<string,unknown>):Input {
   const number=(key:string,min:number,max:number) => typeof p[key]==='number' && Number.isFinite(p[key]) ? clamp(p[key],min,max) : 0;
-  return {gas:number('gas',0,1),brake:number('brake',0,1),steer:number('steer',-1,1),boost:p.boost===true,lights:p.lights!==false,
+  return {gas:number('gas',0,1),brake:number('brake',0,1),steer:number('steer',-1,1),lights:p.lights!==false,
     manual:p.manual===true,gearUp:p.gearUp===true,gearDown:p.gearDown===true};
 }
 const emotes=['👍','⚡','🌙','🏁'];

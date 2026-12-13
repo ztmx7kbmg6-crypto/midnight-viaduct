@@ -33,17 +33,17 @@ export const cars = [
   { id:'yellow-sports-car', name:'Yellow Sports', type:'RWD · SPORT', color:0xffb210, top:92, power:9.26, grip:1.04 },
 ];
 export type Car = typeof cars[number];
-export interface Input { gas:number; brake:number; steer:number; boost:boolean; lights:boolean; manual:boolean; gearUp:boolean; gearDown:boolean }
-export const neutral: Input = { gas:0,brake:0,steer:0,boost:false,lights:true,manual:false,gearUp:false,gearDown:false };
+export interface Input { gas:number; brake:number; steer:number; lights:boolean; manual:boolean; gearUp:boolean; gearDown:boolean }
+export const neutral: Input = { gas:0,brake:0,steer:0,lights:true,manual:false,gearUp:false,gearDown:false };
 export interface State {
   direction:number; s:number; offset:number; speed:number; slip:number; yaw:number; steer:number; rpm:number; gear:number;
-  boost:number; boosting:boolean; braking:boolean; lights:boolean; pitch:number; roll:number; heave:number;
+  braking:boolean; lights:boolean; pitch:number; roll:number; heave:number;
   bounce:number; impact:number; panel:number; damage:number; dents:[number,number,number,number]; heat:number; slide:number; throttle:number; shiftCooldown:number; finish:number;
 }
 export const clamp = (n:number,min:number,max:number) => Math.max(min,Math.min(max,n));
 export function spawn(slot=0): State {
   return {direction:0,s:25-Math.floor(slot/2)*6,offset:slot%2 ? 2.2 : -2.2,speed:0,slip:0,yaw:0,steer:0,rpm:950,gear:1,
-    boost:1,boosting:false,braking:false,lights:true,pitch:0,roll:0,heave:0,bounce:0,impact:0,panel:2,damage:0,dents:[0,0,0,0],heat:0,slide:0,throttle:0,shiftCooldown:0,finish:0};
+    braking:false,lights:true,pitch:0,roll:0,heave:0,bounce:0,impact:0,panel:2,damage:0,dents:[0,0,0,0],heat:0,slide:0,throttle:0,shiftCooldown:0,finish:0};
 }
 
 export const finishDistance = (track:Track) => track.length - (track.closed ? 0 : 12);
@@ -54,8 +54,6 @@ export function simulate(v:State,input:Input,track:Track,car:Car,tick:number,wet
   const steering = input.steer;
   v.steer += (steering-v.steer) * (steering===0?.32:.155);
   const gas = v.finish ? Math.min(input.gas,0.25) : input.gas;
-  v.boosting = false;
-  v.boost = 1;
   v.shiftCooldown=Math.max(0,v.shiftCooldown-STEP);
   if(input.manual){
     if(v.shiftCooldown===0){
@@ -188,7 +186,7 @@ export function aiInput(v:State,track:Track,lane:number,pace:number,wet=false):I
   const err=angleDifference(track.at(v.s).heading+v.direction,bearing);
   const steer=clamp(Math.atan(5.34*Math.sin(err)/look)/wheelAngle(1,v.speed)*1.18,-1,1);
   return {gas:clamp((target-v.speed)*.33+.55,0,1),brake:clamp((v.speed-target)*.32,0,1),
-    steer,boost:target>v.speed+5&&v.speed>19&&Math.abs(steer)<.45,lights:true,manual:false,gearUp:false,gearDown:false};
+    steer,lights:true,manual:false,gearUp:false,gearDown:false};
 }
 
 export interface Driver { vote?:string; day?:boolean; id:string; name:string; car:number; slot:number; ack:number; state:State }

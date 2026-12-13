@@ -20,14 +20,14 @@ try{
     page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
     page.on('response',response=>{if(response.status()>=400)errors.push(`${response.status()} ${response.url()}`);});
     await page.goto(url+'/?quality=low',{waitUntil:'networkidle'});
-    await page.locator('#transmission').selectOption('manual');
-    await page.locator('.route[data-id="iroha"]').click();
-    await page.locator('#launch').tap();
+    await page.locator('[data-car="2"]').click();
+    await page.locator('.route[data-id="b-2"]').click();
+    await page.locator('#setup-launch').tap();
     const gas=page.locator('#touch [data-key="gas"]');
     const left=page.locator('#touch [data-key="left"]');
     await gas.waitFor({state:'visible'});
     assert.ok(await page.locator('#mirror').isVisible(),`${device.name}: rear-view mirror should be visible`);
-    assert.ok(await page.locator('#gear-controls').isVisible(),`${device.name}: manual shifters should be visible`);
+    assert.equal(await page.locator('#gear-controls').isVisible(),false,`${device.name}: the selected automatic transmission should hide manual shifters`);
     const viewport=await page.evaluate(()=>({width:innerWidth,height:innerHeight}));
     assert.ok(viewport.width>viewport.height,`${device.name}: expected landscape viewport`);
     const controls=await page.locator('#touch').boundingBox();
@@ -48,13 +48,10 @@ try{
       await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
       await page.waitForFunction(selector=>!document.querySelector(selector)?.classList.contains('pressed'),locator===gas?'#touch [data-key="gas"]':'#touch [data-key="left"]');
     };
-    await touchHold(gas,7,500);
-    await page.waitForFunction(()=>Number(document.querySelector('#speed').textContent)>24,null,{timeout:30000});
-    await touchHold(left,8,450);
-    await page.locator('#gear-controls [data-key="shiftUp"]').tap();
-    await page.waitForFunction(()=>document.querySelector('#gear').textContent==='2',null,{timeout:7000});
+    await touchHold(gas,8,10500);
+    await touchHold(left,8,160);
     const speedKmh=Number(await page.locator('#speed').textContent());
-    assert.ok(speedKmh>0,`${device.name}: touch input should leave the car moving`);
+    assert.ok(speedKmh>150,`${device.name}: mobile high-speed input should exceed 150 km/h, measured ${speedKmh}`);
     const frameStats=await page.evaluate(async()=>{
       const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
       for(let i=0;i<12;i++)await frame();
@@ -69,6 +66,10 @@ try{
       const ext=gl.getExtension('WEBGL_debug_renderer_info');
       return ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);
     });
+    if(!/SwiftShader/i.test(gpu)){
+      assert.ok(frameStats.fps>=30,`${device.name}: accelerated GPU should sustain 30 fps, measured ${frameStats.fps}`);
+      assert.ok(frameStats.p95FrameMs<=33.4,`${device.name}: p95 frame time should remain under 33.4 ms`);
+    }
     const report={device:device.name,speedKmh,gear:await page.locator('#gear').textContent(),weather:await page.locator('#weather').textContent(),preset:await page.locator('#quality').inputValue(),...frameStats,gpu};
     assert.deepEqual(errors,[],`${device.name}: browser errors`);
     reports.push(report);

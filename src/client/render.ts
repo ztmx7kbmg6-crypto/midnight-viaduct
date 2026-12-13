@@ -12,15 +12,21 @@ import type { Track } from '../shared/tracks.js';
 
 const assetBase=import.meta.env.BASE_URL;
 const glowShader={
-  uniforms:{tDiffuse:{value:null},pace:{value:0},nitro:{value:0},focus:{value:new T.Vector2(.5,.49)}},
+  uniforms:{tDiffuse:{value:null},pace:{value:0},lowCost:{value:0},focus:{value:new T.Vector2(.5,.49)}},
   vertexShader:`varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-  fragmentShader:`uniform sampler2D tDiffuse; uniform float pace,nitro; uniform vec2 focus; varying vec2 vUv;
+  fragmentShader:`uniform sampler2D tDiffuse; uniform float pace,lowCost; uniform vec2 focus; varying vec2 vUv;
     void main(){
       vec2 vec=vUv-focus;
       float edge=smoothstep(.16,.66,length(vec));
-      float strength=(pace*.055+nitro*.046)*edge;
-      vec3 c=texture2D(tDiffuse,vUv).rgb*.32;
-      for(int i=1;i<5;i++){float t=float(i)*.25;c+=texture2D(tDiffuse,vUv-vec*t*strength).rgb*.17;}
+      float strength=pace*.055*edge;
+      vec3 center=texture2D(tDiffuse,vUv).rgb;
+      vec3 c=center;
+      if(lowCost>.5){
+        if(pace>.24)c=mix(center,texture2D(tDiffuse,vUv-vec*strength).rgb,.25);
+      }else{
+        c=center*.32;
+        for(int i=1;i<5;i++){float t=float(i)*.25;c+=texture2D(tDiffuse,vUv-vec*t*strength).rgb*.17;}
+      }
       float fringe=smoothstep(.63,.9,pace)*edge*.004;
       c.r+=.28*(texture2D(tDiffuse,vUv+vec*fringe).r-texture2D(tDiffuse,vUv).r);
       c.b+=.28*(texture2D(tDiffuse,vUv-vec*fringe).b-texture2D(tDiffuse,vUv).b);
@@ -171,7 +177,7 @@ export class GameRender {
   private lastParticle=0;
   private track!:Track;
   private rear=new T.PerspectiveCamera(22,4.4,.25,330);
-  private rearBuffer=new T.WebGLRenderTarget(528,120,{type:T.HalfFloatType});
+  private rearBuffer=new T.WebGLRenderTarget(352,80,{type:T.HalfFloatType});
   private screen=new T.OrthographicCamera(-1,1,1,-1,0,2);
   private display=new T.Mesh(new T.PlaneGeometry(2,2),new T.MeshBasicMaterial({map:this.rearBuffer.texture,side:T.DoubleSide}));
   private mirror=document.getElementById('mirror')!;
@@ -298,6 +304,8 @@ export class GameRender {
     this.simple=new RenderPass(this.scene,this.camera);
     this.bloom=new UnrealBloomPass(new T.Vector2(1,1),.44,.32,1.02);
     this.speedPass=new ShaderPass(glowShader);
+    this.bloom.enabled=!this.quick;
+    this.speedPass.uniforms.lowCost.value=Number(this.quick);
     this.composer.addPass(this.simple);
     this.composer.addPass(this.bloom);
     this.composer.addPass(this.speedPass);
@@ -333,6 +341,8 @@ export class GameRender {
     this.quick=value==='performance';
     this.ultra=value==='ultra';
     this.quality=!this.quick;
+    this.bloom.enabled=!this.quick;
+    this.speedPass.uniforms.lowCost.value=Number(this.quick);
     if(this.quick&&!wasQuick)for(const {vehicle} of this.visual.values())vehicle.frame.traverse(o=>{
       if(o instanceof T.Mesh&&o.material instanceof T.MeshPhysicalMaterial&&o.material.envMap===this.capture.texture){
         o.material.envMap=null;o.material.needsUpdate=true;
@@ -441,7 +451,7 @@ export class GameRender {
     }
     this.previousCar.copy(car);
     this.camera.lookAt(this.focus);
-    const fov=(menu ? 54 : [53,66,72][cameraMode])+pace*14+(local.state.boosting ? 4 : 0);
+    const fov=(menu ? 54 : [53,66,72][cameraMode])+pace*14;
     if(Math.abs(this.camera.fov-fov)>.10){this.camera.fov+=.12*(fov-this.camera.fov); this.camera.updateProjectionMatrix();}
     this.sky.position.copy(this.camera.position);
     this.headlight.local.copy(car).y+=.57;
@@ -454,7 +464,6 @@ export class GameRender {
     if(time-this.lastCity>200){this.city?.update(p.x,p.z); this.lastCity=time;}
     this.particles.update(dt,this.pixelScale);
     this.speedPass.uniforms.pace.value=menu ? 0 : pace;
-    this.speedPass.uniforms.nitro.value=menu ? 0 : Number(local.state.boosting);
     if(this.world){
       const distanceLimit=this.daylight?1500:870;
       for(const {chunk,center} of this.world.sections){

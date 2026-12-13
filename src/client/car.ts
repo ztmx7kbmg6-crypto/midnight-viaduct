@@ -54,7 +54,6 @@ export class VisualCar {
   private brake=light(0xff131e,2.9);
   private brakeGlows:T.MeshBasicMaterial[]=[];
   private head=light(0xd1edff,3.6);
-  private flames:T.Mesh[]=[];
   private shadow:T.Mesh;
   private rotor=metal(0x605e58,.81,.31);
   private dents={value:new T.Vector4()};
@@ -201,8 +200,6 @@ export class VisualCar {
       const glow=new T.MeshBasicMaterial({map:redGlow,transparent:true,opacity:.27,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide});
       this.brakeGlows.push(glow);
       mesh(this.frame,new T.PlaneGeometry(1.3,.65),glow,sign*.67,.635,-2.30).rotation.y=Math.PI;
-      const flame=mesh(this.frame,new T.ConeGeometry(.12,.88,8),light(0x4389ff,4),sign*.64,.31,-2.64);
-      flame.rotation.x=-Math.PI/2; this.flames.push(flame);
       for (const z of [-1.38,1.35]) {
         const wheel=new T.Group(), spin=new T.Group();
         wheel.position.set(sign*.98,.38,z); this.frame.add(wheel); wheel.add(spin);
@@ -234,7 +231,7 @@ export class VisualCar {
         const disc=mesh(wheel,discGeometry,this.rotor,0,0,0);
         disc.geometry=discGeometry.clone();
       }
-      for(const child of this.frame.children)child.visible=this.flames.includes(child as T.Mesh);
+      for(const child of this.frame.children)child.visible=false;
       this.frame.add(model.root);
     }).catch(error=>console.error(cfg.id,error));
   }
@@ -267,7 +264,6 @@ export class VisualCar {
     this.brake.color.setHex(0xff1728).multiplyScalar(v.braking ? 5 : v.lights ? 2.7 : .25);
     this.head.color.setHex(0xc7e9ff).multiplyScalar(v.lights ? 3.3 : .08);
     for (const glow of this.brakeGlows) glow.opacity=v.braking ? .65 : v.lights ? .3 : 0;
-    for (const flame of this.flames) { flame.visible=v.boosting; flame.scale.y=.58+Math.sin(elapsed*81)*.28; }
     return p;
   }
   dispose() {
