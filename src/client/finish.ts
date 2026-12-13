@@ -7,6 +7,7 @@ import {normalizeVehicle} from './vehicle-transform.js';
 const decoder=new DRACOLoader().setDecoderPath(DRACO_GLTF_CONFIG).setWorkerLimit(2);
 const loader=new GLTFLoader().setDRACOLoader(decoder);
 const assetBase=import.meta.env.BASE_URL;
+const vehicleAssets:Record<string,string>={ray:'1970s-japanese-coupe',zen:'1980s-wedge-sports-car',oni:'1990s-supercar'};
 function pattern(carbon:boolean,rough=false){
   const size=512;
   const data=new Uint8Array(size*size*4);
@@ -47,10 +48,11 @@ export function release(root:T.Object3D){
   });
 }
 export async function vehicle(id:string,color:number){
-  const root=(await loader.loadAsync(assetBase+'vehicles/'+id+'.glb')).scene;
-  const scan=['db11','g500','4runner','mustang-scan'].includes(id);
-  const real=['458','g500','4runner','mustang-scan'].includes(id);
-  normalizeVehicle(root,id);
+  const asset=vehicleAssets[id]??id;
+  const root=(await loader.loadAsync(assetBase+'vehicles/'+asset+'.glb')).scene;
+  const scan=['db11','g500','4runner','mustang-scan'].includes(asset);
+  const real=['458','g500','4runner','mustang-scan'].includes(asset);
+  normalizeVehicle(root,asset);
   const wheels:T.Object3D[]=[];
   const rears:T.MeshPhysicalMaterial[]=[], fronts:T.MeshPhysicalMaterial[]=[];
   root.traverse(o=>{
@@ -77,13 +79,13 @@ export async function vehicle(id:string,color:number){
     }else if(o.name==='glass'){
       o.material=new T.MeshPhysicalMaterial({color:0x8299b1,roughness:.07,ior:1.52,transmission:.68,thickness:.015});
     }else if(m.name==='Carbon_Fiber')o.material=carbon();
-    else if(id==='458'&&/Taillight_Glass|Projector_Glass/.test(m.name)){
+    else if(asset==='458'&&/Taillight_Glass|Projector_Glass/.test(m.name)){
       const rear=m.name==='Taillight_Glass';
       const lens=new T.MeshPhysicalMaterial({color:rear?0xb51219:0xf3faff,transmission:.56,ior:1.5,roughness:.08,emissive:rear?0xff0310:0xcceaff});
       (rear?rears:fronts).push(lens);
       o.material=lens;
     }
   });
-  if(!real)rigCoupe(root,id,wheels,rears,fronts);
+  if(!real)rigCoupe(root,asset,wheels,rears,fronts);
   return {root,wheels,rears,fronts};
 }

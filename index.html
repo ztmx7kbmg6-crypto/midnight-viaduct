@@ -39,9 +39,10 @@
         <div id="keyboard">WASD / 矢印 操作 <i></i> ドリフト AUTO <i></i> Q/E 変速 <i></i> C カメラ</div>
       </div>
       <div id="notice" role="status" hidden></div>
+      <div id="startup-status" role="status" aria-live="polite" hidden><i></i><span>3Dシーンを準備しています…</span></div>
     </div>
     <section class="selectors" id="selectors" aria-label="レース設定">
-      <div class="setup-stage"><small>STEP 01</small><div class="select-head"><h2>マシンを選択</h2><span id="car-spec"></span></div><div class="garage"><div id="cars" aria-label="車両"></div></div></div>
+      <div class="setup-stage"><small>STEP 01</small><div class="select-head"><h2>マシンを選択</h2><span id="car-spec"></span></div><div class="garage-preview"><canvas id="car-preview" aria-label="選択した車を真横から見た3Dモデル"></canvas><span class="garage-view-label">3D SIDE VIEW</span><b id="garage-car-name">458 Italia</b></div><div class="garage"><div id="cars" aria-label="車両"></div></div></div>
       <div class="setup-options">
         <section class="setup-stage"><small>STEP 02</small><h2>トランスミッション</h2><div class="transmission-choice"><label><input type="radio" name="transmission" value="auto" checked><span><b>AT</b><strong>AUTO</strong><small>自動変速</small></span></label><label><input type="radio" name="transmission" value="manual"><span><b>MT</b><strong>MANUAL</strong><small>シフト操作</small></span></label></div></section>
         <section class="setup-stage"><small>STEP 03</small><div class="select-head"><h2>コースを選択</h2><span id="route-meta"></span></div><div id="routes" class="routes" aria-label="コース"></div></section>

@@ -7,6 +7,30 @@ import { finishFrame,resolveContacts, STEP, cars, clamp, aiInput, finishDistance
 
 function el<T extends HTMLElement=HTMLElement>(id:string):T {return document.getElementById(id) as T;}
 let renderer:GameRender|null=null, rendererLoad:Promise<GameRender|null>|undefined;
+let garagePreview:import('./garage-preview.js').GaragePreview|null=null;
+let garagePreviewModule:Promise<typeof import('./garage-preview.js')>|undefined;
+let garagePreviewRequest=0;
+let garagePreviewEnabled=false;
+function previewCar(index:number){
+  if(!garagePreviewEnabled)return;
+  const request=++garagePreviewRequest;
+  if(garagePreview){void garagePreview.select(index);return;}
+  garagePreviewModule??=import('./garage-preview.js');
+  void garagePreviewModule.then(({GaragePreview})=>{
+    if(request!==garagePreviewRequest||garagePreview)return;
+    garagePreview=new GaragePreview(el<HTMLCanvasElement>('car-preview'));
+    void garagePreview.select(index);
+  }).catch(error=>console.error('3D garage preview unavailable',error));
+}
+function releaseGaragePreview(){
+  garagePreviewEnabled=false;
+  garagePreviewRequest++;
+  garagePreview?.dispose();garagePreview=null;
+}
+const garageObserver=new IntersectionObserver(entries=>{
+  if(entries.some(entry=>entry.isIntersecting)){garagePreviewEnabled=true;previewCar(car);}
+});
+garageObserver.observe(el('selectors'));
 function ensureRenderer():Promise<GameRender|null>{
   if(renderer)return Promise.resolve(renderer);
   if(rendererLoad)return rendererLoad;
@@ -85,10 +109,6 @@ for(const row of routes) {
 for(const [i,c] of cars.entries()) {
   const button=document.createElement('button');
   button.className='car-choice'; button.dataset.car=String(i);
-  const picture=document.createElement('img');picture.alt='';picture.loading='lazy';picture.decoding='async';
-  const paint='#'+c.color.toString(16).padStart(6,'0');
-  const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 150"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="${paint}"/><stop offset="1" stop-color="#11151d"/></linearGradient></defs><ellipse cx="209" cy="125" rx="178" ry="12" fill="#0009"/><path d="M37 103 53 77q7-12 28-16l71-12 42-27q12-8 30-8h49q23 0 39 15l37 31 28 8q14 4 19 17l6 18-19 12H52l-17-8z" fill="url(#g)" stroke="#ffffffbb" stroke-width="3"/><path d="m157 58 43-25q9-5 22-5h48q17 0 28 12l19 22z" fill="#111a26" stroke="#c8e3f255" stroke-width="3"/><path d="M45 96h326" stroke="#fff8" stroke-width="2"/><path d="M42 83h24m287 0h23" stroke="#fff4" stroke-width="7"/><circle cx="109" cy="111" r="23" fill="#090a0c" stroke="#69727b" stroke-width="5"/><circle cx="317" cy="111" r="23" fill="#090a0c" stroke="#69727b" stroke-width="5"/><circle cx="109" cy="111" r="10" fill="#b2bbc2"/><circle cx="317" cy="111" r="10" fill="#b2bbc2"/></svg>`;
-  picture.src='data:image/svg+xml,'+encodeURIComponent(svg);button.append(picture);
   const dot=document.createElement('i');dot.style.setProperty('--paint','#'+c.color.toString(16).padStart(6,'0'));
   const name=document.createElement('b');name.textContent=c.name;const type=document.createElement('small');type.textContent=c.type;
   button.append(dot,name,type); button.onclick=()=>setCar(i);
@@ -109,6 +129,7 @@ function setCar(next:number) {
   for(const btn of document.querySelectorAll<HTMLButtonElement>('.car-choice')) btn.setAttribute('aria-pressed',String(Number(btn.dataset.car)===car));
   el('car-spec').textContent=cars[car].type+'   /   '+Math.round(cars[car].top*3.6)+' KM/H';
   selection();
+  previewCar(next);
 }
 function radioSetting(name:'day'|'transmission',initial:string){
   let callback:(()=>void)|undefined;
@@ -168,7 +189,7 @@ function preferLandscape(){
   if(!matchMedia('(pointer:coarse)').matches)return;
   try{const orientation=screen.orientation as ScreenOrientation & {lock?:(value:string)=>Promise<void>};if(typeof orientation.lock==='function')void orientation.lock('landscape').catch(()=>{});}catch{/* CSS keeps the interface usable when the browser blocks orientation locking. */}
 }
-el('launch').onclick=()=>{preferLandscape();if(onlinePreferred)showLobby();else el('selectors').scrollIntoView({behavior:'smooth',block:'start'});};
+el('launch').onclick=()=>{preferLandscape();if(onlinePreferred)showLobby();else{garagePreviewEnabled=true;previewCar(car);el('selectors').scrollIntoView({behavior:'smooth',block:'start'});}};
 el('setup-launch').onclick=()=>{preferLandscape();if(onlinePreferred)showLobby();else startSolo();};
 el('exit').onclick=()=>void exitRace();
 el('results-exit').onclick=()=>void exitRace();
@@ -196,9 +217,17 @@ el('help').onclick=()=>showInfo('操作方法','<ul><li>W / ↑ アクセル、S
 el('credits').onclick=()=>showInfo('クレジット','<p>Snowy Aston Martin V12 DB11 by <a href="https://sketchfab.com/3d-models/snowy-aston-martin-v12-db11-low-poly-3d-scan-9153b5c077804cffa3edc76f7e05a841">Sircher</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> via <a href="https://huggingface.co/datasets/allenai/objaverse">Objaverse</a>（座標、車輪、灯火、材質を加工）</p><p>Ferrari 458 Italia by <a href="https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6">vicent091036</a> via Three.js · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>（塗装、照明、縮尺を変更）</p><p>スキャン車。Mercedes-Benz G500 (2018) by arttujulin, Toyota 4Runner by alban, Mustang by alban. Sketchfab / Objaverse, CC BY 4.0（車輪、縮尺、塗装を加工）。</p><p><a href="https://sketchfab.com/3d-models/mercedes-benz-g500-2018-40570e04d85642c886b0ff64ca9b44dd">G500</a> · <a href="https://sketchfab.com/3d-models/day-57-toyota-4runner-83a93bf7d87d4b21aae16a65b9014f65">4Runner</a> · <a href="https://sketchfab.com/3d-models/day-124-mustang-d4074b785cf04718b1f91326779ac16e">Mustang</a></p><p><a href="https://mint.gg/free-3d-models/collection/sports-cars-and-supercars/realistic">Mint</a> 車両20台・Poly Haven 素材（CC0）</p><p>Engine loops: “Car Engine - Idle / Cruising / High Revs / Turbo” by <a href="https://vinish.dev/free-sound-effects/car-engine-loops">vinish.dev</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>; loops are pitch-shifted and mixed dynamically.</p><p>国土交通省 Project PLATEAU の3D都市モデルを加工して使用。首都高3コースと箱根の一部の建物にPLATEAUを、峠の背景地形に国土地理院の標高タイルを使用。道路中心線は <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>（OSRM経由、ODbL 1.0）を使用し、コーナーと勾配を調整。<a href="/roads.json" download>加工済み道路データ</a>。</p><p><a href="https://maps.gsi.go.jp/development/ichiran.html#dem" target="_blank" rel="noopener">国土地理院の標高タイル</a> · <a href="https://www.mlit.go.jp/plateau/site-policy/" target="_blank" rel="noopener">Project PLATEAU サイトポリシー</a></p>');
 function showInfo(title:string, html:string){el('info-title').textContent=title;el('info-body').innerHTML=html;info.showModal();}
 function startSolo() {
+  if(startingSolo)return;
+  startingSolo=true;
   preferLandscape();
-  void startSoloWhenReady();
+  const button=el<HTMLButtonElement>('setup-launch');button.disabled=true;button.textContent='開始中… 3Dシーンを準備しています';
+  el('startup-status').hidden=false;
+  releaseGaragePreview();
+  void startSoloWhenReady().finally(()=>{
+    startingSolo=false;button.disabled=false;button.textContent='選択した設定でスタート　↗';el('startup-status').hidden=true;
+  });
 }
+let startingSolo=false;
 async function startSoloWhenReady(){
   if(!await ensureRenderer()){toast('WebGL 2が利用できないため、レースを開始できません。');return;}
   if(room){send({type:'leave'});room=undefined;updateLobby();}
@@ -241,7 +270,16 @@ el('close-room').onclick=()=>roomDialog.close();
 el('leave-room').onclick=()=>send({type:'leave'});
 el('create').onclick=()=>{preferLandscape();void join(false);};
 el('join').onclick=()=>{preferLandscape();void join(true);};
-el('start-room').onclick=()=>{preferLandscape();send({type:'start'});};
+let waitingForRoomStart=false,roomStartTimer=0;
+el('start-room').onclick=()=>{
+  if(waitingForRoomStart)return;
+  preferLandscape();waitingForRoomStart=true;
+  const button=el<HTMLButtonElement>('start-room');button.disabled=true;button.textContent='開始中…';
+  el('room-error').textContent='対戦を開始しています。画面が切り替わるまでお待ちください。';
+  send({type:'start'});
+  window.clearTimeout(roomStartTimer);
+  roomStartTimer=window.setTimeout(()=>{if(waitingForRoomStart){waitingForRoomStart=false;button.disabled=false;button.textContent='レースを開始 ↗';el('room-error').textContent='開始応答がありません。通信状態を確認してから、もう一度お試しください。';}},15000);
+};
 el('copy-code').onclick=async()=>{
   if(!room) return;
   try{await navigator.clipboard.writeText(room.code);toast('ルームコードをコピーしました。');}catch{el('room-error').textContent='ルームコード '+room.code+' を共有してください。';}
@@ -294,7 +332,8 @@ function updateLobby(){
   el('room-code').textContent=room.code;
   const start=el<HTMLButtonElement>('start-room');
   start.hidden=room.phase==='race'||room.phase==='countdown';
-  start.disabled=room.host!==id||room.players.length<2;
+  start.disabled=waitingForRoomStart||room.host!==id||room.players.length<2;
+  start.textContent=waitingForRoomStart?'開始中…':'レースを開始 ↗';
   el('votes').hidden=start.hidden||room.players.length<2;
   el('room-wait').hidden=room.players.length>1||room.phase==='race'||room.phase==='countdown';
   const self=room.players.find(p=>p.id===id);
@@ -306,7 +345,11 @@ function updateLobby(){
 }
 function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:string;message?:string;emote?:boolean}){
   if(msg.type==='hello') id=msg.id!;
-  if(msg.type==='error') el('room-error').textContent=msg.message!;
+  if(msg.type==='error'){
+    el('room-error').textContent=msg.message!;
+    waitingForRoomStart=false;window.clearTimeout(roomStartTimer);
+    const start=el<HTMLButtonElement>('start-room');start.disabled=!room||room.host!==id||room.players.length<2;start.textContent='レースを開始 ↗';
+  }
   if(msg.type==='left'){room=undefined;lastPhase='lobby';updateLobby();if(mode==='online')setMode('menu');}
   if(msg.type==='chat'){
     const log=el('chat-log'),line=document.createElement('div');
@@ -317,13 +360,18 @@ function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:
   }
   if(!msg.room) return;
   room=msg.room;
+  if(room.phase==='countdown'||room.phase==='race'||room.phase==='results'){
+    waitingForRoomStart=false;window.clearTimeout(roomStartTimer);
+  }
   syncTime=performance.now();syncTick=room.tick;
   if(msg.type==='room'||lastPhase!==room.phase)updateLobby();
   if((room.phase==='countdown'||room.phase==='race')&&mode!=='online'){
     day.value=room.day?'day':'night';day.dispatchEvent(new Event('change'));
+    releaseGaragePreview();el('startup-status').hidden=false;el('startup-status').querySelector('span')!.textContent='オンラインレースを準備しています…';
     hideResults();roomDialog.close();setTrack(tracks.get(room.track)!);setMode('online');weather(!!room.wet,room.seed??0);
     history.clear();seq=0;inputs=[];localPrediction=undefined;localDraw=undefined;lights=true;accumulator=0;
     void ensureRenderer().then(result=>{
+      el('startup-status').hidden=true;
       if(!result&&socket?.readyState===WebSocket.OPEN){send({type:'leave'});toast('WebGL 2が利用できないため、ルームを退出しました。');}
     });
   }

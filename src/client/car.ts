@@ -217,7 +217,7 @@ export class VisualCar {
       const patch=mesh(this.shadow,new T.PlaneGeometry(.96,1.44),shadowMat,x,-z,.009);
       patch.renderOrder=1;
     }
-    if(index>=3)void vehicle(cfg.id,cfg.color).then(model=>{
+    void vehicle(cfg.id,cfg.color).then(model=>{
       if(this.retired){release(model.root);return;}
       this.imported=model;
       this.bindPanels(model.root);

@@ -164,7 +164,8 @@ export class GameRender {
   private visual=new Map<string,{vehicle:VisualCar; index:number}>();
   private headlight={local:new T.Vector3(),beam:new T.Vector3(0,0,1),illuminated:{value:1}};
   private particles=new Particles();
-  private spot=new T.SpotLight(0xc2e1ff,1530,115,.41,.85,1.84);
+  private headlights=[new T.SpotLight(0xffe7c9,1050,78,.39,.72,2),new T.SpotLight(0xffe7c9,1050,78,.39,.72,2)];
+  private headlightTargets=[new T.Object3D(),new T.Object3D()];
   private focus=new T.Vector3();
   private previousCar=new T.Vector3();
   private lastWidth=0;
@@ -273,7 +274,8 @@ export class GameRender {
     this.renderer.toneMapping=T.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure=.93;
     this.scene.fog=new T.FogExp2(0x232635,.0034);
-    this.scene.add(this.sky,this.particles.mesh,this.spot,this.spot.target);
+    this.scene.add(this.sky,this.particles.mesh,...this.headlights,...this.headlightTargets);
+    this.headlights.forEach((lamp,i)=>{lamp.target=this.headlightTargets[i];lamp.castShadow=false;});
     this.scene.add(new T.HemisphereLight(0x9aa9df,0x3b2532,1.58));
     const moon=new T.DirectionalLight(0xaeb6f1,1.3); moon.position.set(30,70,-40);
     const warm=new T.DirectionalLight(0xff9b65,1.45); warm.position.set(-45,34,30);
@@ -456,11 +458,17 @@ export class GameRender {
     this.sky.position.copy(this.camera.position);
     this.headlight.local.copy(car).y+=.57;
     this.headlight.beam.set(Math.sin(p.heading),-.032,Math.cos(p.heading)).normalize();
-    this.headlight.illuminated.value=0;
-    this.spot.visible=false;
-    this.spot.position.copy(this.headlight.local).addScaledVector(this.headlight.beam,1.6);
-    this.spot.target.position.copy(this.spot.position).addScaledVector(this.headlight.beam,38);
-    this.spot.target.updateMatrixWorld();
+    const lampsOn=!menu&&!this.daylight&&local.state.lights;
+    this.headlight.illuminated.value=lampsOn?1:0;
+    const across=new T.Vector3(this.headlight.beam.z,0,-this.headlight.beam.x);
+    for(let i=0;i<this.headlights.length;i++){
+      const lamp=this.headlights[i],target=this.headlightTargets[i];
+      lamp.visible=lampsOn;
+      lamp.position.copy(this.headlight.local).addScaledVector(this.headlight.beam,1.35).addScaledVector(across,i===0?-.46:.46);
+      target.position.copy(lamp.position).addScaledVector(this.headlight.beam,44);
+      target.position.y-=.68;
+      target.updateMatrixWorld();
+    }
     if(time-this.lastCity>200){this.city?.update(p.x,p.z); this.lastCity=time;}
     this.particles.update(dt,this.pixelScale);
     this.speedPass.uniforms.pace.value=menu ? 0 : pace;
