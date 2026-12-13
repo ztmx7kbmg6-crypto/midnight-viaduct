@@ -60,6 +60,7 @@ try {
   await p.keyboard.up('ArrowUp');
   await q.bringToFront();
   await q.waitForFunction(()=>document.getElementById('rivals')?.textContent.includes('首都高テスト'));
+  await q.waitForFunction(()=>document.getElementById('weather')?.textContent.length>0);
   assert.equal(await q.locator('#weather').textContent(),await p.locator('#weather').textContent());
   assert.ok(await q.locator('#mirror').isVisible());
   if(screenshots)await q.screenshot({path:screenshots+'/online.png'});

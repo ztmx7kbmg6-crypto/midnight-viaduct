@@ -319,7 +319,7 @@ function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:
   room=msg.room;
   syncTime=performance.now();syncTick=room.tick;
   if(msg.type==='room'||lastPhase!==room.phase)updateLobby();
-  if(room.phase==='countdown'&&(mode!=='online'||lastPhase!=='countdown')){
+  if((room.phase==='countdown'||room.phase==='race')&&mode!=='online'){
     day.value=room.day?'day':'night';day.dispatchEvent(new Event('change'));
     hideResults();roomDialog.close();setTrack(tracks.get(room.track)!);setMode('online');weather(!!room.wet,room.seed??0);
     history.clear();seq=0;inputs=[];localPrediction=undefined;localDraw=undefined;lights=true;accumulator=0;
