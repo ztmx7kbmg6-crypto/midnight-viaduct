@@ -130,8 +130,8 @@ export function hitTraffic(v:State,others:Driver[],track:Track,hits?:Reactions,t
       v.s=b.s+sign*4.54;
       if(closing>0){
         if(sign<0){
-          const momentum=b.speed+closing*.68;
-          v.speed=Math.max(v.speed,momentum);
+          const momentum=b.speed+closing*.42;
+          v.speed=Math.min(v.speed,Math.max(Math.min(12,v.speed),momentum));
         }else v.speed=Math.max(v.speed,b.speed+1);
       }
     }
