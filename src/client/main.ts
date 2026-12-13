@@ -483,7 +483,7 @@ const menuDriver:Driver={id:'showroom',name:'YOU',car:0,slot:0,ack:0,state:spawn
 function renderFrame(now:number) {
   requestAnimationFrame(renderFrame);
   const dt=clamp((now-lastFrame)/1000,0,.12);lastFrame=now;
-  const pulseInterval=room?.host===id?180:350;
+  const pulseInterval=room?.host===id?500:350;
   if(room&&socket?.readyState===WebSocket.OPEN&&now-lastNetworkPulse>=pulseInterval){lastNetworkPulse=now;send({type:'pulse'});}
   let local:Driver|undefined, drivers:Driver[]=[], tick=0;
   if(mode==='menu'){
@@ -496,10 +496,10 @@ function renderFrame(now:number) {
     for(;accumulator>=STEP;accumulator-=STEP)simulateStep();
     if(mode==='solo'){drivers=soloDrivers;local=soloDrivers[0];tick=soloTick;}
     if(mode==='online'&&room){
-      const expected=syncTick+clamp((now-syncTime)/1000*60,0,14);
+      const expected=syncTick+clamp((now-syncTime)/1000*60,0,36);
       tick=(room.phase==='results'?room.tick:expected)-room.start;
       if(localPrediction&&localDraw)localDraw=interpolate(localDraw,localPrediction,1-Math.exp(-dt*20));
-      drivers=room.players.map(p=>({...p,state:p.id===id?localDraw??p.state:remoteState(p,expected-7.5)}));
+      drivers=room.players.map(p=>({...p,state:p.id===id?localDraw??p.state:remoteState(p,expected-24)}));
       local=drivers.find(p=>p.id===id);
     }
   }

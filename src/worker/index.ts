@@ -6,7 +6,7 @@ type Socket=WebSocket&{accept():void};
 type StoredInput={seq:number;input:Input;at:number};
 type Stored={model:RoomState;lastTickAt:number;ended:number;inputs:Record<string,StoredInput>;revision:number};
 type Room={model:RoomState;members:Set<Member>;data:Stored};
-type Member={socket:Socket;id:string;room?:Room;messageAt:number;lastSeq:number;lastSyncAt:number;lastInputAt:number;lastEventId:number};
+type Member={socket:Socket;id:string;room?:Room;messageAt:number;lastSeq:number;lastSyncAt:number;lastInputAt:number;lastEventId:number;pulsePending:boolean};
 interface D1Result {success:boolean;meta:{changes:number};results?:unknown[]}
 interface D1Statement {bind(...values:unknown[]):D1Statement;first<T=Record<string,unknown>>():Promise<T|null>;all<T=Record<string,unknown>>():Promise<{results:T[]}>;run():Promise<D1Result>}
 interface D1Database {prepare(sql:string):D1Statement}
@@ -35,14 +35,14 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
   if(!origin||!(origin===url.origin||origin==='https://ztmx7kbmg6-crypto.github.io'))return new Response('Origin rejected',{status:403});
   const Pair=(globalThis as unknown as {WebSocketPair:new()=>Record<number,WebSocket>}).WebSocketPair;
   const pair=new Pair(),client=pair[0],server=pair[1] as Socket;server.accept();
-  const member:Member={socket:server,id:crypto.randomUUID(),messageAt:0,lastSeq:0,lastSyncAt:0,lastInputAt:0,lastEventId:0};
+    const member:Member={socket:server,id:crypto.randomUUID(),messageAt:0,lastSeq:0,lastSyncAt:0,lastInputAt:0,lastEventId:0,pulsePending:false};
   send(member,{type:'hello',id:member.id});
   server.addEventListener('message',event=>{
     const raw=typeof event.data==='string'?event.data:'';if(raw.length>2048)return;
     let message:Record<string,unknown>;try{const value=JSON.parse(raw);if(!value||typeof value!=='object'||Array.isArray(value))return;message=value;}catch{return;}
     const run=()=>handle(member,message,env.DB).catch(error=>{console.error('room message failed',error instanceof Error?error.message:String(error));fail(member,'ルーム同期に失敗しました。再接続してください。');});
     const code=member.room?.model.code;
-    if(code)void serializeRoom(code,run);else void run();
+    if(code&&!['input','pulse'].includes(String(message.type)))void serializeRoom(code,run);else void run();
   });
   server.addEventListener('close',()=>{void leave(member,env.DB).catch(error=>console.error('room leave failed',error instanceof Error?error.message:String(error)));});server.addEventListener('error',()=>{void leave(member,env.DB).catch(error=>console.error('room leave failed',error instanceof Error?error.message:String(error)));});
   return new Response(null,{status:101,webSocket:client} as ResponseInit&{webSocket:WebSocket});
@@ -112,12 +112,14 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
   await writeInput(db,room.model.code,member.id,seq,inputFrom(msg),now);return;
  }
  if(type==='pulse'){
-  const now=Date.now();if(now-member.lastSyncAt<100)return;member.lastSyncAt=now;
-  const current=await readStored(db,room.model.code);if(!current)return;
-  const data=current.model.host===member.id&&['countdown','race'].includes(current.model.phase)
-    ?await (async()=>{const inputs=await readInputs(db,current.model.code);return mutate(db,current.model.code,d=>{Object.assign(d.inputs,inputs);advance(d,now);});})()
-    :current;
-  if(data){room.data=data;room.model=data.model;send(member,{type:'room',room:data.model});await deliverEvents(member,db,room.model.code);}return;
+  const now=Date.now();if(member.pulsePending||now-member.lastSyncAt<100)return;member.lastSyncAt=now;member.pulsePending=true;
+  try{
+   const current=await readStored(db,room.model.code);if(!current)return;
+   const data=current.model.host===member.id&&['countdown','race'].includes(current.model.phase)
+     ?await (async()=>{const inputs=await readInputs(db,current.model.code);return mutate(db,current.model.code,d=>{Object.assign(d.inputs,inputs);advance(d,now);});})()
+     :current;
+   if(data){room.data=data;room.model=data.model;send(member,{type:'room',room:data.model});await deliverEvents(member,db,room.model.code);}
+  }finally{member.pulsePending=false;}return;
  }
  const latest=await readStored(db,room.model.code);if(!latest)return fail(member,'ルームが終了しました。');
  room.data=latest;room.model=latest.model;
@@ -137,7 +139,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
  }
 }
 function advance(data:Stored,now:number){
- const model=data.model;if(!['countdown','race'].includes(model.phase))return;let count=Math.min(12,Math.floor((now-data.lastTickAt)/stepMs));if(count<1)return;data.lastTickAt+=count*stepMs;
+ const model=data.model;if(!['countdown','race'].includes(model.phase))return;let count=Math.min(60,Math.floor((now-data.lastTickAt)/stepMs));if(count<1)return;data.lastTickAt+=count*stepMs;
  while(count--){model.tick++;if(model.phase==='countdown'&&model.tick>=model.start)model.phase='race';if(model.phase==='race'){
   const track=tracks.get(model.track)!;const elapsed=model.tick-model.start;expireTraffic(model.reactions!,elapsed);const previous=model.players.map(p=>p.state.s);
   for(const p of model.players){const stored=data.inputs[p.id],fresh=stored&&now-stored.at<520;const command=fresh?stored.input:{...neutral,manual:stored?.input.manual??false,lights:stored?.input.lights??true};if(stored)p.ack=stored.seq;simulate(p.state,command,track,cars[p.car],elapsed+1,!!model.wet);hitTraffic(p.state,traffic(track,model.seed!,elapsed,p.state.s,8,model.reactions),track,model.reactions!,elapsed);}
