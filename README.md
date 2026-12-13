@@ -1,0 +1,218 @@
+# Midnight Viaduct
+
+昼夜の首都高と峠を走る、ブラウザ向けストリートレース。5地域20レイアウトと28車種を収録。シングルではAI 4台と走行し、オンラインではルームコードを共有して最大5人で対戦できます。
+
+## 起動
+
+Node.js 22.12以上が必要です。Node.js 24 LTSを推奨します。対応ブラウザはWebGL 2を利用できるものです。
+
+```sh
+npm ci
+npm run dev
+```
+
+[http://localhost:5173](http://localhost:5173) を開きます。メニューで時間帯とAT/MTを選べます。ATは自動変速、MTはQ/Eまたは画面上の−/＋ボタンで変速します。矢印キーまたはWASDで運転し、ステアリング・速度・アクセル操作に応じてドリフトが自動で発生します。Shiftはニトロです。Hはライト、Cはカメラ、Pは画質プリセット切替です。スマートフォンとタブレットでは半透明の画面内ボタンで操舵・加速・制動・変速できます。オンライン走行中はEnterでチャットを開けます。
+
+### 運転と交通
+
+操舵しないと車はワールド座標上の進行方位を保ちます。道路の方向が変わっても車の進行方位は追従しません。速度、前輪角、ホイールベースから旋回を求め、荷重、速度依存のダウンフォース、路面とドリフトの影響で横加速度に上限を設けます。コーナー手前で減速し、曲がり終わる前に舵を戻してください。ゲーム用の簡略モデルで、後退やスピンの自由走行には対応していません。
+
+時間帯は選択式です。天候はスタート時に晴れ乾燥65%、曇り湿潤35%で抽選します。雨粒を描画せず、曇天用HDRI、霧、路面反射、グリップと制動力を切り替えます。ウェットの制動力はドライの約78%です。ミラーは後方専用の低解像度カメラを左右反転して合成します。前方は青、後方は黄色の矢印でライバルの名前とコース上の距離差を表示します。オンラインの名前は入室前に入力でき、ブラウザの保存が有効なら次回も保持します。
+
+一般車は順位に含まれません。2車線の交互スケジュールと共通乱数シードから走行位置を求め、車同士が横並びで峠を塞がない間隔を保ちます。一般車は車線内を小さく左右に動き、近くの車両のみ描画します。接触時はプレイヤー、AI、一般車の速度と車体損傷に反映し、追突ではプレイヤーの慣性を一部残しつつ車体の通過を防ぎます。一般車も短時間押し出され、ブレーキ灯と火花で接触反応を示します。オンラインではサーバーとクライアントで同じ時刻表と天候を使用します。交通車は車種IDから選び、車種カタログの並び替えで選択がずれないようにしています。AIはコーナーの曲率から制動開始点を決め、前走する一般車に応じて目標車線を切り替えます。
+
+### コースと景観
+
+| コース | レース | 景観 |
+| --- | --- | --- |
+| C1 Inner Loop | 1周 | 高架・トンネルとPLATEAUの都心建物 |
+| Bayshore Line | スプリント | 海上橋・長い直線とPLATEAUの湾岸建物 |
+| Daikoku Junction | スプリント | 橋・合流ランプとPLATEAUの横浜建物 |
+| Hakone Gradient | スプリント | 箱根周辺の地形、PLATEAUの一部建物と高低差のある高速区間 |
+| Iroha Switchbacks | スプリント | 日光周辺の地形と連続ヘアピン |
+
+道路の平面線形はOpenStreetMapを基に補間し、トンネル・橋・K1/K5接続ランプ・雪崩防護シェルターの区間もOSMの道路wayタグとchainageに合わせています。山道の小橋は低い桁と橋脚、シェルターは屋根と柱で描画します。根拠となるway IDと区間距離は `data/route-features.json` に記録し、`npm run test:roads` で全区間を照合します。PLATEAUは建物の形状を収録し、夜間の窓・誘導灯・補完建物をプロシージャルに追加しています。車両はオリジナル3台、Mintの創作車20台、458 Italia、DB11・Mercedes G500・Toyota 4Runner・Mustangの4スキャン車、計28台です。走行性能はゲーム用調整値です。
+
+### 線形の出典と再生成
+
+道路データは [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) の [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) に基づき、[OSRM](https://project-osrm.org/) の経路形状から抽出しています。抽出結果は `data/roads.json` に保存済みです。加工済み道路データも同じライセンスで `/roads.json` から取得できます。各座標は経度、緯度、ゲーム内標高の順です。
+
+| ルート | ゲーム内距離 | 採用した区間 |
+|---|---:|---|
+| C1 | 13.77 km | 都心環状線の周回 |
+| 湾岸 | 25.14 km | 湾岸線と並行する国道357号の一部 |
+| 横羽・大黒 | 17.16 km | 羽田線、K1、K5 |
+| 箱根 | 13.74 km | ターンパイク箱根と取付道路 |
+| 第一いろは坂 | 9.23 km | 国道120号の下りと接続区間 |
+| 第二いろは坂 | 12.17 km | 国道120号の上り、明智平バイパスと接続区間 |
+
+逆走と短縮区間を含む20レイアウトです。`npm run test:roads` は各レイアウトの距離、いろは坂のヘアピン数、OSM way参照から派生区間へ投影したトンネル・橋・合流区間、元のOSM/OSRM線に対する中心線の点-線分距離と進行方向、標高の連続性・傾斜を監査します。区間の切り出しはアンカー番号の比率ではなく実距離で行い、上りの短縮ルートも元のOSM chainageに合わせます。現在の最大偏差は都市・箱根が3.3 m、いろは坂が7.1 mです（いろは坂は隣接ヘアピン間隔の調整を含む）。実際の道路規制や交通を再現する用途には使えません。線形更新時は以下を順に実行します。
+
+```sh
+node scripts/roads.mjs
+npm run terrain
+npm run plateau
+npm run test:roads
+npm run test:clearance
+npm test
+npm run build
+```
+
+## 構成
+
+```text
+Browser / Three.js WebGL 2
+  ├─ Vite配信物 / 3Dシーン・HUD・ロビー・Web Audio
+  ├─ 同一オリジンHTTP / 近傍の都市GLB・峠の地形
+  ├─ Client-Side Prediction / 60 Hz入力を再適用
+  └─ WebSocket /race / 20 Hzスナップショットを補間
+       └─ Node.js + ws / 最大5人、60 Hzのサーバーシミュレーション
+
+.
+├── index.html                 ロビー・HUD・リザルト
+├── src/
+│   ├── client/
+│   │   ├── main.ts            UI・ミニマップ・操作・予測・補間
+│   │   ├── render.ts          SSR・ブルーム・速度ブラー・パーティクル
+│   │   ├── scene.ts           路面・高架・建物・地形・チャンク管理
+│   │   ├── car.ts             車体・車輪・ライト・排気エフェクト
+│   │   ├── audio.ts           エンジン・ブースト・風の合成
+│   │   └── style.css          ロビーとレースの見た目
+│   ├── shared/
+│   │   ├── tracks.ts          20レイアウト・距離サンプリング
+│   │   └── physics.ts         車両・AI・通信状態
+│   └── server/index.ts        HTTPとWebSocket・ルーム・チャット
+├── scripts/
+│   ├── plateau.mjs            PLATEAU配信タイルの抽出・変換・圧縮
+│   ├── scans.mjs              CC BY車両スキャンの再取得とDraco圧縮
+│   ├── road-audit.mjs         全ルート距離・いろは坂の連続カーブ監査
+│   ├── terrain.mjs            標高タイルの取得・ゲーム向け地形生成
+│   └── browser-smoke.mjs      本番サーバーに対する操作検証
+├── public/city/               変換済みDraco GLB 503件・出典
+├── public/terrain/            箱根といろは坂の背景メッシュ用格子
+├── tests/game.test.ts         物理・完走・5人接続・6人目の拒否
+└── Dockerfile / compose.yaml / Caddyfile
+```
+
+- 描画はWebGL 2を共通基盤に採用しています。Three.jsのPBRに路面・窓のGLSLを追加し、高品質設定では濡れた路面に半解像度のSSRを合成します。描画エンジンとThree.jsは別のキャッシュ可能なチャンクに分け、ページ表示から400 ms後に先読みします。開始操作が先なら、その時点でロードして準備完了後に走行を始めます。測定したgzipサイズは同期エントリー約137 KB、描画チャンク約130 KB、Three.js約172 KBです。ブルーム、動的FOV、ラジアルブラー、カメラシェイクは速度とブーストに連動します。PERFORMANCEはSSRと動的キューブ撮影を停止し、HDR環境反射を使います。HIGH/ULTRAは街並みの動的反射を更新します。
+- 路面は約144〜288 mの区間単位で構築します。反復する支柱・照明・樹木・補完建物をインスタンス化し、メッシュ境界でフラスタムカリングします。都市モデルは車両周辺の最大24タイルを遅延ロードし、範囲外でGPUリソースを解放します。
+- 走行はコース沿いの距離と横位置を用いるアーケード物理です。タイヤの横滑り、速度依存のダウンフォース、勾配、荷重移動、サスペンションと壁接触を計算します。衝突速度と接触時間からパネル損傷を蓄積し、擦過部は艶が落ち、濃い擦り跡・細い傷・局所変形を描きます。損傷が蓄積すると加速が鈍ります。
+- サーバーが位置、速度、ステアリング、ライト、ブースト、順位とフィニッシュ時刻を決定します。クライアントは確定入力番号までの履歴を除き、残りの入力を再適用します。他車は125 msの補間バッファと短時間の位置外挿で描画します。ルームはプロセス内で保持され、サーバー再起動時に消去されます。
+
+[Three.js WebGLRenderer](https://threejs.org/docs/pages/WebGLRenderer) · [SSRPass](https://threejs.org/docs/pages/SSRPass.html)
+
+## PLATEAU・峠地形の再生成
+
+変換済みデータを同梱しているため、初回起動と本番ビルドは以下のコマンドを省略できます。再生成時は公開データの配信先へのネットワーク接続が必要です。
+
+```sh
+npm run plateau
+npm run terrain
+npm run build
+```
+
+PLATEAUの1コースだけ更新する場合は `npm run plateau -- c1`、`npm run plateau -- b`、`npm run plateau -- daikoku` または `npm run plateau -- hakone` を使用します。
+
+1. 配信サービスが公開する対象自治体・区の建築物LOD1 3D Tilesを解決し、走行線周辺のタイルだけ取得します。
+2. B3DMからGLBとRTC原点を抽出します。ECEF座標をコース原点の東・上・南座標へ変換し、このエリアの標高差を概算補正します。
+3. 元データの建物IDごとに走行線周辺を抽出します。道路との干渉を避けるため、車道に重なる建物のバウンディングボックスを除外します。
+4. Web表示に不要な属性を落とし、モデルごとのローカル原点へ移動します。頂点の統合とDraco再圧縮を行い、内容ハッシュ付きGLBと出典リンクを含むマニフェストを生成します。取得済みのLOD1 B3DMは材料の色・粗さ情報を持つ一方、調査したサンプルにはUVと画像テクスチャがありません。そのため実行時にPoly HavenのCC0 `Concrete Wall 004` の色・法線・粗さテクスチャをトライプラナー投影し、建物の窓内装・反射表現を重ねています。PLATEAU由来の建物形状と、原データ由来ではない表面テクスチャを区別しています。
+5. 箱根・いろは坂の道路縦断は国土地理院のDEM5A/B/C（欠損時DEM10B）に合わせて平滑化し、区間勾配を制限します。確認済みの長いトンネルは旧縦断を保護します。周辺の背景地形はDEM10Bを20 m間隔でサンプリングして格子化し、道路際を滑らかにつなぎます。トンネル内の地上高や構造物の実測標高まではDEM監査で保証しません。走行ルートとミニマップはゲーム独自のデータです。
+
+出典は国土交通省 Project PLATEAUの3D都市モデルおよび国土地理院の標高タイルです。加工した資産には各コースのマニフェストまたは格子JSONに出典を同梱しています。 [PLATEAU配信サービス](https://docs.plateauview.mlit.go.jp/datasets/3d-tiles/) · [PLATEAUサイトポリシー](https://www.mlit.go.jp/plateau/site-policy/) · [地理院タイル一覧](https://maps.gsi.go.jp/development/ichiran.html#dem)
+
+## 本番ビルドと公開
+
+### 公開デモ
+
+GitHub Pages にシングルプレイ版を公開します。`main` への push 後、Actions の「Deploy to GitHub Pages」が完了すると以下でアクセスできます。Pages はNode.js/WebSocketサーバーを実行しないため、公開デモではオンラインロビーを無効にしています。28車種・20レイアウトのシングルプレイとAI対戦は利用できます。
+
+**公開デモ:** https://ztmx7kbmg6-crypto.github.io/midnight-viaduct/
+
+### オンライン対戦サーバー
+
+WebSocket対戦はNode.jsサーバーが必要です。GitHubリポジトリを[Renderに接続](https://render.com/deploy?repo=https://github.com/ztmx7kbmg6-crypto/midnight-viaduct)してBlueprintを適用します。`render.yaml` は無料Web Service、`npm ci`、本番ビルド、`npm start`、`/health`、GitHub PagesからのWebSocket接続許可を設定します。Renderサービスの初回作成はRenderアカウントでの認証が必要です。サービスが作成されたら、GitHubのリポジトリ Settings → Secrets and variables → Actions → Variables に `VITE_ONLINE_ENABLED=true` と `VITE_RACE_SERVER_URL=wss://<Renderが割り当てたホスト>/race` を登録すると、Pages側もオンライン対応で再デプロイされます。Render無料Web Serviceは15分間アクセスがないと停止し、次回アクセス時に約1分の起動待ちが発生します。[無料プランの制約](https://render.com/docs/free)
+
+ローカルで本番サーバーを起動します。
+
+```sh
+npm ci
+npm test
+npm run build
+HOST=127.0.0.1 PORT=5185 npm start
+```
+
+[http://127.0.0.1:5185](http://127.0.0.1:5185) でプレイできます。ヘルスチェックは `curl -fsS http://127.0.0.1:5185/health` です。
+
+Linuxの公開ホストにこのフォルダを配置します。Docker Composeが必要です。利用するDNS名をホストの公開アドレスへ向け、TCP 80と443を開放します。Caddyは証明書を管理し、HTTPとWebSocketの両方を同じ公開オリジンで中継します。 [CaddyのHTTPS](https://caddyserver.com/docs/automatic-https) · [WebSocketの中継](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy)
+
+本番WebSocketは `Origin` を必須とし、`PUBLIC_ORIGINS`（カンマ区切り）または `PUBLIC_ORIGIN` と完全一致する接続だけ受け付けます。Composeでは `https://${RACING_DOMAIN}` を設定します。開発モードは、指定された場合に接続先Hostと一致するOriginを検査します。
+
+```sh
+read -r RACING_DOMAIN
+export RACING_DOMAIN
+docker compose up -d --build
+docker compose ps
+curl -fsS "https://${RACING_DOMAIN}/health"
+```
+
+`read` の実行後は公開するDNS名を入力します。既存のHTTPSプロキシを使う場合、アプリ側の `PUBLIC_ORIGIN` を公開URLに設定し、HTTPと `/race` を同じNode.jsプロセスに向けます。
+
+### ブラウザ検証
+
+```sh
+npx playwright install chromium
+TEST_URL=http://127.0.0.1:5185 npm run test:browser
+```
+
+インストール済みChromeで検証する場合は `CHROME_PATH` に実行ファイルのパスを設定できます。 `SCREENSHOT_DIR` を設定するとスクリーンショットを保存します。
+
+本番成果物の配信経路を確認するには `npm run test:production` を実行します。ビルド後、一時ポートで本番サーバーを起動し、ヘルスチェック、JavaScriptバンドル、PLATEAUタイル、車両・路面素材、WebSocketのOrigin拒否、ルーム作成と終了までを検査してサーバーを停止します。Dockerは不要です。
+
+横向きタッチ走行は、実機相当のChromeデバイスエミュレーションで `CHROME_PATH=... TEST_URL=... npm run test:mobile` を実行します。電話とタブレットの横向きでタッチアクセル、操舵、MT変速、ミラー、計器との重なり、画面内への収まりを検査します。物理端末の描画速度・熱・OS画面回転までは代替しません。
+
+### 追加の素材と描画設定
+
+Poly HavenのCC0素材を同梱。再取得は `node scripts/materials.mjs` で行います。2Kの路面と1Kの鋼板・コンクリートに、それぞれ色、OpenGL法線、粗さを適用します。 [Asphalt 02](https://polyhaven.com/a/asphalt_02) · [Precast Concrete Wall](https://polyhaven.com/a/precast_concrete_wall) · [Metal Plate 02](https://polyhaven.com/a/metal_plate_02) · [Concrete Wall 004](https://polyhaven.com/a/concrete_wall_004) · [利用条件](https://polyhaven.com/license)
+
+画質は画面上部または走行中のPキーで切り替えます。ULTRAはSSR解像度80%、HIGHは50%、PERFORMANCEはSSRを停止して描画解像度を下げます。
+
+### 車両の出典
+
+[Snowy Aston Martin V12 DB11](https://sketchfab.com/3d-models/snowy-aston-martin-v12-db11-low-poly-3d-scan-9153b5c077804cffa3edc76f7e05a841) はSircherが映像から復元した車両です。[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) のモデルを [Objaverse](https://huggingface.co/datasets/allenai/objaverse) 経由で取得し、座標を変換して車輪・灯火・材質を加工しています。雪の付着は元の撮影時のものです。再取得には `node scripts/scan.mjs` を使います。
+
+[458 Italia by vicent091036](https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6) を [Three.jsの配布GLB](https://github.com/mrdoob/three.js/blob/dev/examples/models/gltf/ferrari.glb) から取得。縮尺・マテリアル・灯火を実行時に変更しています。[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
+[Mintのスポーツカー](https://mint.gg/free-3d-models/collection/sports-cars-and-supercars/realistic) はCC0の一体型PBRモデルです。読み込み時に元の車輪部分の三角形を取り除き、車種ごとの車軸位置に可動ホイールを配置します。ヘッドライトとテールランプは車体表面に合わせてLED・反射板・レンズを追加します。再取得には `node scripts/vehicles.mjs` を使用します。各車の性能値はゲーム用に設定しています。
+
+追加のスキャン車は [Mercedes-Benz G500 2018 by arttujulin](https://sketchfab.com/3d-models/mercedes-benz-g500-2018-40570e04d85642c886b0ff64ca9b44dd)、[Toyota 4Runner by alban](https://sketchfab.com/3d-models/day-57-toyota-4runner-83a93bf7d87d4b21aae16a65b9014f65)、[Mustang by alban](https://sketchfab.com/3d-models/day-124-mustang-d4074b785cf04718b1f91326779ac16e) です。Objaverse経由で取得し、CC BY 4.0の作者・タイトル・ライセンスがGLB内のメタデータと一致することを確認してから、Draco圧縮しています。再取得には `npm run scans` を使用します。G500は圧縮後約15 MBです。車両カタログのブラウザ検査は28台の切替・25 GLBのロードを確認します。
+
+### 走行・投票・再戦
+
+旋回中にアクセルを戻すと荷重が前に移り、後輪が滑り始めます。W＋Xで半開にして旋回中の滑りを調節できます。ドリフトは操舵・速度・アクセル操作で自動発生し、専用ドリフトボタンはありません。標準ゲームパッドは左スティックで操舵、RTで加速、LTで制動、Aでニトロ、Y/Xで変速します。MTではギアを保持し、レッドラインで駆動力を制限し、過回転になるシフトダウンを拒否します。走行の参考にしたのは[公式のタイムアタック解説](https://wanganmaxi-official.com/wanganmaxi6rrplus/jp/news/ta-certification-top/01.html)です。挙動の数値は本作独自の設定です。
+
+ルームでは各自が昼夜とコースに投票します。最多票が同数なら候補から抽選し、コース票が全員異なる場合は全20レイアウトから抽選します。先頭車がラインを通過した瞬間に全員の順位が確定します。「ルームに戻る」で接続を維持したまま次のレースに投票できます。
+
+ローカル本番サーバーに対し、5人での決着から再投票・再スタートまでを検証できます。
+
+```sh
+TEST_URL=http://127.0.0.1:5194 npm run test:rematch
+```
+
+### 市街地の描画と検証
+
+昼夜の空と環境光は Poly Haven の [Kloofendal 48d Partly Cloudy Pure Sky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) と [Qwantani Night Pure Sky](https://polyhaven.com/a/qwantani_night_puresky) の1K HDRI（CC0）。上記の素材取得コマンドで再取得できます。C1・大黒の道路際のビル、横断高架、遮音板、導流帯、緩衝ドラムは演出用の生成物で、現地の実測配置とは異なります。高架への分岐はできません。
+
+起動中のサーバーを対象に、Chrome の実行ファイルを CHROME_PATH、接続先を TEST_URL に指定して `node scripts/benchmark.mjs` で短時間の描画負荷、`npm run test:catalog` で28車種と20コースの切替・GLBロード、`npm run test:traffic` でオンライン中の一般車衝突同期を検証できます。ブラウザ検査は `CHROME_PATH` があればそのChromeを使います。ベンチマークは曇天ウェットを固定してSSR負荷を含めます。`npm run test:environment` は昼夜×晴雨4状態を再現し、必要なら `SCREENSHOT_DIR` に画像を保存します。`npm run test:browser` は本番サーバーで表示、操作、WebSocketの2人接続、SSR、タッチ操作を確認します。
+
+### 走行空間の回帰検査
+
+`npm run test:clearance` は全20レイアウトについて道路を約3mごとに区切り、両端25cmを除く幅、路面から高さ0.25〜3.8mの区間ボックスと景観の三角形との交差を調べます。対象はPLATEAUの圧縮GLB、生成ビル、高架桁、背の高い支柱、橋のケーブル、壁、緩衝ドラム、峠の地形と樹木です。交差時はレイアウトID、対象、該当区間数と代表地点（起点からのm）を表示して失敗します。微小な装飾、車体姿勢による接触、道路外での景観同士の重なり、見た目の自然さは対象外です。
+
+`npm run test:roads` は基本5路線といろは坂上りの長さを確認し、20レイアウトの登録数も検査します。いろは坂の中心線は90m窓の強い方向転換を数える幾何学的な目安で、下り25・上り23、計48か所を検出します。道路管理者の標識番号を個別に地理照合した結果ではありません。日光市観光協会は第一・第二いろは坂に合計48か所の急カーブがあると案内しています。[日光市観光協会](https://www.nikko-kankou.org/public/spot/9)
+
+### 追加検証
+
+`node --import tsx scripts/pace.mjs` で一般車ありのAI4台を全20コースの両天候で走らせます。先頭が15分以内にゴールすることを検証します。起動中の本番サーバーを TEST_URL に指定し、`node scripts/driving-check.mjs` で昼夜と路面状態、`node --import tsx scripts/rematch.mjs` で5人の完走判定と同一接続の再戦を確認します。後者は実時間で数分かかります。
+
+追加したCC0素材は [Overcast Soil Pure Sky](https://polyhaven.com/a/overcast_soil_puresky)、[Japanese Cedar Bark](https://polyhaven.com/a/japanese_cedar_bark)、[Forest Ground 04](https://polyhaven.com/a/forest_ground_04)、[Forest Leaves 02](https://polyhaven.com/a/forest_leaves_02) です。都市建物には [Concrete Wall 004](https://polyhaven.com/a/concrete_wall_004) の色・法線・粗さテクスチャを投影します。

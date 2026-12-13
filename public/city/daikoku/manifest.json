@@ -1,0 +1,1088 @@
+{
+  "attribution": "国土交通省 Project PLATEAU 3D都市モデルを加工して使用",
+  "license": "https://www.mlit.go.jp/plateau/site-policy/",
+  "sources": [
+    "https://api.plateauview.mlit.go.jp/datacatalog/3dtiles/13111-bldg-lod1-texture-latest/tileset.json",
+    "https://api.plateauview.mlit.go.jp/datacatalog/3dtiles/14131-bldg-lod1-texture-latest/tileset.json",
+    "https://api.plateauview.mlit.go.jp/datacatalog/3dtiles/14132-bldg-lod1-texture-latest/tileset.json",
+    "https://api.plateauview.mlit.go.jp/datacatalog/3dtiles/14101-bldg-lod1-texture-latest/tileset.json",
+    "https://api.plateauview.mlit.go.jp/datacatalog/3dtiles/14102-bldg-lod1-texture-latest/tileset.json",
+    "https://api.plateauview.mlit.go.jp/datacatalog/3dtiles/14103-bldg-lod1-texture-latest/tileset.json"
+  ],
+  "tiles": [
+    {
+      "file": "tile-00199b43b1835f.glb",
+      "x": 4190,
+      "z": -3059,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data152.b3dm"
+    },
+    {
+      "file": "tile-015c5de12588a0.glb",
+      "x": 5932,
+      "z": -4129,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data113.b3dm"
+    },
+    {
+      "file": "tile-01d43d88811ebe.glb",
+      "x": 6365,
+      "z": -4207,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data87.b3dm"
+    },
+    {
+      "file": "tile-020476a1fd7954.glb",
+      "x": 2388,
+      "z": 1330,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data157.b3dm"
+    },
+    {
+      "file": "tile-02f86705cd4fce.glb",
+      "x": 8919,
+      "z": -9502,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data376.b3dm"
+    },
+    {
+      "file": "tile-03a874ae26e810.glb",
+      "x": 7886,
+      "z": -10194,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data372.b3dm"
+    },
+    {
+      "file": "tile-0585b4dbf3fc02.glb",
+      "x": 7853,
+      "z": -11435,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data91.b3dm"
+    },
+    {
+      "file": "tile-06348d8c15d989.glb",
+      "x": 1377,
+      "z": -83,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data196.b3dm"
+    },
+    {
+      "file": "tile-0657aa908010e8.glb",
+      "x": 2518,
+      "z": -1890,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data136.b3dm"
+    },
+    {
+      "file": "tile-071c4b04856369.glb",
+      "x": 7963,
+      "z": -6114,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data43.b3dm"
+    },
+    {
+      "file": "tile-08334c26895906.glb",
+      "x": 4191,
+      "z": -3029,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data16.b3dm"
+    },
+    {
+      "file": "tile-085b274fb6b443.glb",
+      "x": 1650,
+      "z": -2554,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data84.b3dm"
+    },
+    {
+      "file": "tile-092951998d8ca2.glb",
+      "x": 1820,
+      "z": -2568,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data82.b3dm"
+    },
+    {
+      "file": "tile-09bf13f0601d25.glb",
+      "x": 7693,
+      "z": -8638,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data399.b3dm"
+    },
+    {
+      "file": "tile-0a5c8f7c887b95.glb",
+      "x": 8161,
+      "z": -10178,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data371.b3dm"
+    },
+    {
+      "file": "tile-0c0938804fcb56.glb",
+      "x": 1567,
+      "z": -427,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data183.b3dm"
+    },
+    {
+      "file": "tile-0c180a99b19381.glb",
+      "x": 2341,
+      "z": -1945,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data133.b3dm"
+    },
+    {
+      "file": "tile-0dede3c789342f.glb",
+      "x": 8723,
+      "z": -8807,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data395.b3dm"
+    },
+    {
+      "file": "tile-0eb992c07518ef.glb",
+      "x": 1442,
+      "z": -2443,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data90.b3dm"
+    },
+    {
+      "file": "tile-0fe74fb4f4e37c.glb",
+      "x": 1775,
+      "z": 403,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data186.b3dm"
+    },
+    {
+      "file": "tile-10239f4077791c.glb",
+      "x": 8183,
+      "z": -8022,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data408.b3dm"
+    },
+    {
+      "file": "tile-10c33332fcff6e.glb",
+      "x": 8654,
+      "z": -10760,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data96.b3dm"
+    },
+    {
+      "file": "tile-11b74b506a7884.glb",
+      "x": 8175,
+      "z": -10504,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data102.b3dm"
+    },
+    {
+      "file": "tile-139150e27f86e8.glb",
+      "x": 3324,
+      "z": -3204,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data26.b3dm"
+    },
+    {
+      "file": "tile-1637a68140ca26.glb",
+      "x": 4181,
+      "z": -4105,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data107.b3dm"
+    },
+    {
+      "file": "tile-1665f20454f8d4.glb",
+      "x": 4154,
+      "z": -2845,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data14.b3dm"
+    },
+    {
+      "file": "tile-1718772e0aab1a.glb",
+      "x": 8502,
+      "z": -11236,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data107.b3dm"
+    },
+    {
+      "file": "tile-1c67077754315c.glb",
+      "x": 4530,
+      "z": -3223,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data179.b3dm"
+    },
+    {
+      "file": "tile-1c6ab416c07c6a.glb",
+      "x": 8063,
+      "z": -7057,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data33.b3dm"
+    },
+    {
+      "file": "tile-1e5d9766a008eb.glb",
+      "x": 8149,
+      "z": -11716,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data65.b3dm"
+    },
+    {
+      "file": "tile-2080f3d12fddcb.glb",
+      "x": 7694,
+      "z": -7812,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data447.b3dm"
+    },
+    {
+      "file": "tile-2162245fee2f79.glb",
+      "x": 2328,
+      "z": 1243,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data156.b3dm"
+    },
+    {
+      "file": "tile-24446f2f60ff5f.glb",
+      "x": 3842,
+      "z": -3158,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data25.b3dm"
+    },
+    {
+      "file": "tile-252ca9db2af124.glb",
+      "x": 6118,
+      "z": -4129,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data180.b3dm"
+    },
+    {
+      "file": "tile-2af89456e83db0.glb",
+      "x": 6552,
+      "z": -5128,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data77.b3dm"
+    },
+    {
+      "file": "tile-2cff5f051e686c.glb",
+      "x": 4896,
+      "z": -4140,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data103.b3dm"
+    },
+    {
+      "file": "tile-2d33f06d468770.glb",
+      "x": 4149,
+      "z": -3156,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data150.b3dm"
+    },
+    {
+      "file": "tile-2e9dc50bbde6f2.glb",
+      "x": 1377,
+      "z": -861,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data185.b3dm"
+    },
+    {
+      "file": "tile-3101578416a710.glb",
+      "x": 8540,
+      "z": -10204,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data367.b3dm"
+    },
+    {
+      "file": "tile-325479e518edea.glb",
+      "x": 7527,
+      "z": -6784,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data52.b3dm"
+    },
+    {
+      "file": "tile-37611a4b2e9f4d.glb",
+      "x": 4070,
+      "z": -3645,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data109.b3dm"
+    },
+    {
+      "file": "tile-37c1106b4b389b.glb",
+      "x": 8510,
+      "z": -10060,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data370.b3dm"
+    },
+    {
+      "file": "tile-37f22e5b3bcf78.glb",
+      "x": 7709,
+      "z": -8947,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data397.b3dm"
+    },
+    {
+      "file": "tile-3a4003b7e0fcf3.glb",
+      "x": 3590,
+      "z": -2873,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data29.b3dm"
+    },
+    {
+      "file": "tile-3a4876857585c3.glb",
+      "x": 8031,
+      "z": -6602,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data35.b3dm"
+    },
+    {
+      "file": "tile-3cebd6de4270a9.glb",
+      "x": 922,
+      "z": -1941,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data174.b3dm"
+    },
+    {
+      "file": "tile-3d6ccc7b94dcfd.glb",
+      "x": 7402,
+      "z": -5618,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data49.b3dm"
+    },
+    {
+      "file": "tile-3f47f02cb01a75.glb",
+      "x": 3609,
+      "z": -3573,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data110.b3dm"
+    },
+    {
+      "file": "tile-3f50c88d49944f.glb",
+      "x": 4437,
+      "z": -2808,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data151.b3dm"
+    },
+    {
+      "file": "tile-4188dd755b993c.glb",
+      "x": 2388,
+      "z": 1617,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data167.b3dm"
+    },
+    {
+      "file": "tile-428fc7f5a49d9f.glb",
+      "x": 7995,
+      "z": -7812,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data448.b3dm"
+    },
+    {
+      "file": "tile-42a8301a4f7eda.glb",
+      "x": 8666,
+      "z": -9401,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data380.b3dm"
+    },
+    {
+      "file": "tile-44726a37c05b9f.glb",
+      "x": 8166,
+      "z": -9884,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data373.b3dm"
+    },
+    {
+      "file": "tile-451e0ddd42bca6.glb",
+      "x": 8187,
+      "z": -9266,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data383.b3dm"
+    },
+    {
+      "file": "tile-462770242a030c.glb",
+      "x": 1846,
+      "z": -44,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data181.b3dm"
+    },
+    {
+      "file": "tile-47a72a0539f7c8.glb",
+      "x": 6851,
+      "z": -4776,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data80.b3dm"
+    },
+    {
+      "file": "tile-48d6dc071a9967.glb",
+      "x": 1530,
+      "z": 1562,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data193.b3dm"
+    },
+    {
+      "file": "tile-492d6886af5b72.glb",
+      "x": 8586,
+      "z": -11300,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data89.b3dm"
+    },
+    {
+      "file": "tile-4aabf46be2b445.glb",
+      "x": 7331,
+      "z": -8028,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data506.b3dm"
+    },
+    {
+      "file": "tile-4b19ab33fcaeff.glb",
+      "x": 7696,
+      "z": -8331,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data407.b3dm"
+    },
+    {
+      "file": "tile-4bc0034c775c88.glb",
+      "x": 8198,
+      "z": -11136,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data92.b3dm"
+    },
+    {
+      "file": "tile-4e7de2a315c865.glb",
+      "x": 2343,
+      "z": -341,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data197.b3dm"
+    },
+    {
+      "file": "tile-54e4e033cb669b.glb",
+      "x": 6393,
+      "z": -3970,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data90.b3dm"
+    },
+    {
+      "file": "tile-55df13b8f9f110.glb",
+      "x": 8183,
+      "z": -9563,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data381.b3dm"
+    },
+    {
+      "file": "tile-56f09d04eb4dfb.glb",
+      "x": 3354,
+      "z": -2179,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data128.b3dm"
+    },
+    {
+      "file": "tile-597f650a89f6be.glb",
+      "x": 7964,
+      "z": -6546,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data36.b3dm"
+    },
+    {
+      "file": "tile-5c601cd1a231e9.glb",
+      "x": 8610,
+      "z": -8955,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data392.b3dm"
+    },
+    {
+      "file": "tile-5cc1dda4312cf7.glb",
+      "x": 8666,
+      "z": -10511,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data98.b3dm"
+    },
+    {
+      "file": "tile-5d5f4d51d35dda.glb",
+      "x": 7601,
+      "z": -7825,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data450.b3dm"
+    },
+    {
+      "file": "tile-610ae5284ca438.glb",
+      "x": 8125,
+      "z": -10043,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data375.b3dm"
+    },
+    {
+      "file": "tile-62e3570561f883.glb",
+      "x": 8433,
+      "z": -11767,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data62.b3dm"
+    },
+    {
+      "file": "tile-649980e493cb9c.glb",
+      "x": 8324,
+      "z": -8689,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data411.b3dm"
+    },
+    {
+      "file": "tile-69233d2aa5ae53.glb",
+      "x": 3318,
+      "z": -2580,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data28.b3dm"
+    },
+    {
+      "file": "tile-6d2c2771493e19.glb",
+      "x": 4907,
+      "z": -3610,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data105.b3dm"
+    },
+    {
+      "file": "tile-6e5b980611f223.glb",
+      "x": 2867,
+      "z": -1122,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data142.b3dm"
+    },
+    {
+      "file": "tile-6e6c9f733333e8.glb",
+      "x": 4787,
+      "z": -3146,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data146.b3dm"
+    },
+    {
+      "file": "tile-716c6249eeecbf.glb",
+      "x": 7969,
+      "z": -8791,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data400.b3dm"
+    },
+    {
+      "file": "tile-71b9f3319e6182.glb",
+      "x": 8319,
+      "z": -11121,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data105.b3dm"
+    },
+    {
+      "file": "tile-75092780ad965c.glb",
+      "x": 7995,
+      "z": -7812,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data449.b3dm"
+    },
+    {
+      "file": "tile-7632793fe94261.glb",
+      "x": 962,
+      "z": -2325,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data87.b3dm"
+    },
+    {
+      "file": "tile-7719779f5c89b4.glb",
+      "x": 7831,
+      "z": -5416,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data46.b3dm"
+    },
+    {
+      "file": "tile-77198b259cd0a3.glb",
+      "x": 5233,
+      "z": -3891,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data112.b3dm"
+    },
+    {
+      "file": "tile-77a246b5497183.glb",
+      "x": 8976,
+      "z": -8722,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data393.b3dm"
+    },
+    {
+      "file": "tile-77c53da6325295.glb",
+      "x": 2318,
+      "z": -2981,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data31.b3dm"
+    },
+    {
+      "file": "tile-797bc195db46be.glb",
+      "x": 1786,
+      "z": 1637,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data194.b3dm"
+    },
+    {
+      "file": "tile-7a605ee1eda524.glb",
+      "x": 8556,
+      "z": -8404,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data405.b3dm"
+    },
+    {
+      "file": "tile-7cbace1c3d67f1.glb",
+      "x": 8437,
+      "z": -9735,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data386.b3dm"
+    },
+    {
+      "file": "tile-7dd53d0955fd5f.glb",
+      "x": 8193,
+      "z": -8637,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data398.b3dm"
+    },
+    {
+      "file": "tile-7deb3ebc770fa2.glb",
+      "x": 1536,
+      "z": 1006,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data195.b3dm"
+    },
+    {
+      "file": "tile-7df1f386749816.glb",
+      "x": 7836,
+      "z": -11157,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data93.b3dm"
+    },
+    {
+      "file": "tile-7ed66932398f3c.glb",
+      "x": 2153,
+      "z": -252,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data141.b3dm"
+    },
+    {
+      "file": "tile-7f2263f3201dcd.glb",
+      "x": 8274,
+      "z": -9039,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data412.b3dm"
+    },
+    {
+      "file": "tile-7f63c97e60e8f3.glb",
+      "x": 1359,
+      "z": 893,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data190.b3dm"
+    },
+    {
+      "file": "tile-7f9d173b5df028.glb",
+      "x": 1817,
+      "z": -700,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data179.b3dm"
+    },
+    {
+      "file": "tile-84f449b956d728.glb",
+      "x": 4955,
+      "z": -3009,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data149.b3dm"
+    },
+    {
+      "file": "tile-8841127215ddfa.glb",
+      "x": 8181,
+      "z": -8330,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data406.b3dm"
+    },
+    {
+      "file": "tile-88fff66855a44f.glb",
+      "x": 8080,
+      "z": -8857,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data451.b3dm"
+    },
+    {
+      "file": "tile-89cf24e03e4515.glb",
+      "x": 7418,
+      "z": -6105,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data47.b3dm"
+    },
+    {
+      "file": "tile-89ea8c7348e7e5.glb",
+      "x": 8677,
+      "z": -10697,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data576.b3dm"
+    },
+    {
+      "file": "tile-8b17a499deadb1.glb",
+      "x": 7772,
+      "z": -9264,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data384.b3dm"
+    },
+    {
+      "file": "tile-8c19d0cf7b7684.glb",
+      "x": 8444,
+      "z": -11767,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data61.b3dm"
+    },
+    {
+      "file": "tile-8c555c135b5ac9.glb",
+      "x": 3292,
+      "z": -2958,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data36.b3dm"
+    },
+    {
+      "file": "tile-8f4efae8631971.glb",
+      "x": 2300,
+      "z": -2567,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data33.b3dm"
+    },
+    {
+      "file": "tile-90e19088ab3edc.glb",
+      "x": 8540,
+      "z": -8326,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data402.b3dm"
+    },
+    {
+      "file": "tile-91fd9f249529db.glb",
+      "x": 922,
+      "z": -1636,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data178.b3dm"
+    },
+    {
+      "file": "tile-92c4359b2d591a.glb",
+      "x": 8190,
+      "z": -11483,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data90.b3dm"
+    },
+    {
+      "file": "tile-9331c9dff45d4e.glb",
+      "x": 7927,
+      "z": -5605,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data45.b3dm"
+    },
+    {
+      "file": "tile-943a058a644843.glb",
+      "x": 4955,
+      "z": -3009,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data158.b3dm"
+    },
+    {
+      "file": "tile-95da79d0aacfe0.glb",
+      "x": 6645,
+      "z": -4166,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data91.b3dm"
+    },
+    {
+      "file": "tile-96249a62bffe55.glb",
+      "x": 3327,
+      "z": -2958,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data35.b3dm"
+    },
+    {
+      "file": "tile-98e4704e200177.glb",
+      "x": 1790,
+      "z": 1245,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data188.b3dm"
+    },
+    {
+      "file": "tile-9993ce0f541506.glb",
+      "x": 8621,
+      "z": -11470,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data86.b3dm"
+    },
+    {
+      "file": "tile-9a94fcc6193e72.glb",
+      "x": 7690,
+      "z": -8017,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data409.b3dm"
+    },
+    {
+      "file": "tile-9af94ed9cf3708.glb",
+      "x": 1309,
+      "z": -1310,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data172.b3dm"
+    },
+    {
+      "file": "tile-9b19bf09cfe9e0.glb",
+      "x": 1526,
+      "z": 1314,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data189.b3dm"
+    },
+    {
+      "file": "tile-9b9d46e2207077.glb",
+      "x": 1506,
+      "z": -1617,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data173.b3dm"
+    },
+    {
+      "file": "tile-9f0ba2c68e2d99.glb",
+      "x": 6555,
+      "z": -5607,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data50.b3dm"
+    },
+    {
+      "file": "tile-a97e2fe7df0b8e.glb",
+      "x": 2336,
+      "z": 1804,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data164.b3dm"
+    },
+    {
+      "file": "tile-a9a720b46ab2fe.glb",
+      "x": 2113,
+      "z": -623,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data139.b3dm"
+    },
+    {
+      "file": "tile-aa20aed6536653.glb",
+      "x": 4558,
+      "z": -2798,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data148.b3dm"
+    },
+    {
+      "file": "tile-afece2bb7111c8.glb",
+      "x": 8542,
+      "z": -9871,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data369.b3dm"
+    },
+    {
+      "file": "tile-b1af759b085fbf.glb",
+      "x": 5195,
+      "z": -3832,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data106.b3dm"
+    },
+    {
+      "file": "tile-b3e32fa2c00d30.glb",
+      "x": 8132,
+      "z": -10650,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data104.b3dm"
+    },
+    {
+      "file": "tile-b67555816200d5.glb",
+      "x": 8120,
+      "z": -11385,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data94.b3dm"
+    },
+    {
+      "file": "tile-b7ca8427e29bd7.glb",
+      "x": 7461,
+      "z": -7067,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data37.b3dm"
+    },
+    {
+      "file": "tile-b7e24edac0042a.glb",
+      "x": 5705,
+      "z": -3686,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data104.b3dm"
+    },
+    {
+      "file": "tile-bb5a49bd548d21.glb",
+      "x": 1312,
+      "z": -2466,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data83.b3dm"
+    },
+    {
+      "file": "tile-bbc1b765d955c9.glb",
+      "x": 4007,
+      "z": -3797,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data111.b3dm"
+    },
+    {
+      "file": "tile-bd6d4a9646cad7.glb",
+      "x": 2813,
+      "z": -1980,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data132.b3dm"
+    },
+    {
+      "file": "tile-be72c8b455827f.glb",
+      "x": 7408,
+      "z": -8203,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data508.b3dm"
+    },
+    {
+      "file": "tile-bf907667dc88c8.glb",
+      "x": 1757,
+      "z": -1308,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data171.b3dm"
+    },
+    {
+      "file": "tile-c187506bc0923a.glb",
+      "x": 7398,
+      "z": -7845,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data554.b3dm"
+    },
+    {
+      "file": "tile-c19a46bfdf8d42.glb",
+      "x": 3825,
+      "z": -2554,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data27.b3dm"
+    },
+    {
+      "file": "tile-c2b91456c138f0.glb",
+      "x": 8220,
+      "z": -10824,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data100.b3dm"
+    },
+    {
+      "file": "tile-c2cba278aaec41.glb",
+      "x": 3354,
+      "z": -2199,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data131.b3dm"
+    },
+    {
+      "file": "tile-c438238d7d3329.glb",
+      "x": 5279,
+      "z": -4588,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data96.b3dm"
+    },
+    {
+      "file": "tile-c4cf8843497b67.glb",
+      "x": 4887,
+      "z": -4557,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data95.b3dm"
+    },
+    {
+      "file": "tile-cea9d749d3c99d.glb",
+      "x": 2527,
+      "z": -2618,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data34.b3dm"
+    },
+    {
+      "file": "tile-cf233135fbdc05.glb",
+      "x": 6687,
+      "z": -6094,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data48.b3dm"
+    },
+    {
+      "file": "tile-d3b103148935e6.glb",
+      "x": 8179,
+      "z": -7791,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data446.b3dm"
+    },
+    {
+      "file": "tile-d437fcdd82e05e.glb",
+      "x": 9076,
+      "z": -9127,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data378.b3dm"
+    },
+    {
+      "file": "tile-d6a7f1c30d4e9a.glb",
+      "x": 8502,
+      "z": -11232,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data106.b3dm"
+    },
+    {
+      "file": "tile-d73d738a11f305.glb",
+      "x": 8040,
+      "z": -11708,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data67.b3dm"
+    },
+    {
+      "file": "tile-d7790e54503533.glb",
+      "x": 5994,
+      "z": -5530,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data62.b3dm"
+    },
+    {
+      "file": "tile-db295491bfa35f.glb",
+      "x": 7325,
+      "z": -6784,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data41.b3dm"
+    },
+    {
+      "file": "tile-dcec8d1611727b.glb",
+      "x": 7373,
+      "z": -5121,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data76.b3dm"
+    },
+    {
+      "file": "tile-de1104a363cbc3.glb",
+      "x": 972,
+      "z": -2325,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data89.b3dm"
+    },
+    {
+      "file": "tile-de3f8dcbf4a610.glb",
+      "x": 7394,
+      "z": -6594,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data39.b3dm"
+    },
+    {
+      "file": "tile-df08c1c37c9349.glb",
+      "x": 7326,
+      "z": -7835,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data552.b3dm"
+    },
+    {
+      "file": "tile-df2b76360a6569.glb",
+      "x": 4191,
+      "z": -3029,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data15.b3dm"
+    },
+    {
+      "file": "tile-e120847eb4f031.glb",
+      "x": 1293,
+      "z": -704,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data180.b3dm"
+    },
+    {
+      "file": "tile-e1a048ee482ce5.glb",
+      "x": 7903,
+      "z": -8228,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data410.b3dm"
+    },
+    {
+      "file": "tile-e2dce612a30894.glb",
+      "x": 8664,
+      "z": -9270,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data379.b3dm"
+    },
+    {
+      "file": "tile-e66fe7ba69f132.glb",
+      "x": 7824,
+      "z": -11637,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data66.b3dm"
+    },
+    {
+      "file": "tile-e6f509f3f195e4.glb",
+      "x": 2393,
+      "z": 1804,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data166.b3dm"
+    },
+    {
+      "file": "tile-e879d1192487fa.glb",
+      "x": 6573,
+      "z": -4574,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data79.b3dm"
+    },
+    {
+      "file": "tile-e8acd57974afd2.glb",
+      "x": 2820,
+      "z": -2572,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data32.b3dm"
+    },
+    {
+      "file": "tile-e9e4abe1f8700e.glb",
+      "x": 5799,
+      "z": -5124,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data92.b3dm"
+    },
+    {
+      "file": "tile-ebe0ee15505f4a.glb",
+      "x": 937,
+      "z": -1241,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data176.b3dm"
+    },
+    {
+      "file": "tile-ec1786d2be1343.glb",
+      "x": 1286,
+      "z": 509,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data187.b3dm"
+    },
+    {
+      "file": "tile-ec3dbfb2fe3320.glb",
+      "x": 7096,
+      "z": -4599,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data78.b3dm"
+    },
+    {
+      "file": "tile-f05b2f19d0c4aa.glb",
+      "x": 8609,
+      "z": -11030,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data88.b3dm"
+    },
+    {
+      "file": "tile-f0acea2d9a6de8.glb",
+      "x": 8699,
+      "z": -10681,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data99.b3dm"
+    },
+    {
+      "file": "tile-f19d6041aa2518.glb",
+      "x": 1323,
+      "z": -1919,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data170.b3dm"
+    },
+    {
+      "file": "tile-f2d6ddf10edf53.glb",
+      "x": 8140,
+      "z": -9441,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data385.b3dm"
+    },
+    {
+      "file": "tile-f2eb8e2e7eb5c5.glb",
+      "x": 2819,
+      "z": -3103,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data30.b3dm"
+    },
+    {
+      "file": "tile-f44a448bff7f94.glb",
+      "x": 6972,
+      "z": -5719,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data51.b3dm"
+    },
+    {
+      "file": "tile-f49310b3a9ce99.glb",
+      "x": 4191,
+      "z": -3036,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data12.b3dm"
+    },
+    {
+      "file": "tile-f507b8118998f4.glb",
+      "x": 8666,
+      "z": -9577,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data377.b3dm"
+    },
+    {
+      "file": "tile-f8422194d39316.glb",
+      "x": 2157,
+      "z": -79,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data140.b3dm"
+    },
+    {
+      "file": "tile-f917b46d2f024e.glb",
+      "x": 1811,
+      "z": -1932,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data169.b3dm"
+    },
+    {
+      "file": "tile-fc5b3ff4591c8f.glb",
+      "x": 2860,
+      "z": -508,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data168.b3dm"
+    },
+    {
+      "file": "tile-fcc5cfe0cbfea2.glb",
+      "x": 8171,
+      "z": -8949,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data396.b3dm"
+    },
+    {
+      "file": "tile-fce3d7d52c636d.glb",
+      "x": 1346,
+      "z": -42,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data182.b3dm"
+    },
+    {
+      "file": "tile-fd2f061a77a502.glb",
+      "x": 5730,
+      "z": -4152,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data102.b3dm"
+    },
+    {
+      "file": "tile-fd8aaf0daac816.glb",
+      "x": 1814,
+      "z": 1639,
+      "source": "https://assets.cms.plateau.reearth.io/assets/eb/368b4e-eb03-45dd-8fd4-f59b5faeb44b/14100_yokohama-shi_city_2024_citygml_2_op_bldg_3dtiles_14101_tsurumi-ku_lod1/data/data192.b3dm"
+    },
+    {
+      "file": "tile-fd8f960ac242f6.glb",
+      "x": 9109,
+      "z": -8933,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data391.b3dm"
+    },
+    {
+      "file": "tile-ffc8f0df6222b8.glb",
+      "x": 8614,
+      "z": -8632,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data394.b3dm"
+    },
+    {
+      "file": "tile-ffddaff19eb942.glb",
+      "x": 5741,
+      "z": -4624,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data94.b3dm"
+    }
+  ]
+}

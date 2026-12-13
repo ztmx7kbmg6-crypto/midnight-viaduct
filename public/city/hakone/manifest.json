@@ -1,0 +1,33 @@
+{
+  "attribution": "国土交通省 Project PLATEAU 3D都市モデルを加工して使用",
+  "license": "https://www.mlit.go.jp/plateau/site-policy/",
+  "sources": [
+    "https://api.plateauview.mlit.go.jp/datacatalog/3dtiles/14382-bldg-lod1-texture-latest/tileset.json"
+  ],
+  "tiles": [
+    {
+      "file": "tile-17835c30abb85f.glb",
+      "x": 5194,
+      "z": -5359,
+      "source": "https://assets.cms.plateau.reearth.io/assets/f1/520580-f290-48f1-b457-d964c19d33e2/14382_hakone-machi_city_2020_citygml_9_op_bldg_3dtiles_lod1/data/data3.b3dm"
+    },
+    {
+      "file": "tile-5dc951b1748f8f.glb",
+      "x": -446,
+      "z": 81,
+      "source": "https://assets.cms.plateau.reearth.io/assets/f1/520580-f290-48f1-b457-d964c19d33e2/14382_hakone-machi_city_2020_citygml_9_op_bldg_3dtiles_lod1/data/data39.b3dm"
+    },
+    {
+      "file": "tile-685fea7acb5dcd.glb",
+      "x": 4378,
+      "z": -4138,
+      "source": "https://assets.cms.plateau.reearth.io/assets/f1/520580-f290-48f1-b457-d964c19d33e2/14382_hakone-machi_city_2020_citygml_9_op_bldg_3dtiles_lod1/data/data31.b3dm"
+    },
+    {
+      "file": "tile-e81f343220d860.glb",
+      "x": -1589,
+      "z": 888,
+      "source": "https://assets.cms.plateau.reearth.io/assets/f1/520580-f290-48f1-b457-d964c19d33e2/14382_hakone-machi_city_2020_citygml_9_op_bldg_3dtiles_lod1/data/data52.b3dm"
+    }
+  ]
+}

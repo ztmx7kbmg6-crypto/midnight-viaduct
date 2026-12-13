@@ -1,0 +1,30 @@
+{
+  "source": "OpenStreetMap map API",
+  "sourceUrl": "https://api.openstreetmap.org/api/0.6/map",
+  "accessed": "2026-12-13",
+  "license": "© OpenStreetMap contributors, ODbL 1.0",
+  "features": [
+    { "route": "c1", "type": "tunnel", "fromMeters": 4404, "toMeters": 5172, "ways": ["35266568", "24402541", "45392985", "333682072"] },
+    { "route": "c1", "type": "tunnel", "fromMeters": 10884, "toMeters": 12003, "ways": ["378284509", "378284480", "205411838", "205411842", "205411831", "205411845"] },
+    { "route": "b", "type": "tunnel", "fromMeters": 2667, "toMeters": 4847, "ways": ["5204786", "5170830"] },
+    { "route": "b", "type": "bridge", "fromMeters": 10031, "toMeters": 12005, "ways": ["45683113", "5171346", "45683107", "914917088"] },
+    { "route": "b", "type": "bridge", "fromMeters": 17731, "toMeters": 18397, "ways": ["45019024"] },
+    { "route": "daikoku", "type": "merge", "fromMeters": 12990, "toMeters": 13605, "ways": ["760540203", "760540204", "760540205", "760542684"] },
+    { "route": "daikoku", "type": "bridge", "fromMeters": 13605, "toMeters": 17049, "ways": ["32355895", "32403899"] },
+    { "route": "hakone", "type": "bridge", "fromMeters": 7185, "toMeters": 7299, "ways": ["924123338"] },
+    { "route": "hakone", "type": "bridge", "fromMeters": 9423, "toMeters": 9576, "ways": ["924123340"] },
+    { "route": "hakone", "type": "bridge", "fromMeters": 11268, "toMeters": 11331, "ways": ["924123336"] },
+    { "route": "hakone", "type": "bridge", "fromMeters": 13286, "toMeters": 13349, "ways": ["1382086806"] },
+    { "route": "iroha", "type": "bridge", "fromMeters": 5989, "toMeters": 6021, "ways": ["986511513"] },
+    { "route": "iroha", "type": "shelter", "fromMeters": 6021, "toMeters": 6063, "osmType": "tunnel", "osmValue": "avalanche_protector", "ways": ["986511514"] },
+    { "route": "iroha", "type": "bridge", "fromMeters": 6136, "toMeters": 6180, "ways": ["426322458"] },
+    { "route": "iroha", "type": "bridge", "fromMeters": 6291, "toMeters": 6342, "ways": ["425374175"] },
+    { "route": "iroha", "type": "bridge", "fromMeters": 6811, "toMeters": 6822, "ways": ["1536802320"] },
+    { "route": "iroha-0", "type": "bridge", "fromMeters": 2473, "toMeters": 2539, "ways": ["426182284"] },
+    { "route": "iroha-0", "type": "bridge", "fromMeters": 2971, "toMeters": 3019, "ways": ["986511511"] },
+    { "route": "iroha-0", "type": "tunnel", "fromMeters": 9161, "toMeters": 9181, "ways": ["1574985861"] },
+    { "route": "iroha-0", "type": "tunnel", "fromMeters": 9806, "toMeters": 9848, "ways": ["415392666"] },
+    { "route": "iroha-0", "type": "tunnel", "fromMeters": 9899, "toMeters": 10831, "ways": ["70168832"] },
+    { "route": "iroha-0", "type": "bridge", "fromMeters": 11642, "toMeters": 11671, "ways": ["421438440"] }
+  ]
+}

@@ -1,0 +1,701 @@
+{
+  "attribution": "国土交通省 Project PLATEAU 3D都市モデルを加工して使用",
+  "license": "https://www.mlit.go.jp/plateau/site-policy/",
+  "sources": [
+    "https://api.plateauview.mlit.go.jp/datacatalog/3dtiles/13101-bldg-lod1-texture-latest/tileset.json",
+    "https://api.plateauview.mlit.go.jp/datacatalog/3dtiles/13102-bldg-lod1-texture-latest/tileset.json",
+    "https://api.plateauview.mlit.go.jp/datacatalog/3dtiles/13103-bldg-lod1-texture-latest/tileset.json"
+  ],
+  "tiles": [
+    {
+      "file": "tile-01afc64a24d4bd.glb",
+      "x": 2479,
+      "z": -2371,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data19.b3dm"
+    },
+    {
+      "file": "tile-01d22dccb649e3.glb",
+      "x": -819,
+      "z": -1470,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data37.b3dm"
+    },
+    {
+      "file": "tile-02c4c9f5c34228.glb",
+      "x": -789,
+      "z": -730,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data62.b3dm"
+    },
+    {
+      "file": "tile-077d18b61cba99.glb",
+      "x": -198,
+      "z": -1142,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data6.b3dm"
+    },
+    {
+      "file": "tile-07da75ee4b4d33.glb",
+      "x": -1048,
+      "z": -1826,
+      "source": "https://assets.cms.plateau.reearth.io/assets/3f/e07412-5455-40c0-9f64-2ac43086a209/13101_chiyoda-ku_pref_2025_citygml_1_op_bldg_3dtiles_13101_chiyoda-ku_lod1/data/data17.b3dm"
+    },
+    {
+      "file": "tile-07ddf9ca9d25a9.glb",
+      "x": 1914,
+      "z": -564,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data54.b3dm"
+    },
+    {
+      "file": "tile-0adf8905656c95.glb",
+      "x": -777,
+      "z": 139,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data72.b3dm"
+    },
+    {
+      "file": "tile-0b83cae4718748.glb",
+      "x": -1206,
+      "z": 593,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data75.b3dm"
+    },
+    {
+      "file": "tile-0b8f43a57b116e.glb",
+      "x": -1195,
+      "z": -294,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data65.b3dm"
+    },
+    {
+      "file": "tile-0ee5f96cd51e36.glb",
+      "x": -790,
+      "z": -286,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data64.b3dm"
+    },
+    {
+      "file": "tile-1137e1fee83d0f.glb",
+      "x": -306,
+      "z": -2740,
+      "source": "https://assets.cms.plateau.reearth.io/assets/3f/e07412-5455-40c0-9f64-2ac43086a209/13101_chiyoda-ku_pref_2025_citygml_1_op_bldg_3dtiles_13101_chiyoda-ku_lod1/data/data14.b3dm"
+    },
+    {
+      "file": "tile-170c1de71fa7ba.glb",
+      "x": 510,
+      "z": 995,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data108.b3dm"
+    },
+    {
+      "file": "tile-1792cdf8b0975f.glb",
+      "x": -1653,
+      "z": 357,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data81.b3dm"
+    },
+    {
+      "file": "tile-19dabe79014614.glb",
+      "x": -1076,
+      "z": -1331,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data47.b3dm"
+    },
+    {
+      "file": "tile-1cb22e6af0619a.glb",
+      "x": 712,
+      "z": -644,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data12.b3dm"
+    },
+    {
+      "file": "tile-1e775638cf4d26.glb",
+      "x": -1230,
+      "z": -1167,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data40.b3dm"
+    },
+    {
+      "file": "tile-1edf18e0051349.glb",
+      "x": -1620,
+      "z": -729,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data67.b3dm"
+    },
+    {
+      "file": "tile-1efd897586b71a.glb",
+      "x": 592,
+      "z": -1024,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data2.b3dm"
+    },
+    {
+      "file": "tile-210ef121de8663.glb",
+      "x": 412,
+      "z": 932,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data152.b3dm"
+    },
+    {
+      "file": "tile-21e3e93079a465.glb",
+      "x": -1612,
+      "z": 585,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data79.b3dm"
+    },
+    {
+      "file": "tile-221e6c61d76462.glb",
+      "x": 2413,
+      "z": -3224,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data9.b3dm"
+    },
+    {
+      "file": "tile-23747ff0c7bfeb.glb",
+      "x": -997,
+      "z": -2716,
+      "source": "https://assets.cms.plateau.reearth.io/assets/3f/e07412-5455-40c0-9f64-2ac43086a209/13101_chiyoda-ku_pref_2025_citygml_1_op_bldg_3dtiles_13101_chiyoda-ku_lod1/data/data15.b3dm"
+    },
+    {
+      "file": "tile-249afc7571e388.glb",
+      "x": 460,
+      "z": 596,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data21.b3dm"
+    },
+    {
+      "file": "tile-24cb1963145f1a.glb",
+      "x": 475,
+      "z": 151,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data19.b3dm"
+    },
+    {
+      "file": "tile-27d60ce85ecff0.glb",
+      "x": -771,
+      "z": 928,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data153.b3dm"
+    },
+    {
+      "file": "tile-2a6ed6a398a837.glb",
+      "x": 1177,
+      "z": -1135,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data57.b3dm"
+    },
+    {
+      "file": "tile-2ec0650097c2fb.glb",
+      "x": 1877,
+      "z": -3186,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data23.b3dm"
+    },
+    {
+      "file": "tile-2f5aee0f9a146f.glb",
+      "x": -986,
+      "z": 349,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data76.b3dm"
+    },
+    {
+      "file": "tile-3010e339e9d78c.glb",
+      "x": -360,
+      "z": -1139,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data5.b3dm"
+    },
+    {
+      "file": "tile-3136beecfdccf2.glb",
+      "x": 792,
+      "z": -1017,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data0.b3dm"
+    },
+    {
+      "file": "tile-33efa3e3c9f85c.glb",
+      "x": 705,
+      "z": 386,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data22.b3dm"
+    },
+    {
+      "file": "tile-36201d2ca1877e.glb",
+      "x": 1932,
+      "z": -3225,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data21.b3dm"
+    },
+    {
+      "file": "tile-39db3fc20f1d6a.glb",
+      "x": -270,
+      "z": 925,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data113.b3dm"
+    },
+    {
+      "file": "tile-41a4860e54c77d.glb",
+      "x": 715,
+      "z": 964,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data104.b3dm"
+    },
+    {
+      "file": "tile-46dd6a59b61a92.glb",
+      "x": -1190,
+      "z": 159,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data73.b3dm"
+    },
+    {
+      "file": "tile-4895cb3237c4c8.glb",
+      "x": 939,
+      "z": -344,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data60.b3dm"
+    },
+    {
+      "file": "tile-489fff3b840325.glb",
+      "x": 2622,
+      "z": -1892,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data16.b3dm"
+    },
+    {
+      "file": "tile-4e6d4ee0566c98.glb",
+      "x": 897,
+      "z": 521,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data20.b3dm"
+    },
+    {
+      "file": "tile-5395a06048cf71.glb",
+      "x": 994,
+      "z": -3690,
+      "source": "https://assets.cms.plateau.reearth.io/assets/3f/e07412-5455-40c0-9f64-2ac43086a209/13101_chiyoda-ku_pref_2025_citygml_1_op_bldg_3dtiles_13101_chiyoda-ku_lod1/data/data3.b3dm"
+    },
+    {
+      "file": "tile-571c09d5499b34.glb",
+      "x": -368,
+      "z": 966,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data110.b3dm"
+    },
+    {
+      "file": "tile-5a51bdee3b10ec.glb",
+      "x": 1674,
+      "z": -2447,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data32.b3dm"
+    },
+    {
+      "file": "tile-5d8fcb4aee3bb8.glb",
+      "x": -978,
+      "z": -1259,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data41.b3dm"
+    },
+    {
+      "file": "tile-5da2cb832a2c4c.glb",
+      "x": 1449,
+      "z": -924,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data68.b3dm"
+    },
+    {
+      "file": "tile-5f2e38870fd793.glb",
+      "x": 2219,
+      "z": -1056,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data42.b3dm"
+    },
+    {
+      "file": "tile-60351d77e902d8.glb",
+      "x": 289,
+      "z": -259,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data29.b3dm"
+    },
+    {
+      "file": "tile-619ef6d481d685.glb",
+      "x": 1781,
+      "z": -2358,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data28.b3dm"
+    },
+    {
+      "file": "tile-6238239137aa09.glb",
+      "x": 1934,
+      "z": -1833,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data26.b3dm"
+    },
+    {
+      "file": "tile-62d257371ee796.glb",
+      "x": -18,
+      "z": -1226,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data4.b3dm"
+    },
+    {
+      "file": "tile-632f70b03bfdeb.glb",
+      "x": -1076,
+      "z": -544,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data102.b3dm"
+    },
+    {
+      "file": "tile-65633abe68c10c.glb",
+      "x": 1938,
+      "z": -1136,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data52.b3dm"
+    },
+    {
+      "file": "tile-66b28136b4f584.glb",
+      "x": 468,
+      "z": -765,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data9.b3dm"
+    },
+    {
+      "file": "tile-672cff6a53d268.glb",
+      "x": 1547,
+      "z": -1507,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data69.b3dm"
+    },
+    {
+      "file": "tile-681387fabe101b.glb",
+      "x": -1009,
+      "z": 937,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data157.b3dm"
+    },
+    {
+      "file": "tile-6af236ad16d3a7.glb",
+      "x": 352,
+      "z": -52,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data28.b3dm"
+    },
+    {
+      "file": "tile-6b93962d7f6968.glb",
+      "x": 54,
+      "z": 148,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data23.b3dm"
+    },
+    {
+      "file": "tile-6da4c653a9f507.glb",
+      "x": -1724,
+      "z": -496,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data71.b3dm"
+    },
+    {
+      "file": "tile-7295e2acdd0028.glb",
+      "x": -198,
+      "z": -1142,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data7.b3dm"
+    },
+    {
+      "file": "tile-732f206995cf7d.glb",
+      "x": 2268,
+      "z": -1034,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data51.b3dm"
+    },
+    {
+      "file": "tile-74058c2aac53f2.glb",
+      "x": 999,
+      "z": 60,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data67.b3dm"
+    },
+    {
+      "file": "tile-748f1887ffd825.glb",
+      "x": -1202,
+      "z": -724,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data63.b3dm"
+    },
+    {
+      "file": "tile-7690ba433a1fef.glb",
+      "x": -197,
+      "z": -3733,
+      "source": "https://assets.cms.plateau.reearth.io/assets/3f/e07412-5455-40c0-9f64-2ac43086a209/13101_chiyoda-ku_pref_2025_citygml_1_op_bldg_3dtiles_13101_chiyoda-ku_lod1/data/data7.b3dm"
+    },
+    {
+      "file": "tile-7a0fdfb2480022.glb",
+      "x": 1848,
+      "z": -3719,
+      "source": "https://assets.cms.plateau.reearth.io/assets/3f/e07412-5455-40c0-9f64-2ac43086a209/13101_chiyoda-ku_pref_2025_citygml_1_op_bldg_3dtiles_13101_chiyoda-ku_lod1/data/data2.b3dm"
+    },
+    {
+      "file": "tile-7e821533664a45.glb",
+      "x": 1572,
+      "z": -1135,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data53.b3dm"
+    },
+    {
+      "file": "tile-813099026fc4e0.glb",
+      "x": 318,
+      "z": -2476,
+      "source": "https://assets.cms.plateau.reearth.io/assets/3f/e07412-5455-40c0-9f64-2ac43086a209/13101_chiyoda-ku_pref_2025_citygml_1_op_bldg_3dtiles_13101_chiyoda-ku_lod1/data/data19.b3dm"
+    },
+    {
+      "file": "tile-843adcb3ab43d7.glb",
+      "x": -256,
+      "z": -1755,
+      "source": "https://assets.cms.plateau.reearth.io/assets/3f/e07412-5455-40c0-9f64-2ac43086a209/13101_chiyoda-ku_pref_2025_citygml_1_op_bldg_3dtiles_13101_chiyoda-ku_lod1/data/data16.b3dm"
+    },
+    {
+      "file": "tile-8624df3940fb90.glb",
+      "x": -110,
+      "z": -241,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data208.b3dm"
+    },
+    {
+      "file": "tile-8865d83358b422.glb",
+      "x": 1647,
+      "z": -2915,
+      "source": "https://assets.cms.plateau.reearth.io/assets/3f/e07412-5455-40c0-9f64-2ac43086a209/13101_chiyoda-ku_pref_2025_citygml_1_op_bldg_3dtiles_13101_chiyoda-ku_lod1/data/data10.b3dm"
+    },
+    {
+      "file": "tile-88933004c04bef.glb",
+      "x": -1521,
+      "z": -1601,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data42.b3dm"
+    },
+    {
+      "file": "tile-894cd3d3851bc5.glb",
+      "x": 1581,
+      "z": -493,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data55.b3dm"
+    },
+    {
+      "file": "tile-8cb49eec96231f.glb",
+      "x": 2314,
+      "z": -1830,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data17.b3dm"
+    },
+    {
+      "file": "tile-971751db6248b8.glb",
+      "x": 2681,
+      "z": -2530,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data14.b3dm"
+    },
+    {
+      "file": "tile-98f54e37199141.glb",
+      "x": 1586,
+      "z": -2480,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data25.b3dm"
+    },
+    {
+      "file": "tile-9b157959d9cd2c.glb",
+      "x": 1449,
+      "z": -2744,
+      "source": "https://assets.cms.plateau.reearth.io/assets/3f/e07412-5455-40c0-9f64-2ac43086a209/13101_chiyoda-ku_pref_2025_citygml_1_op_bldg_3dtiles_13101_chiyoda-ku_lod1/data/data13.b3dm"
+    },
+    {
+      "file": "tile-9d54d014ee34a7.glb",
+      "x": 1627,
+      "z": -3281,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data22.b3dm"
+    },
+    {
+      "file": "tile-a08cfbc1f8460c.glb",
+      "x": -259,
+      "z": -1407,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data3.b3dm"
+    },
+    {
+      "file": "tile-a5b969a2efcde0.glb",
+      "x": 1131,
+      "z": -985,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data61.b3dm"
+    },
+    {
+      "file": "tile-a6ea5507e5b6bd.glb",
+      "x": -1575,
+      "z": -1397,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data46.b3dm"
+    },
+    {
+      "file": "tile-a86a33396c73ba.glb",
+      "x": 2674,
+      "z": -3151,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data7.b3dm"
+    },
+    {
+      "file": "tile-a876ed8e138fd3.glb",
+      "x": 1141,
+      "z": -1766,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data31.b3dm"
+    },
+    {
+      "file": "tile-a8884de71838c6.glb",
+      "x": -782,
+      "z": 596,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data74.b3dm"
+    },
+    {
+      "file": "tile-ae25dbb97e9ca9.glb",
+      "x": -1614,
+      "z": -295,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data69.b3dm"
+    },
+    {
+      "file": "tile-b0cef662d877c0.glb",
+      "x": 537,
+      "z": -1037,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data1.b3dm"
+    },
+    {
+      "file": "tile-b28d6182b46a5c.glb",
+      "x": -1302,
+      "z": -113,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data82.b3dm"
+    },
+    {
+      "file": "tile-b9576c9d44a96f.glb",
+      "x": 1637,
+      "z": -861,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data56.b3dm"
+    },
+    {
+      "file": "tile-bcabec61a37e4b.glb",
+      "x": 878,
+      "z": 185,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data18.b3dm"
+    },
+    {
+      "file": "tile-be281ff26357fb.glb",
+      "x": 2270,
+      "z": -1150,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data39.b3dm"
+    },
+    {
+      "file": "tile-c0e680347166e6.glb",
+      "x": 745,
+      "z": -387,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data10.b3dm"
+    },
+    {
+      "file": "tile-c232aff831e7af.glb",
+      "x": 2301,
+      "z": -3223,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data8.b3dm"
+    },
+    {
+      "file": "tile-ce546fb231d6f7.glb",
+      "x": -190,
+      "z": 360,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data27.b3dm"
+    },
+    {
+      "file": "tile-d176d7e0a128c0.glb",
+      "x": -533,
+      "z": -3787,
+      "source": "https://assets.cms.plateau.reearth.io/assets/3f/e07412-5455-40c0-9f64-2ac43086a209/13101_chiyoda-ku_pref_2025_citygml_1_op_bldg_3dtiles_13101_chiyoda-ku_lod1/data/data9.b3dm"
+    },
+    {
+      "file": "tile-d85ff5dea0eb19.glb",
+      "x": -1614,
+      "z": 139,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data77.b3dm"
+    },
+    {
+      "file": "tile-d9538b6fb72c0a.glb",
+      "x": 1214,
+      "z": -2748,
+      "source": "https://assets.cms.plateau.reearth.io/assets/3f/e07412-5455-40c0-9f64-2ac43086a209/13101_chiyoda-ku_pref_2025_citygml_1_op_bldg_3dtiles_13101_chiyoda-ku_lod1/data/data11.b3dm"
+    },
+    {
+      "file": "tile-dbf4902dd0be74.glb",
+      "x": 470,
+      "z": 939,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data105.b3dm"
+    },
+    {
+      "file": "tile-de2882eeeaec71.glb",
+      "x": 1343,
+      "z": -3539,
+      "source": "https://assets.cms.plateau.reearth.io/assets/3f/e07412-5455-40c0-9f64-2ac43086a209/13101_chiyoda-ku_pref_2025_citygml_1_op_bldg_3dtiles_13101_chiyoda-ku_lod1/data/data4.b3dm"
+    },
+    {
+      "file": "tile-e069f606d24225.glb",
+      "x": 1924,
+      "z": -2527,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data24.b3dm"
+    },
+    {
+      "file": "tile-e462c2ed89f24b.glb",
+      "x": -1578,
+      "z": -1171,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data44.b3dm"
+    },
+    {
+      "file": "tile-e47bafb531129c.glb",
+      "x": 1183,
+      "z": -463,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data59.b3dm"
+    },
+    {
+      "file": "tile-e61d4eb2201d62.glb",
+      "x": 47,
+      "z": 937,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data109.b3dm"
+    },
+    {
+      "file": "tile-e69a96764ec50d.glb",
+      "x": 816,
+      "z": -734,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data8.b3dm"
+    },
+    {
+      "file": "tile-e8637f436c505e.glb",
+      "x": -1007,
+      "z": -3627,
+      "source": "https://assets.cms.plateau.reearth.io/assets/3f/e07412-5455-40c0-9f64-2ac43086a209/13101_chiyoda-ku_pref_2025_citygml_1_op_bldg_3dtiles_13101_chiyoda-ku_lod1/data/data8.b3dm"
+    },
+    {
+      "file": "tile-e909e08c1ad27c.glb",
+      "x": 1560,
+      "z": -1831,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data27.b3dm"
+    },
+    {
+      "file": "tile-e999d9d2bdb606.glb",
+      "x": 2474,
+      "z": -2212,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data18.b3dm"
+    },
+    {
+      "file": "tile-ec867722f1becf.glb",
+      "x": 828,
+      "z": -1188,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data58.b3dm"
+    },
+    {
+      "file": "tile-f0c24fc1771a8a.glb",
+      "x": -947,
+      "z": -538,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data66.b3dm"
+    },
+    {
+      "file": "tile-f26468f8748f29.glb",
+      "x": 462,
+      "z": -288,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data11.b3dm"
+    },
+    {
+      "file": "tile-f3ad12e5539f44.glb",
+      "x": -1199,
+      "z": -1608,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data38.b3dm"
+    },
+    {
+      "file": "tile-f41cda46beb589.glb",
+      "x": -371,
+      "z": 135,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data24.b3dm"
+    },
+    {
+      "file": "tile-f7c2484224cdfd.glb",
+      "x": -365,
+      "z": 596,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data26.b3dm"
+    },
+    {
+      "file": "tile-f7d2fdec5520d9.glb",
+      "x": -533,
+      "z": -1968,
+      "source": "https://assets.cms.plateau.reearth.io/assets/3f/e07412-5455-40c0-9f64-2ac43086a209/13101_chiyoda-ku_pref_2025_citygml_1_op_bldg_3dtiles_13101_chiyoda-ku_lod1/data/data18.b3dm"
+    },
+    {
+      "file": "tile-f94113def0bacf.glb",
+      "x": 52,
+      "z": 595,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data25.b3dm"
+    },
+    {
+      "file": "tile-fa0c29de2fe3e7.glb",
+      "x": 1186,
+      "z": -1754,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data29.b3dm"
+    },
+    {
+      "file": "tile-fc04ba54bd4bb5.glb",
+      "x": 2309,
+      "z": -2518,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data15.b3dm"
+    },
+    {
+      "file": "tile-fccf6abd088328.glb",
+      "x": 412,
+      "z": 932,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data124.b3dm"
+    },
+    {
+      "file": "tile-fd38240c51f1d9.glb",
+      "x": -741,
+      "z": -1167,
+      "source": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/data/data39.b3dm"
+    },
+    {
+      "file": "tile-feefcce998c861.glb",
+      "x": 2003,
+      "z": -3598,
+      "source": "https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/data/data20.b3dm"
+    }
+  ]
+}

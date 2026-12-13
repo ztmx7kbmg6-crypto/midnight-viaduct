@@ -1,0 +1,25 @@
+services:
+  game:
+    build: .
+    environment:
+      PUBLIC_ORIGIN: https://${RACING_DOMAIN:?Set RACING_DOMAIN to the public DNS hostname}
+    restart: unless-stopped
+  caddy:
+    image: caddy:2
+    environment:
+      RACING_DOMAIN: ${RACING_DOMAIN:?Set RACING_DOMAIN to the public DNS hostname}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - caddy_config:/config
+    depends_on:
+      game:
+        condition: service_healthy
+    restart: unless-stopped
+volumes:
+  certificates:
+  caddy_config:

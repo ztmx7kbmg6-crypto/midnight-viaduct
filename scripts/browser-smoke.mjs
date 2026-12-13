@@ -1,0 +1,134 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { mkdir } from 'node:fs/promises';
+
+const url=process.env.TEST_URL ?? 'http://127.0.0.1:5173';
+const executablePath=process.env.CHROME_PATH;
+const browser=await chromium.launch({executablePath,args:['--enable-unsafe-swiftshader']});
+const errors=[];
+const screenshots=process.env.SCREENSHOT_DIR;
+if(screenshots)await mkdir(screenshots,{recursive:true});
+function watch(page){
+  page.on('pageerror',error=>errors.push(String(error)));
+  page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
+  page.on('response',response=>{if(response.status()>=400)errors.push(response.status()+' '+response.url());});
+}
+try {
+  const p=await browser.newPage({viewport:{width:1440,height:900}});
+  watch(p);
+  const loaded=p.waitForResponse(r=>r.url().includes('/city/c1/tile-')&&r.ok());
+  await p.goto(url+'/?quality=low',{waitUntil:'networkidle'});
+  await loaded;
+  assert.equal(await p.locator('.route').count(),20);
+  assert.equal(await p.locator('.car-choice').count(),28);
+  const scan=p.waitForResponse(r=>r.url().endsWith('/vehicles/g500.glb')&&r.ok());
+  await p.locator('[data-car="5"]').click();
+  await scan;
+  await p.waitForLoadState('networkidle');
+  if(screenshots)await p.screenshot({path:screenshots+'/db11.png'});
+  await p.locator('[data-car="3"]').click();
+  if(screenshots)await p.screenshot({path:screenshots+'/menu.png'});
+  for(const course of ['b','daikoku','hakone','iroha']){
+    const data=course==='b'||course==='daikoku' ? '/city/'+course+'/tile-' : '/terrain/'+course+'.json';
+    const pending=p.waitForResponse(r=>r.url().includes(data)&&r.ok());
+    await p.locator('.route[data-id='+course+']').click();
+    await pending;
+    assert.equal(await p.locator('.route[data-id='+course+']').getAttribute('aria-pressed'),'true');
+  }
+  await p.locator('.route[data-id=c1]').click();
+  await p.locator('[data-car="1"]').click();
+  await p.locator('#launch').click();
+  await p.bringToFront();
+  await p.keyboard.down('ArrowUp');
+  await p.waitForFunction(()=>Number(document.getElementById('speed').textContent)>26,null,{timeout:25000});
+  await p.keyboard.up('ArrowUp');
+  if(screenshots)await p.screenshot({path:screenshots+'/race.png'});
+  await p.locator('#exit').click();
+  await p.locator('#online-tab').click();
+  await p.locator('#driver').fill('首都高テスト');
+  await p.locator('#create').click();
+  await p.waitForFunction(()=>document.getElementById('room-code').textContent.length===6);
+  const code=await p.locator('#room-code').innerText();
+  const q=await browser.newPage({viewport:{width:1000,height:680}});
+  watch(q);
+  await q.goto(url+'/?quality=low');
+  await q.locator('#online-tab').click();
+  await q.locator('#driver').fill('Rival');
+  await q.locator('#code').fill(code);
+  await q.locator('#join').click();
+  await q.waitForFunction(()=>document.querySelectorAll('#players li').length===2);
+  await q.locator('#chat-input').fill('Night run');
+  await q.locator('#chat-form button').click();
+  await p.waitForFunction(()=>document.querySelector('#chat-log')?.textContent.includes('Night run'));
+  await p.locator('#start-room').click();
+  await q.locator('#hud').waitFor();
+  await p.bringToFront();
+  await p.keyboard.down('ArrowUp');
+  await p.waitForFunction(()=>Number(document.getElementById('speed').textContent)>16,null,{timeout:30000});
+  await p.keyboard.up('ArrowUp');
+  await q.bringToFront();
+  await q.waitForFunction(()=>document.getElementById('rivals')?.textContent.includes('首都高テスト'));
+  assert.equal(await q.locator('#weather').textContent(),await p.locator('#weather').textContent());
+  assert.ok(await q.locator('#mirror').isVisible());
+  if(screenshots)await q.screenshot({path:screenshots+'/online.png'});
+  await q.waitForFunction(()=>document.getElementById('position').textContent.endsWith('/ 2'));
+  assert.match(await q.locator('#position').innerText(),/\/ 2$/);
+  await p.locator('#exit').click();
+  await q.close();
+  await p.close();
+  const high=await browser.newPage({viewport:{width:1024,height:768}});
+  watch(high);
+  await high.goto(url,{waitUntil:'networkidle'});
+  await high.waitForTimeout(650);
+  const drawing=await high.locator('#world').evaluate(canvas=>canvas.width>0&&!!canvas.getContext('webgl2'));
+  assert.equal(drawing,true);
+  if(screenshots)await high.screenshot({path:screenshots+'/reflections.png'});
+  await high.close();
+  const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});
+  watch(mobile);
+  await mobile.goto(url+'/?quality=low');
+  await mobile.locator('#transmission').selectOption('manual');
+  await mobile.locator('#launch').tap();
+  await mobile.locator('#touch [data-key=gas]').waitFor();
+  assert.ok(await mobile.locator('#touch').isVisible());
+  assert.equal(await mobile.locator('#touch [data-key=drift]').count(),0,'mobile HUD should not show a manual drift button');
+  assert.ok(await mobile.locator('#gear-controls').isVisible(),'manual shifters should be reachable on a phone');
+  const touchAlpha=await mobile.locator('#touch [data-key=gas]').evaluate(button=>Number(getComputedStyle(button).backgroundColor.match(/,\s*([\d.]+)\s*\)$/)?.[1]??1));
+  assert.ok(touchAlpha<.9,'touch controls should remain translucent');
+  await mobile.locator('#gear-controls [data-key=shiftUp]').tap();
+  await mobile.waitForFunction(()=>document.getElementById('gear').textContent==='2',null,{timeout:7000});
+  await mobile.close();
+  const tablet=await browser.newPage({viewport:{width:820,height:1180},isMobile:true,hasTouch:true,deviceScaleFactor:1});
+  watch(tablet);
+  await tablet.goto(url+'/?quality=low');
+  await tablet.locator('#launch').tap();
+  await tablet.locator('#touch [data-key=gas]').waitFor();
+  assert.ok(await tablet.locator('#touch').isVisible());
+  const touchBounds=await tablet.locator('#touch').boundingBox();
+  assert.ok(touchBounds&&touchBounds.x>=0&&touchBounds.x+touchBounds.width<=820,'tablet controls should fit the viewport');
+  await tablet.close();
+  for(const [width,height] of [[320,568],[844,390],[1180,820]]){
+    const device=await browser.newPage({viewport:{width,height},isMobile:true,hasTouch:true,deviceScaleFactor:1});
+    watch(device);
+    await device.goto(url+'/?quality=low');
+    await device.locator('#launch').tap();
+    await device.locator('#touch [data-key=gas]').waitFor();
+    const layout=await device.evaluate(()=>{
+      const rect=(selector)=>{const r=document.querySelector(selector).getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height}};
+      const label=document.querySelector('#transmission-label');
+      return {view:[innerWidth,innerHeight],touch:rect('#touch'),dash:rect('.dash'),labelFits:label.scrollWidth<=label.clientWidth+2};
+    });
+    assert.ok(layout.touch.left>=0&&layout.touch.right<=width,'touch controls should fit '+width+'x'+height);
+    const overlapX=Math.max(0,Math.min(layout.touch.right,layout.dash.right)-Math.max(layout.touch.left,layout.dash.left));
+    const overlapY=Math.max(0,Math.min(layout.touch.bottom,layout.dash.bottom)-Math.max(layout.touch.top,layout.dash.top));
+    assert.equal(overlapX*overlapY,0,'touch controls and speed dashboard should not overlap at '+width+'x'+height);
+    if(width===844){
+      assert.ok(layout.dash.right<=width&&layout.dash.bottom<=height,'phone landscape dashboard must stay in viewport');
+      assert.ok(layout.dash.width>=185,'phone landscape dashboard must leave usable room for gear controls');
+      assert.equal(layout.labelFits,true,'transmission mode should fit in the phone landscape gear column');
+    }
+    await device.close();
+  }
+  assert.deepEqual(errors,[]);
+  console.log('Browser smoke passed: five previews, driving, two-player WebSocket UI, SSR, manual mobile shifting, and touch layouts at five phone/tablet aspect ratios including landscape.');
+} finally {await browser.close();}

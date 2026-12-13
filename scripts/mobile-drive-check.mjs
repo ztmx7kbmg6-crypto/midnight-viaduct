@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+import {chromium} from 'playwright';
+
+const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--enable-unsafe-swiftshader']});
+const output=process.env.SCREENSHOT_DIR;
+if(output)await mkdir(output,{recursive:true});
+const url=process.env.TEST_URL??'http://127.0.0.1:5173';
+const reports=[];
+try{
+  for(const device of [
+    {name:'phone-landscape',width:844,height:390},
+    {name:'tablet-landscape',width:1180,height:820},
+  ]){
+    const context=await browser.newContext({viewport:{width:device.width,height:device.height},isMobile:true,hasTouch:true,deviceScaleFactor:1});
+    const page=await context.newPage();
+    page.setDefaultTimeout(12000);
+    const errors=[];
+    page.on('pageerror',error=>errors.push(error.message));
+    page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
+    page.on('response',response=>{if(response.status()>=400)errors.push(`${response.status()} ${response.url()}`);});
+    await page.goto(url+'/?quality=low',{waitUntil:'networkidle'});
+    await page.locator('#transmission').selectOption('manual');
+    await page.locator('.route[data-id="iroha"]').click();
+    await page.locator('#launch').tap();
+    const gas=page.locator('#touch [data-key="gas"]');
+    const left=page.locator('#touch [data-key="left"]');
+    await gas.waitFor({state:'visible'});
+    assert.ok(await page.locator('#mirror').isVisible(),`${device.name}: rear-view mirror should be visible`);
+    assert.ok(await page.locator('#gear-controls').isVisible(),`${device.name}: manual shifters should be visible`);
+    const viewport=await page.evaluate(()=>({width:innerWidth,height:innerHeight}));
+    assert.ok(viewport.width>viewport.height,`${device.name}: expected landscape viewport`);
+    const controls=await page.locator('#touch').boundingBox();
+    const dash=await page.locator('.dash').boundingBox();
+    assert.ok(controls&&dash&&controls.x>=0&&controls.y>=0&&controls.x+controls.width<=device.width&&controls.y+controls.height<=device.height,`${device.name}: touch controls must stay in the viewport`);
+    const overlapX=Math.max(0,Math.min(controls.x+controls.width,dash.x+dash.width)-Math.max(controls.x,dash.x));
+    const overlapY=Math.max(0,Math.min(controls.y+controls.height,dash.y+dash.height)-Math.max(controls.y,dash.y));
+    assert.equal(overlapX*overlapY,0,`${device.name}: touch controls must not cover the instrument panel`);
+
+    const cdp=await context.newCDPSession(page);
+    const touchHold=async(locator,id,duration)=>{
+      const box=await locator.boundingBox();
+      assert.ok(box,`${device.name}: touch target has a visible box`);
+      const x=box.x+box.width/2,y=box.y+box.height/2;
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id,radiusX:3,radiusY:3,force:1}]});
+      await page.waitForFunction(selector=>document.querySelector(selector)?.classList.contains('pressed'),locator===gas?'#touch [data-key="gas"]':'#touch [data-key="left"]');
+      await page.waitForTimeout(duration);
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      await page.waitForFunction(selector=>!document.querySelector(selector)?.classList.contains('pressed'),locator===gas?'#touch [data-key="gas"]':'#touch [data-key="left"]');
+    };
+    await touchHold(gas,7,500);
+    await page.waitForFunction(()=>Number(document.querySelector('#speed').textContent)>24,null,{timeout:30000});
+    await touchHold(left,8,450);
+    await page.locator('#gear-controls [data-key="shiftUp"]').tap();
+    await page.waitForFunction(()=>document.querySelector('#gear').textContent==='2',null,{timeout:7000});
+    const speedKmh=Number(await page.locator('#speed').textContent());
+    assert.ok(speedKmh>0,`${device.name}: touch input should leave the car moving`);
+    const frameStats=await page.evaluate(async()=>{
+      const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+      for(let i=0;i<12;i++)await frame();
+      let previous=await frame();
+      const times=[];
+      for(let i=0;i<45;i++){const now=await frame();times.push(now-previous);previous=now;}
+      times.sort((a,b)=>a-b);
+      return {fps:Math.round(45000/times.reduce((sum,time)=>sum+time,0)),p95FrameMs:Math.round(times[42]*10)/10};
+    });
+    const gpu=await page.evaluate(()=>{
+      const gl=document.querySelector('#world').getContext('webgl2');
+      const ext=gl.getExtension('WEBGL_debug_renderer_info');
+      return ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);
+    });
+    const report={device:device.name,speedKmh,gear:await page.locator('#gear').textContent(),weather:await page.locator('#weather').textContent(),preset:await page.locator('#quality').inputValue(),...frameStats,gpu};
+    assert.deepEqual(errors,[],`${device.name}: browser errors`);
+    reports.push(report);
+    if(output)await page.screenshot({path:`${output}/${device.name}.png`});
+    await context.close();
+  }
+  console.log('Landscape touch drive passed:',JSON.stringify(reports));
+}finally{await browser.close();}

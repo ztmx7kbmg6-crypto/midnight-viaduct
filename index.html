@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0c0e12">
+  <meta name="description" content="昼夜の首都高と峠を駆ける、ブラウザ対応ストリートレース。">
+  <link rel="icon" href="%BASE_URL%icon.svg" type="image/svg+xml">
+  <title>Midnight Viaduct — 首都高ナイトレース</title>
+</head>
+<body>
+  <main>
+    <header id="header">
+      <a class="wordmark" href="%BASE_URL%" aria-label="Midnight Viaduct ホーム"><b class="mark">//</b><span>MIDNIGHT<b>VIADUCT</b></span></a>
+      <nav aria-label="プレイモード"><button id="solo-tab" class="active">シングル</button><button id="online-tab">オンライン</button></nav>
+      <select id="quality" aria-label="描画品質"><option value="ultra">ULTRA (GT7モード)</option><option value="high">HIGH</option><option value="performance">PERFORMANCE</option></select>
+      <button id="sound"  class="sound" aria-pressed="false">♪ <span>サウンド OFF</span></button>
+    </header>
+    <div id="stage">
+      <canvas id="world" aria-label="レースの3Dビュー"></canvas>
+      <div class="film"></div>
+      <section id="intro" aria-label="ナイトレース">
+        <p class="eyebrow"><span></span> JAPAN NIGHT RACING</p>
+        <h1>MIDNIGHT<br><em>VIADUCT</em></h1>
+        <p id="hero-route"><b>首都高・都心環状線</b><span>C1 INNER LOOP</span></p>
+        <div class="hero-action"><label class="setup-select"><span>時間</span><select id="day" aria-label="時間帯"><option value="night">夜間</option><option value="day">昼間</option></select></label><label class="setup-select"><span>変速</span><select id="transmission" aria-label="トランスミッション"><option value="auto">AT · AUTO</option><option value="manual">MT · MANUAL</option></select></label><button class="primary" id="launch">レースを開始 <span>↗</span></button><button id="help" class="secondary">操作方法</button></div>
+      </section>
+      <div id="scene-meta"><span></span><b>00:42 JST</b><i></i><strong>天候ランダム</strong></div>
+      <div id="hud" hidden>
+        <div id="mirror"><span id="weather"></span></div>
+        <div id="rivals"></div>
+        <small id="osm">© OpenStreetMap contributors · ODbL</small>
+        <button id="exit" class="secondary" aria-label="レースを退出">← メニュー</button>
+        <div class="race-info"><div><span>POS</span><b id="position">1 / 5</b></div><div><span>TIME</span><b id="clock">00:00.000</b></div><div><span id="rival-label">RIVAL</span><b id="gap">—</b></div></div>
+        <div class="map"><canvas id="map" width="208" height="155" aria-label="コースとライバルの現在位置"></canvas><div class="progress"><i id="progress"></i></div></div>
+        <div id="count" role="status"></div>
+        <div class="dash"><div id="dial" class="dial"><span class="dial-rim"></span><div class="ticks"></div><div id="needle"></div><div class="dash-data"><b id="speed">000</b><small>KM/H</small></div></div><div class="gear"><b id="gear">1</b><small id="transmission-label" aria-label="Automatic transmission" title="Automatic transmission">AT</small><div id="gear-controls" hidden><button data-key="shiftDown" data-pulse aria-label="シフトダウン">−</button><button data-key="shiftUp" data-pulse aria-label="シフトアップ">＋</button></div></div><div class="boost"><small>BOOST <b id="pressure">0.0 bar</b></small><div class="progress"><i id="boost"></i></div></div></div>
+        <div id="touch" aria-label="タッチ操作"><div class="touch-steering"><button data-key="left" aria-label="左">◀</button><button data-key="right" aria-label="右">▶</button></div><div class="touch-driving"><button data-key="boost" aria-label="ブースト">N₂O</button><button data-key="brake" aria-label="ブレーキ">↓</button><button data-key="gas" aria-label="アクセル">↑</button></div></div>
+        <div id="keyboard">WASD / 矢印 操作 <i></i> ドリフト AUTO <i></i> SHIFT ブースト <i></i> Q/E 変速 <i></i> H ライト <i></i> C カメラ</div>
+      </div>
+      <div id="notice" role="status" hidden></div>
+    </div>
+    <section class="selectors" id="selectors">
+      <div class="select-head"><h2>コースを選択</h2><span id="route-meta"></span></div>
+      <div id="routes" class="routes" aria-label="コース"></div>
+      <div class="garage"><h2>マシン</h2><div id="cars" aria-label="車両"></div><span id="car-spec"></span></div>
+    </section>
+    <footer id="footer"><span>MIDNIGHT VIADUCT</span><button id="credits">クレジット</button></footer>
+  </main>
+  <dialog id="room-dialog" class="panel">
+    <div class="panel-heading"><div><p class="eyebrow">MULTIPLAYER</p><h2>オンライン対戦</h2></div><button class="icon" id="close-room" aria-label="閉じる">×</button></div>
+    <div id="lobby-form">
+      <label>ドライバー名 <input id="driver" maxlength="18" autocomplete="nickname" value="Driver"></label>
+      <div class="room-actions"><button class="primary" id="create">ルームを作る</button><label class="code-label">ルームコード <input id="code" maxlength="6" placeholder="ABC123" autocomplete="off" spellcheck="false"></label><button class="secondary" id="join">参加</button></div>
+      <p class="muted" id="selection"></p>
+    </div>
+    <div id="lobby-room" hidden>
+      <div class="room-title"><strong id="room-code"></strong><button class="secondary" id="copy-code">コードをコピー</button></div>
+      <div id="votes"><select id="course-vote" aria-label="コース投票"></select><select id="time-vote" aria-label="時間帯投票"><option value="night">夜間</option><option value="day">昼間</option></select></div><ol id="players"></ol>
+      <button id="start-room" class="primary">レースを開始 ↗</button>
+      <button id="leave-room" class="secondary">退出</button>
+    </div>
+    <p id="room-error" role="status"></p>
+    <div id="radio" hidden>
+      <div class="chat-log" id="chat-log" aria-live="polite"></div>
+      <form id="chat-form"><input id="chat-input" aria-label="メッセージ" maxlength="140" placeholder="メッセージ"><button class="secondary">送信</button></form>
+      <div id="emotes" aria-label="エモート"></div>
+    </div>
+  </dialog>
+  <dialog id="info-dialog" class="panel"><div class="panel-heading"><h2 id="info-title"></h2><form method="dialog"><button class="icon" aria-label="閉じる">×</button></form></div><div id="info-body"></div></dialog>
+  <dialog id="results-dialog" class="panel"><p class="eyebrow">RACE RESULTS</p><h2>リザルト</h2><ol id="results"></ol><div class="room-actions"><button class="primary" id="again">もう一度</button><button class="secondary" id="results-exit">メニューへ</button></div></dialog>
+  <script type="module" src="/src/client/main.ts"></script>
+</body>
+</html>

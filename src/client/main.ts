@@ -1,0 +1,493 @@
+import {traffic,hitTraffic,expireTraffic} from '../shared/traffic.js';
+import './style.css';
+import type { GameRender } from './render.js';
+import { DrivingAudio } from './audio.js';
+import { angleDifference, routes, tracks, type Track } from '../shared/tracks.js';
+import { finishFrame,resolveContacts, STEP, cars, clamp, aiInput, finishDistance, simulate, spawn, type Driver, type Input, type RoomState, type Reactions, type State } from '../shared/physics.js';
+
+function el<T extends HTMLElement=HTMLElement>(id:string):T {return document.getElementById(id) as T;}
+let renderer:GameRender|null=null, rendererLoad:Promise<GameRender|null>|undefined;
+function ensureRenderer():Promise<GameRender|null>{
+  if(renderer)return Promise.resolve(renderer);
+  if(rendererLoad)return rendererLoad;
+  rendererLoad=import('./render.js').then(({GameRender})=>{
+    renderer=new GameRender(el<HTMLCanvasElement>('world'));
+    renderer.use(track);
+    renderer.setDay(day.value==='day');
+    renderer.setQuality(quality.value);
+    renderer.setWeather(wet);
+    return renderer;
+  }).catch(error=>{console.error(error);toast('3D表示を初期化できませんでした。');return null;}).finally(()=>{rendererLoad=undefined;});
+  return rendererLoad;
+}
+const audio=new DrivingAudio();
+const roomDialog=el<HTMLDialogElement>('room-dialog'), resultsDialog=el<HTMLDialogElement>('results-dialog');
+const info=el<HTMLDialogElement>('info-dialog');
+const onlineAvailable=import.meta.env.VITE_ONLINE_ENABLED!=='false';
+const onlineTab=el<HTMLButtonElement>('online-tab');
+if(!onlineAvailable){onlineTab.disabled=true;onlineTab.title='公開デモ版ではシングルプレイを利用できます。オンライン対戦サーバーは未公開です。';}
+let track:Track=tracks.get('c1')!, car=3, onlinePreferred=false;
+let mode:'menu'|'solo'|'online'='menu';
+let wet=false,seed=0,reactions:Reactions={};
+const nickname=el<HTMLInputElement>('driver');
+try{nickname.value=localStorage.getItem('mv-driver')||'';}catch{nickname.value='';}
+nickname.placeholder='名前を入力';
+nickname.oninput=()=>{try{localStorage.setItem('mv-driver',nickname.value.trim());}catch{/* Private browsing can block storage. */}};
+function weather(rain:boolean,key:number){
+  seed=key;wet=rain;reactions={};
+  renderer?.setWeather(wet);
+  el('weather').textContent=wet?'曇り  /  WET':'晴れ  /  DRY';
+}
+let soloTick=0, soloDrivers:Driver[]=[];
+let id='', socket:WebSocket|undefined, connecting:Promise<WebSocket>|undefined, room:RoomState|undefined;
+let localPrediction:State|undefined, localDraw:State|undefined, seq=0;
+let inputs:Array<{seq:number;input:Input}>=[];
+const history=new Map<string,{tick:number;s:State}[]>();
+let syncTime=0, syncTick=0, finishOpen=false, lastPhase='lobby';
+let lights=true, lastFrame=performance.now(), accumulator=0, uiClock=0;
+
+function toast(value:string) {
+  const badge=el('notice'); badge.textContent=value; badge.hidden=false;
+  window.clearTimeout(toastTimer); toastTimer=window.setTimeout(()=>badge.hidden=true,2700);
+}
+let toastTimer=0;
+
+const map=el<HTMLCanvasElement>('map'), ink=map.getContext('2d')!;
+function profile(t:Track,w:number,h:number,pad:number) {
+  const pts=t.points;
+  const xs=pts.map(p=>p.x),zs=pts.map(p=>p.z);
+  const minX=Math.min(...xs),minZ=Math.min(...zs),rangeX=Math.max(...xs)-minX,rangeZ=Math.max(...zs)-minZ;
+  const scale=Math.min((w-pad*2)/rangeX,(h-pad*2)/rangeZ);
+  return (p:{x:number;z:number})=>[(w-rangeX*scale)/2+(p.x-minX)*scale,(h-rangeZ*scale)/2+(p.z-minZ)*scale] as const;
+}
+let mapPoint=profile(track,map.width,map.height,14);
+function miniPath(t:Track) {
+  const points=profile(t,98,78,9);
+  return t.points.filter((_,i)=>i%9===0||i===t.points.length-1).map((p,i)=>{
+    const [x,z]=points(p);
+    return (i?'L':'M')+x.toFixed(1)+','+z.toFixed(1);
+  }).join(' ');
+}
+for(const row of routes) {
+  const button=document.createElement('button');
+  button.className='route'; button.style.setProperty('--route',row.color); button.dataset.id=row.id;
+  button.title=row.description;
+  button.innerHTML='<small></small><b></b><span></span><svg viewBox="0 0 98 78" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+  button.querySelector('small')!.textContent=row.tag;
+  button.querySelector('b')!.textContent=row.name;
+  button.querySelector('span')!.textContent=row.jp;
+  const path=button.querySelector('path')!;
+  path.setAttribute('d',miniPath(tracks.get(row.id)!)); path.style.color=row.color;
+  button.onclick=()=>setTrack(tracks.get(row.id)!);
+  el('routes').append(button);
+}
+for(const [i,c] of cars.entries()) {
+  const button=document.createElement('button');
+  button.className='car-choice'; button.dataset.car=String(i);
+  const dot=document.createElement('i');dot.style.setProperty('--paint','#'+c.color.toString(16).padStart(6,'0'));
+  button.append(dot,c.name); button.onclick=()=>setCar(i);
+  el('cars').append(button);
+}
+function setTrack(next:Track) {
+  track=next; renderer?.use(track);
+  mapPoint=profile(track,map.width,map.height,14);
+  for(const btn of document.querySelectorAll<HTMLButtonElement>('.route')) btn.setAttribute('aria-pressed',String(btn.dataset.id===track.route.id));
+  el('hero-route').querySelector('b')!.textContent=track.route.jp;
+  el('hero-route').querySelector('span')!.textContent=track.route.name.toUpperCase();
+  el('route-meta').textContent=(track.length/1000).toFixed(1)+' KM / '+(track.closed?'1 LAP':'SPRINT');
+  selection();
+}
+
+window.setTimeout(()=>void ensureRenderer(),400);
+
+function setCar(next:number) {
+  car=next;
+  for(const btn of document.querySelectorAll<HTMLButtonElement>('.car-choice')) btn.setAttribute('aria-pressed',String(Number(btn.dataset.car)===car));
+  el('car-spec').textContent=cars[car].type+'   /   '+Math.round(cars[car].top*3.6)+' KM/H';
+  selection();
+}
+const day=el<HTMLSelectElement>('day');
+const transmission=el<HTMLSelectElement>('transmission');
+try{transmission.value=localStorage.getItem('mv-transmission')==='manual'?'manual':'auto';}catch{transmission.value='auto';}
+function selection(){el('selection').textContent=track.route.jp+' / '+cars[car].name+' / '+(transmission.value==='manual'?'MT':'AT')+' / 最大5人';}
+function applyTransmission(){
+  const manual=transmission.value==='manual';
+  document.body.classList.toggle('manual-transmission',manual);
+  el('gear-controls').hidden=!manual;
+  el('transmission-label').textContent=manual?'MT':'AT';
+  el('transmission-label').setAttribute('aria-label',manual?'Manual transmission':'Automatic transmission');
+  el('transmission-label').title=manual?'Manual transmission':'Automatic transmission';
+  selection();
+}
+transmission.onchange=()=>{try{localStorage.setItem('mv-transmission',transmission.value);}catch{/* Private browsing can block storage. */}applyTransmission();};
+const courseVote=el<HTMLSelectElement>('course-vote');
+const timeVote=el<HTMLSelectElement>('time-vote');
+for(const route of routes) courseVote.add(new Option(route.jp,route.id));
+day.onchange=()=>{
+  renderer?.setDay(day.value==='day');
+  el('scene-meta').querySelector('b')!.textContent=day.value==='day'?'14:00 JST':'00:42 JST';
+};
+courseVote.onchange=timeVote.onchange=()=>send({type:'vote',track:courseVote.value,day:timeVote.value==='day'});
+applyTransmission();setTrack(track);setCar(3);
+function setMode(next:typeof mode) {
+  mode=next; const driving=mode!=='menu';
+  if(driving)el('hud').append(quality);
+  else el('sound').before(quality);
+  document.body.classList.toggle('driving',driving); el('hud').hidden=!driving;
+  if(driving){
+    el('speed').textContent='000';el('count').textContent='3';
+    scrollTo(0,0);
+  }
+  keys.clear(); touch.clear();pendingGearUp=pendingGearDown=false;padGearUp=padGearDown=false;
+  if(!driving){weather(false,0);hideResults(); setTrack(track);}
+}
+el('solo-tab').onclick=()=>{
+  onlinePreferred=false;
+  el('solo-tab').classList.add('active');el('online-tab').classList.remove('active');
+  el('launch').replaceChildren('レースを開始 ',arrow());
+};
+el('online-tab').onclick=()=>{
+  if(!onlineAvailable)return;
+  onlinePreferred=true;
+  el('online-tab').classList.add('active');el('solo-tab').classList.remove('active');
+  el('launch').replaceChildren('オンライン対戦 ',arrow());
+  showLobby();
+};
+function arrow(){const span=document.createElement('span');span.textContent='↗';return span;}
+function preferLandscape(){
+  if(!matchMedia('(pointer:coarse)').matches)return;
+  try{const orientation=screen.orientation as ScreenOrientation & {lock?:(value:string)=>Promise<void>};if(typeof orientation.lock==='function')void orientation.lock('landscape').catch(()=>{});}catch{/* CSS keeps the interface usable when the browser blocks orientation locking. */}
+}
+el('launch').onclick=()=>{preferLandscape();if(onlinePreferred)showLobby();else startSolo();};
+el('exit').onclick=()=>void exitRace();
+el('results-exit').onclick=()=>void exitRace();
+el('again').onclick=()=>{
+  if(mode==='solo') startSolo();
+  else {setMode('menu');showLobby();}
+};
+const quality=el<HTMLSelectElement>('quality');
+quality.value=new URLSearchParams(location.search).get('quality')==='low'||matchMedia('(pointer:coarse)').matches?'performance':'high';
+quality.onchange=()=>renderer?.setQuality(quality.value);
+el('sound').onclick=async()=>{
+  try {
+    const enabled=await audio.toggle();
+    el('sound').setAttribute('aria-pressed',String(enabled));
+    el('sound').querySelector('span')!.textContent='サウンド '+(enabled?'ON':'OFF');
+  } catch {toast('ブラウザのオーディオを有効にできませんでした。');}
+};
+el('help').onclick=()=>showInfo('操作方法','<ul><li>W / ↑ アクセル、S / ↓ ブレーキ</li><li>A / ← 左、D / → 右</li><li>Shift ニトロ</li><li>ステアリング・速度・アクセル操作に応じて後輪が滑り、自動でドリフトします。</li><li>MTはQでシフトダウン、Eでシフトアップ（画面の−/＋ボタンも使用可）</li><li>ゲームパッド 左スティックで操舵、RT 加速、LT 制動、A ニトロ、X/Yで変速</li><li>H ライト、C カメラ切替、P 画質切替</li><li>Esc 退出、オンラインでは Enter でチャット</li></ul><p>タッチ操作対応。カーブ手前でブレーキを踏み、短い操舵で進路を合わせます。曇りでは路面が濡れ、制動距離が伸びます。黄色は後方、青は前方のライバル。一般車は順位に含みません。</p>');
+el('credits').onclick=()=>showInfo('クレジット','<p>Snowy Aston Martin V12 DB11 by <a href="https://sketchfab.com/3d-models/snowy-aston-martin-v12-db11-low-poly-3d-scan-9153b5c077804cffa3edc76f7e05a841">Sircher</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> via <a href="https://huggingface.co/datasets/allenai/objaverse">Objaverse</a>（座標、車輪、灯火、材質を加工）</p><p>Ferrari 458 Italia by <a href="https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6">vicent091036</a> via Three.js · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>（塗装、照明、縮尺を変更）</p><p>スキャン車。Mercedes-Benz G500 (2018) by arttujulin, Toyota 4Runner by alban, Mustang by alban. Sketchfab / Objaverse, CC BY 4.0（車輪、縮尺、塗装を加工）。</p><p><a href="https://sketchfab.com/3d-models/mercedes-benz-g500-2018-40570e04d85642c886b0ff64ca9b44dd">G500</a> · <a href="https://sketchfab.com/3d-models/day-57-toyota-4runner-83a93bf7d87d4b21aae16a65b9014f65">4Runner</a> · <a href="https://sketchfab.com/3d-models/day-124-mustang-d4074b785cf04718b1f91326779ac16e">Mustang</a></p><p><a href="https://mint.gg/free-3d-models/collection/sports-cars-and-supercars/realistic">Mint</a> 車両20台・Poly Haven 素材（CC0）</p><p>国土交通省 Project PLATEAU の3D都市モデルを加工して使用。首都高3コースと箱根の一部の建物にPLATEAUを、峠の背景地形に国土地理院の標高タイルを使用。道路中心線は <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>（OSRM経由、ODbL 1.0）を使用し、コーナーと勾配を調整。<a href="/roads.json" download>加工済み道路データ</a>。</p><p><a href="https://maps.gsi.go.jp/development/ichiran.html#dem" target="_blank" rel="noopener">国土地理院の標高タイル</a> · <a href="https://www.mlit.go.jp/plateau/site-policy/" target="_blank" rel="noopener">Project PLATEAU サイトポリシー</a></p>');
+function showInfo(title:string, html:string){el('info-title').textContent=title;el('info-body').innerHTML=html;info.showModal();}
+function startSolo() {
+  preferLandscape();
+  void startSoloWhenReady();
+}
+async function startSoloWhenReady(){
+  if(!await ensureRenderer()){toast('WebGL 2が利用できないため、レースを開始できません。');return;}
+  if(room){send({type:'leave'});room=undefined;updateLobby();}
+  hideResults(); soloTick=-180; lights=true; accumulator=0;
+  soloDrivers=[{id:'you',name:'YOU',car,slot:0,ack:0,state:spawn(0)},
+    ...['Rei','Kai','Mio','Ren'].map((name,i)=>({id:'bot-'+i,name,car:(car+i+1)%cars.length,slot:i+1,ack:0,state:spawn(i+1)}))];
+  weather(Math.random()<.35,1+Math.floor(Math.random()*1e8));
+  setMode('solo');
+}
+async function exitRace() {
+  if(room && mode==='online') send({type:'leave'});
+  setMode('menu');
+  try{screen.orientation.unlock();}catch{/* Not available in every mobile browser. */}
+}
+function hideResults() {finishOpen=false;if(resultsDialog.open) resultsDialog.close();}
+function seconds(t:number) {
+  const ms=Math.floor(Math.max(0,t)*1000/60);
+  const n=(x:number,length:number)=>String(x).padStart(length,'0');
+  return n(Math.floor(ms/60000),2)+':'+n(Math.floor(ms/1000)%60,2)+'.'+n(ms%1000,3);
+}
+function ranked(drivers:Driver[]) {
+  return [...drivers].sort((a,b)=>(a.state.finish||Infinity)-(b.state.finish||Infinity)||b.state.s-a.state.s||a.slot-b.slot);
+}
+function showResults(drivers:Driver[]) {
+  if(finishOpen) return;
+  finishOpen=true;
+  el('results').replaceChildren(...ranked(drivers).map(p=>{
+    const li=document.createElement('li');
+    li.textContent=p.name+'  ·  '+(p.state.finish?seconds(p.state.finish):Math.round(Math.max(0,finishDistance(track)-p.state.s))+' m 残り');return li;
+  }));
+  if(roomDialog.open)roomDialog.close();
+  el('again').textContent=mode==='online'?'ルームに戻る':'もう一度';
+  el('results-exit').textContent=mode==='online'?'ルーム退出':'メニューへ';
+  resultsDialog.showModal();
+}
+resultsDialog.addEventListener('cancel',e=>e.preventDefault());
+
+function showLobby(){el('room-error').textContent='';if(!roomDialog.open)roomDialog.showModal();}
+el('close-room').onclick=()=>roomDialog.close();
+el('leave-room').onclick=()=>send({type:'leave'});
+el('create').onclick=()=>{preferLandscape();void join(false);};
+el('join').onclick=()=>{preferLandscape();void join(true);};
+el('start-room').onclick=()=>{preferLandscape();send({type:'start'});};
+el('copy-code').onclick=async()=>{
+  if(!room) return;
+  try{await navigator.clipboard.writeText(room.code);toast('ルームコードをコピーしました。');}catch{el('room-error').textContent='ルームコード '+room.code+' を共有してください。';}
+};
+el<HTMLFormElement>('chat-form').onsubmit=e=>{
+  e.preventDefault();const input=el<HTMLInputElement>('chat-input');
+  if(input.value.trim()){send({type:'chat',text:input.value});input.value='';}
+};
+for(const icon of ['👍','⚡','🌙','🏁']){
+  const btn=document.createElement('button');btn.className='secondary';btn.textContent=icon;
+  btn.onclick=()=>send({type:'emote',text:icon});el('emotes').append(btn);
+}
+function send(message:object){
+  if(socket?.readyState===WebSocket.OPEN && socket.bufferedAmount<64000)socket.send(JSON.stringify(message));
+}
+function connect():Promise<WebSocket>{
+  if(socket?.readyState===WebSocket.OPEN)return Promise.resolve(socket);
+  if(connecting)return connecting;
+  const endpoint=import.meta.env.VITE_RACE_SERVER_URL||((location.protocol==='https:'?'wss://':'ws://')+location.host+'/race');
+  const ws=new WebSocket(endpoint);
+  socket=ws;
+  connecting=new Promise((resolve,reject)=>{
+    ws.addEventListener('open',()=>resolve(ws),{once:true});
+    ws.addEventListener('error',()=>reject(new Error('サーバーに接続できませんでした。')),{once:true});
+    ws.addEventListener('close',()=>reject(new Error('サーバーとの接続が閉じました。')),{once:true});
+    window.setTimeout(()=>{if(ws.readyState===WebSocket.CONNECTING)ws.close();},6500);
+  }).finally(()=>{connecting=undefined;}) as Promise<WebSocket>;
+  ws.onmessage=e=>receive(JSON.parse(e.data));
+  ws.addEventListener('close',()=>{
+    if(socket!==ws)return;
+    socket=undefined;
+    const disconnected=Boolean(room); room=undefined; updateLobby();
+    if(mode==='online')setMode('menu');
+    if(disconnected)toast('サーバーとの接続が切断されました。');
+  });
+  return connecting;
+}
+async function join(existing:boolean){
+  const create=el<HTMLButtonElement>('create'), join=el<HTMLButtonElement>('join');
+  create.disabled=join.disabled=true;
+  try{
+    await connect();
+    send({type:existing?'join':'create',name:el<HTMLInputElement>('driver').value,code:el<HTMLInputElement>('code').value,track:track.route.id,day:day.value==="day",car});
+  }catch(e){el('room-error').textContent=(e as Error).message;}
+  finally{create.disabled=join.disabled=false;}
+}
+function updateLobby(){
+  el('lobby-form').hidden=Boolean(room);el('lobby-room').hidden=!room;el('radio').hidden=!room;
+  if(!room){el('chat-log').replaceChildren();return;}
+  el('room-code').textContent=room.code;
+  const start=el<HTMLButtonElement>('start-room');
+  start.hidden=room.phase==='race'||room.phase==='countdown';
+  start.disabled=room.host!==id;
+  el('votes').hidden=start.hidden;
+  const self=room.players.find(p=>p.id===id);
+  courseVote.value=self?.vote??room.track;
+  timeVote.value=self?.day?'day':'night';
+  el('players').replaceChildren(...room.players.map(p=>{
+    const li=document.createElement('li');li.textContent=p.name+(p.id===room!.host?' ◆':'')+'  /  '+cars[p.car].name+' · '+tracks.get(p.vote!)?.route.jp+' '+(p.day?'昼':'夜');return li;
+  }));
+}
+function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:string;message?:string;emote?:boolean}){
+  if(msg.type==='hello') id=msg.id!;
+  if(msg.type==='error') el('room-error').textContent=msg.message!;
+  if(msg.type==='left'){room=undefined;lastPhase='lobby';updateLobby();if(mode==='online')setMode('menu');}
+  if(msg.type==='chat'){
+    const log=el('chat-log'),line=document.createElement('div');
+    line.textContent=msg.name+'  '+msg.text;log.append(line);
+    while(log.childElementCount>50)log.firstElementChild?.remove();
+    log.scrollTop=log.scrollHeight;
+    if(mode==='online'&&!roomDialog.open)toast(line.textContent);
+  }
+  if(!msg.room) return;
+  room=msg.room;
+  syncTime=performance.now();syncTick=room.tick;
+  if(msg.type==='room'||lastPhase!==room.phase)updateLobby();
+  if(room.phase==='countdown'&&(mode!=='online'||lastPhase!=='countdown')){
+    day.value=room.day?'day':'night';day.dispatchEvent(new Event('change'));
+    hideResults();roomDialog.close();setTrack(tracks.get(room.track)!);setMode('online');weather(!!room.wet,room.seed??0);
+    history.clear();seq=0;inputs=[];localPrediction=undefined;localDraw=undefined;lights=true;accumulator=0;
+    void ensureRenderer().then(result=>{
+      if(!result&&socket?.readyState===WebSocket.OPEN){send({type:'leave'});toast('WebGL 2が利用できないため、ルームを退出しました。');}
+    });
+  }
+  if(mode==='online') {
+    reactions={...room.reactions};
+    for(const p of room.players) {
+      if(p.id===id){
+        inputs=inputs.filter(item=>item.seq>p.ack);
+        localPrediction={...p.state};
+        if(room.phase==='race')for(const item of inputs){
+          const step=room.tick-room.start+item.seq-p.ack;
+          simulate(localPrediction,item.input,track,cars[p.car],step+1,wet);
+          hitTraffic(localPrediction,traffic(track,seed,step,localPrediction.s,8,reactions),track,reactions,step);
+        }
+        if(!localDraw||Math.abs(localDraw.s-localPrediction.s)>15)localDraw={...localPrediction};
+      }else{
+        const timeline=history.get(p.id)??[];
+        if(timeline.at(-1)?.tick===room.tick)timeline.pop();
+        timeline.push({tick:room.tick,s:p.state});if(timeline.length>24)timeline.shift();
+        history.set(p.id,timeline);
+      }
+    }
+    if(room.phase==='results')showResults(room.players);
+  }
+  lastPhase=room.phase;
+}
+const keys=new Set<string>(), touch=new Map<number,string>();
+let pendingGearUp=false,pendingGearDown=false,padGearUp=false,padGearDown=false;
+const bound=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyX','KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ShiftLeft','ShiftRight','KeyH','KeyC','KeyP','Escape','Enter'];
+window.addEventListener('keydown',e=>{
+  if(mode==='menu'||roomDialog.open||resultsDialog.open||info.open||!bound.includes(e.code))return;
+  e.preventDefault();keys.add(e.code);
+  if(e.repeat)return;
+  if(transmission.value==='manual'&&e.code==='KeyE')pendingGearUp=true;
+  if(transmission.value==='manual'&&e.code==='KeyQ')pendingGearDown=true;
+  if(e.code==='KeyH')lights=!lights;
+  if(e.code==='KeyC'&&renderer)renderer.cameraMode=(renderer.cameraMode+1)%3;
+  if(e.code==='KeyP'){
+    quality.selectedIndex=(quality.selectedIndex+1)%quality.length;
+    quality.dispatchEvent(new Event('change'));
+    toast(quality.selectedOptions[0].text);
+  }
+  if(e.code==='Escape')void exitRace();
+  if(e.code==='Enter'&&mode==='online'){
+    showLobby(); el<HTMLInputElement>('chat-input').focus();keys.clear();
+  }
+});
+window.addEventListener('keyup',e=>keys.delete(e.code));
+window.addEventListener('blur',()=>{keys.clear();touch.clear();pendingGearUp=pendingGearDown=false;padGearUp=padGearDown=false;document.querySelectorAll('#hud .pressed').forEach(b=>b.classList.remove('pressed'));});
+for(const button of document.querySelectorAll<HTMLButtonElement>('#touch button,#gear-controls button')){
+  button.onpointerdown=e=>{
+    e.preventDefault();button.setPointerCapture(e.pointerId);button.classList.add('pressed');
+    if(button.hasAttribute('data-pulse')){
+      if(transmission.value==='manual'&&button.dataset.key==='shiftUp')pendingGearUp=true;
+      if(transmission.value==='manual'&&button.dataset.key==='shiftDown')pendingGearDown=true;
+      return;
+    }
+    touch.set(e.pointerId,button.dataset.key!);
+  };
+  button.onpointerup=()=>button.classList.remove('pressed');
+  button.onlostpointercapture=e=>{
+    touch.delete(e.pointerId);
+    button.classList.toggle('pressed',button.hasAttribute('data-pulse')?false:[...touch.values()].includes(button.dataset.key!));
+  };
+}
+function readInput():Input{
+  const held=(control:string,...codes:string[])=>[...touch.values()].includes(control)||codes.some(code=>keys.has(code));
+  // A camera looking down the +Z race axis sees negative local X to screen right.
+  const pad=Array.from(navigator.getGamepads?.()??[]).find(p=>p?.mapping==='standard');
+  const axis=pad?.axes[0]??0;
+  const stick=-Math.sign(axis)*Math.max(0,(Math.abs(axis)-.1)/.9);
+  const pedal=held('gas','KeyW','ArrowUp')?(keys.has('KeyX')?.52:1):0;
+  const upNow=!!pad?.buttons[3]?.pressed,downNow=!!pad?.buttons[2]?.pressed;
+  const gearUp=pendingGearUp||(upNow&&!padGearUp),gearDown=pendingGearDown||(downNow&&!padGearDown);
+  pendingGearUp=pendingGearDown=false;padGearUp=upNow;padGearDown=downNow;
+  return {gas:Math.max(pedal,pad?.buttons[7]?.value??0),
+    brake:Math.max(Number(held('brake','KeyS','ArrowDown')),pad?.buttons[6]?.value??0),
+    steer:Number(held('left','KeyA','ArrowLeft'))-Number(held('right','KeyD','ArrowRight'))||stick,
+    boost:held('boost','ShiftLeft','ShiftRight')||!!pad?.buttons[0]?.pressed,lights,
+    manual:transmission.value==='manual',gearUp:transmission.value==='manual'&&gearUp,gearDown:transmission.value==='manual'&&gearDown};
+}
+function interpolate(a:State,b:State,t:number):State {
+  const out={...b};
+  for(const k of ['s','direction','offset','speed','slip','steer','rpm','boost','roll','pitch','heave','bounce','impact','shiftCooldown'] as const)out[k]=a[k]+(b[k]-a[k])*t;
+  out.yaw=a.yaw+angleDifference(a.yaw,b.yaw)*t;
+  return out;
+}
+function remoteState(p:Driver,tick:number) {
+  const states=history.get(p.id);
+  if(!states?.length)return p.state;
+  const i=states.findIndex(x=>x.tick>=tick);
+  if(i===0)return states[0].s;
+  if(i<0){
+    const last=states.at(-1)!;
+    const dt=clamp((tick-last.tick)*STEP,0,.11);
+    return {...last.s,s:Math.min(track.closed ? Infinity : track.length-2,last.s.s+last.s.speed*dt),offset:clamp(last.s.offset+last.s.slip*dt,-track.route.width/2+1,track.route.width/2-1)};
+  }
+  const a=states[i-1],b=states[i];
+  return interpolate(a.s,b.s,(tick-a.tick)/(b.tick-a.tick));
+}
+function simulateStep() {
+  if(mode==='solo'){
+    if(finishOpen)return;
+    soloTick++;
+    if(soloTick<0)return;
+    expireTraffic(reactions,soloTick);
+    const previous=soloDrivers.map(p=>p.state.s);
+    for(const [i,p] of soloDrivers.entries()){
+      const nearby=traffic(track,seed,soloTick,p.state.s,Math.max(14,p.state.speed*1.45),reactions);
+      let lane=i%2?1.65:-1.65;
+      const obstacle=nearby.filter(q=>q.state.s>p.state.s-6&&q.state.speed<p.state.speed+3).sort((a,b)=>a.state.s-b.state.s)[0];
+      if(obstacle)lane=-Math.sign(obstacle.state.offset)*2;
+      const cmd=i===0?readInput():aiInput(p.state,track,lane,81+i*2.4,wet);
+      simulate(p.state,cmd,track,cars[p.car],soloTick+1,wet);
+      hitTraffic(p.state,nearby,track,reactions,soloTick);
+    }
+    if(!soloDrivers.some(p=>p.state.finish))resolveContacts(soloDrivers,track);
+    if(finishFrame(soloDrivers,previous,track,soloTick+1)||soloTick>60*60*15)showResults(soloDrivers);
+  }
+  if(mode==='online'&&room?.phase==='race'&&localPrediction){
+    const p=room.players.find(d=>d.id===id);if(!p||inputs.length>=120)return;
+    const input=readInput();
+    const frame={seq:++seq,input};
+    inputs.push(frame);send({type:'input',seq:frame.seq,...input});
+    simulate(localPrediction,input,track,cars[p.car],room.tick-room.start+inputs.length+1,wet);
+    hitTraffic(localPrediction,traffic(track,seed,room.tick-room.start+inputs.length,localPrediction.s,8,reactions),track,reactions,room.tick-room.start+inputs.length);
+  }
+}
+function drawHud(drivers:Driver[],local:Driver,tick:number) {
+  const state=local.state, sorted=ranked(drivers);
+  const index=sorted.findIndex(d=>d.id===local.id);
+  const rival=index>0 ? sorted[index-1] : sorted[1];
+  el('position').textContent=(index+1)+' / '+drivers.length;
+  el('clock').textContent=seconds(state.finish||tick);
+  el('gap').textContent=rival?Math.round(Math.abs(rival.state.s-state.s))+' m':'—';
+  el('rival-label').textContent=index===0 ? 'BEHIND' : 'AHEAD';
+  el('gear').textContent=String(state.gear);
+  el('transmission-label').textContent=transmission.value==='manual'?'MT':'AT';
+  el('speed').textContent=String(Math.round(state.speed*3.6)).padStart(3,'0');
+  el('needle').style.transform='rotate('+(-132+clamp(state.rpm/9000,0,1)*264)+'deg)';
+  el('pressure').textContent=(state.boosting ? 1.8 : state.rpm/9000*.83).toFixed(1)+' bar';
+  el('boost').style.width=(state.boost*100)+'%';
+  el('progress').style.width=clamp(state.s/finishDistance(track)*100,0,100)+'%';
+  const count=tick<0?String(Math.min(3,Math.ceil(-tick/60))):tick<57?'GO':state.finish&&!finishOpen?'FINISH':'';
+  el('count').textContent=count;
+  ink.clearRect(0,0,map.width,map.height);
+  ink.lineJoin='round';ink.lineCap='round';ink.lineWidth=4;ink.strokeStyle='#b2beca93';
+  ink.beginPath();
+  track.points.forEach((p,i)=>{if(i%4&&i!==track.points.length-1)return;const [x,y]=mapPoint(p);if(i)ink.lineTo(x,y);else ink.moveTo(x,y);});
+  ink.stroke();
+  for(const d of drivers){
+    const [x,y]=mapPoint(track.at(d.state.s));
+    ink.beginPath();ink.fillStyle=d.id===local.id?'#ff804f':'#7ddcf1';
+    ink.arc(x,y,d.id===local.id?4.4:3,0,Math.PI*2);ink.fill();
+  }
+}
+const menuDriver:Driver={id:'showroom',name:'YOU',car:0,slot:0,ack:0,state:spawn()};
+function renderFrame(now:number) {
+  requestAnimationFrame(renderFrame);
+  const dt=clamp((now-lastFrame)/1000,0,.12);lastFrame=now;
+  let local:Driver|undefined, drivers:Driver[]=[], tick=0;
+  if(mode==='menu'){
+    menuDriver.car=car;
+    menuDriver.state.s=(track.route.environment==='bay'?track.length*.39:track.route.environment==='port'?track.length*.79:30)+Math.sin(now*.00023)*1.4;
+    menuDriver.state.offset=-1.04;menuDriver.state.yaw=-.056;
+    local=menuDriver;drivers=[local];
+  }else{
+    accumulator+=dt;
+    for(;accumulator>=STEP;accumulator-=STEP)simulateStep();
+    if(mode==='solo'){drivers=soloDrivers;local=soloDrivers[0];tick=soloTick;}
+    if(mode==='online'&&room){
+      const expected=syncTick+clamp((now-syncTime)/1000*60,0,14);
+      tick=(room.phase==='results'?room.tick:expected)-room.start;
+      if(localPrediction&&localDraw)localDraw=interpolate(localDraw,localPrediction,1-Math.exp(-dt*20));
+      drivers=room.players.map(p=>({...p,state:p.id===id?localDraw??p.state:remoteState(p,expected-7.5)}));
+      local=drivers.find(p=>p.id===id);
+    }
+  }
+  if(!local)return;
+  if(mode!=='menu'&&now-uiClock>32){uiClock=now;drawHud(drivers,local,tick);}
+  audio.update(local.state,mode!=='menu');
+  const roadUsers=mode==='menu'?drivers:drivers.concat(traffic(track,seed,tick,local.state.s,265,reactions));
+  renderer?.draw(roadUsers,local,mode==='menu',now,dt);
+}
+requestAnimationFrame(renderFrame);

@@ -1,0 +1,228 @@
+import {traffic,hitTraffic,expireTraffic} from '../shared/traffic.js';
+import { createServer } from 'node:http';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { resolve, extname, sep } from 'node:path';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
+import { WebSocket, WebSocketServer } from 'ws';
+import { ballot,finishFrame,resolveContacts,cars, clamp, neutral, simulate, spawn, type Driver, type Input, type RoomState } from '../shared/physics.js';
+import { tracks } from '../shared/tracks.js';
+
+interface Frame { seq:number; input:Input }
+interface Member { socket:WebSocket; id:string; room?:Room; alive:boolean; inputTime:number; messageTime:number; budget:number; budgetTime:number; pending:Frame[]; input:Input }
+interface Room { model:RoomState; members:Set<Member>; ended:number }
+const rooms = new Map<string,Room>();
+const port = Number(process.env.PORT ?? 5173);
+const production = process.env.NODE_ENV === 'production';
+const root = resolve('dist/web');
+const media:Record<string,string> = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.svg':'image/svg+xml','.jpg':'image/jpeg','.png':'image/png','.webp':'image/webp','.woff2':'font/woff2','.glb':'model/gltf-binary','.wasm':'application/wasm'};
+const vite = production ? undefined : await (await import('vite')).createServer({server:{middlewareMode:true},appType:'spa'});
+const server = createServer((req,res) => {
+  res.setHeader('X-Content-Type-Options','nosniff');
+  res.setHeader('Referrer-Policy','same-origin');
+  res.setHeader('X-Frame-Options','DENY');
+  if (req.url === '/health') {
+    res.setHeader('Content-Type','application/json');
+    res.end(JSON.stringify({ok:true,rooms:rooms.size}));
+    return;
+  }
+  if (vite) { vite.middlewares(req,res); return; }
+  void (async () => {
+    if (req.method!=='GET' && req.method!=='HEAD') { res.writeHead(405).end(); return; }
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    const path = resolve(root, '.'+decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname));
+    if (!path.startsWith(root+sep)) { res.writeHead(403).end(); return; }
+    const info=await stat(path);
+    if (!info.isFile()) { res.writeHead(404).end(); return; }
+    res.writeHead(200,{'Content-Length':info.size,'Content-Type':media[extname(path)] ?? 'application/octet-stream',
+      'Cache-Control':url.pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache'});
+    if (req.method==='HEAD') { res.end(); return; }
+    createReadStream(path).on('error',()=>res.destroy()).pipe(res);
+  })().catch(()=>{ if (!res.headersSent) res.writeHead(404).end(); else res.destroy(); });
+});
+const wss = new WebSocketServer({noServer:true,maxPayload:2048,perMessageDeflate:false});
+server.on('upgrade',(req,socket,head)=>{
+  if (req.url?.split('?')[0]!=='/race') {
+    if (production) socket.destroy();
+    return;
+  }
+  const origin=req.headers.origin;
+  if (wss.clients.size>=500 || (production&&!origin) || (origin&&!originAllowed(origin,req.headers.host))) { socket.destroy(); return; }
+  wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws));
+});
+function originAllowed(origin:string,host:string|undefined) {
+  const configured=(process.env.PUBLIC_ORIGINS??process.env.PUBLIC_ORIGIN??'').split(',').map(value=>value.trim()).filter(Boolean);
+  if (configured.length) return configured.includes(origin);
+  try { return new URL(origin).host===host; } catch { return false; }
+}
+function send(socket:WebSocket,data:unknown) {
+  if (socket.readyState===WebSocket.OPEN && socket.bufferedAmount < 128*1024) socket.send(JSON.stringify(data));
+}
+function broadcast(room:Room,data:unknown) {
+  for (const m of room.members) send(m.socket,data);
+}
+function leave(member:Member) {
+  const room=member.room;
+  if (!room) return;
+  member.room=undefined;
+  member.pending.length=0;
+  room.members.delete(member);
+  room.model.players=room.model.players.filter(p=>p.id!==member.id);
+  if (room.members.size===0) { rooms.delete(room.model.code); return; }
+  if (room.model.host===member.id) room.model.host=room.model.players[0].id;
+  broadcast(room,{type:'room',room:room.model});
+}
+function clean(value:unknown,max:number) {
+  return typeof value==='string' ? Array.from(value.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').trim()).slice(0,max).join('') : '';
+}
+function inputFrom(p:Record<string,unknown>):Input {
+  const number=(key:string,min:number,max:number) => typeof p[key]==='number' && Number.isFinite(p[key]) ? clamp(p[key],min,max) : 0;
+  return {gas:number('gas',0,1),brake:number('brake',0,1),steer:number('steer',-1,1),boost:p.boost===true,lights:p.lights!==false,
+    manual:p.manual===true,gearUp:p.gearUp===true,gearDown:p.gearDown===true};
+}
+const emotes=['👍','⚡','🌙','🏁'];
+wss.on('connection',(socket:WebSocket)=>{
+  const member:Member={socket,id:randomUUID(),alive:true,inputTime:0,messageTime:-Infinity,budget:130,budgetTime:performance.now(),pending:[],input:neutral};
+  send(socket,{type:'hello',id:member.id});
+  const fail=(message:string)=>send(socket,{type:'error',message});
+  socket.on('pong',()=>{ member.alive=true; });
+  socket.on('error',()=>leave(member));
+  socket.on('close',()=>leave(member));
+  socket.on('message',(raw,isBinary)=>{
+    const now=performance.now();
+    member.budget=Math.min(130,member.budget+(now-member.budgetTime)*0.095);
+    member.budgetTime=now;
+    if (member.budget<1) return;
+    member.budget--;
+    if (isBinary) return;
+    let msg:Record<string,unknown>;
+    try {
+      const value=JSON.parse(raw.toString());
+      if (!value || typeof value!=='object' || Array.isArray(value)) return;
+      msg=value;
+    } catch { return; }
+    const {type}=msg;
+    if (type==='create' || type==='join') {
+      if (member.room) return fail('ルームを退出してから操作してください。');
+      const c=typeof msg.car==='number' && Number.isInteger(msg.car) && cars[msg.car] ? msg.car : 0;
+      let room:Room|undefined;
+      if (type==='create') {
+        if (rooms.size>=100) return fail('サーバーのルーム数が上限に達しました。');
+        const track=typeof msg.track==='string' ? msg.track : 'c1';
+        if (!tracks.has(track)) return fail('コースを選択してください。');
+        let code:string;
+        do { code=randomBytes(3).toString('hex').toUpperCase(); } while (rooms.has(code));
+        room={model:{code,track,host:member.id,phase:'lobby',tick:0,start:0,players:[]},members:new Set(),ended:0};
+        rooms.set(code,room);
+      } else {
+        if (typeof msg.code!=='string') return fail('ルームコードを入力してください。');
+        room=rooms.get(msg.code.trim().toUpperCase());
+        if (!room) return fail('ルームが見つかりません。');
+        if (!['lobby','results'].includes(room.model.phase)) return fail('レースが始まっています。');
+        if (room.members.size>=5) return fail('ルームは満員です。');
+      }
+      const used=new Set(room.model.players.map(p=>p.slot));
+      const slot=[0,1,2,3,4].find(i=>!used.has(i))!;
+      room.model.players.push({id:member.id,vote:typeof msg.track==="string" && tracks.has(msg.track)?msg.track:room.model.track,day:msg.day===true,name:clean(msg.name,18)||'Driver',car:c,slot,ack:0,state:spawn(slot)});
+      room.members.add(member);
+      member.room=room;
+      broadcast(room,{type:'room',room:room.model});
+      return;
+    }
+    const room=member.room;
+    if (!room) return;
+    const player=room.model.players.find(p=>p.id===member.id)!;
+    switch (type) {
+      case 'leave':
+        leave(member);
+        send(socket,{type:'left'});
+        break;
+      case 'vote':
+        if(!['lobby','results'].includes(room.model.phase)) return;
+        if(typeof msg.track!=='string'||!tracks.has(msg.track)) return;
+        player.vote=msg.track;
+        player.day=msg.day===true;
+        broadcast(room,{type:'room',room:room.model});
+        break;
+      case 'start':
+        if (room.model.host!==member.id || !['lobby','results'].includes(room.model.phase)) return;
+        room.model.track=ballot(room.model.players.map(p=>p.vote!),[...tracks.keys()]);
+        room.model.day=ballot(room.model.players.map(p=>!!p.day),[false,true]);
+        room.model.reactions={};
+        room.model.seed=1+Math.floor(Math.random()*1e8);
+        room.model.wet=Math.random()<.35;
+        room.model.start=room.model.tick+180;
+        room.model.phase='countdown';
+        for (const p of room.model.players) Object.assign(p,{state:spawn(p.slot),ack:0});
+        for (const m of room.members) { m.pending.length=0; m.input=neutral; m.inputTime=0; }
+        broadcast(room,{type:'room',room:room.model});
+        break;
+      case 'input': {
+        const seq=msg.seq;
+        if (room.model.phase!=='race' || !Number.isSafeInteger(seq) || typeof seq!=='number'
+          || seq<=(member.pending.at(-1)?.seq ?? player.ack) || seq>player.ack+240 || member.pending.length>=120) return;
+        member.pending.push({seq,input:inputFrom(msg)});
+        break;
+      }
+      case 'chat':
+      case 'emote': {
+        if (now-member.messageTime<700) return;
+        const body=clean(msg.text,140);
+        if (!body || (type==='emote'&&!emotes.includes(body))) return;
+        member.messageTime=now;
+        broadcast(room,{type:'chat',name:player.name,text:body,emote:type==='emote'});
+        break;
+      }
+    }
+  });
+});
+function tickRooms() {
+  for (const {model,members} of rooms.values()) {
+    if(model.phase==='results')continue;
+    model.tick++;
+    if (model.phase==='lobby') continue;
+    if (model.phase==='countdown' && model.tick>=model.start) model.phase='race';
+    if (model.phase==='race') {
+      const track=tracks.get(model.track)!;
+      expireTraffic(model.reactions!,model.tick-model.start);
+      const previous=model.players.map(p=>p.state.s);
+      const now=performance.now();
+      for (const p of model.players) {
+        const member=[...members].find(m=>m.id===p.id)!;
+        const next=member.pending.shift();
+        if (next) { member.input=next.input; member.inputTime=now; p.ack=next.seq; }
+        const command=now-member.inputTime<220?member.input:{...neutral,manual:member.input.manual,lights:member.input.lights};
+        simulate(p.state,command,track,cars[p.car],model.tick-model.start+1,model.wet);
+        hitTraffic(p.state,traffic(track,model.seed!,model.tick-model.start,p.state.s,8,model.reactions),track,model.reactions,model.tick-model.start);
+      }
+      if (!model.players.some(p=>p.state.finish)) resolveContacts(model.players,track);
+      if (finishFrame(model.players,previous,track,model.tick-model.start+1) || model.tick-model.start>60*60*15) model.phase='results';
+    }
+    if (model.tick%3===0 && model.phase!=='results') broadcast(rooms.get(model.code)!,{type:'snapshot',room:model});
+    if (model.phase==='results') {
+      const room=rooms.get(model.code)!;
+      if (room.ended!==model.start) { room.ended=model.start; broadcast(room,{type:'room',room:model}); }
+    }
+  }
+}
+let nextTick=performance.now();
+setInterval(()=>{
+  const now=performance.now();
+  if (now-nextTick>150) nextTick=now;
+  while (nextTick<=now) { tickRooms(); nextTick+=1000/60; }
+},5).unref();
+setInterval(()=>{
+  for (const room of rooms.values()) for (const member of room.members) {
+    if (!member.alive) member.socket.terminate();
+    else { member.alive=false; member.socket.ping(); }
+  }
+  for (const ws of wss.clients) {
+    if (![...rooms.values()].some(room=>[...room.members].some(m=>m.socket===ws))) {
+      const missed=(ws as WebSocket & {idle?:number});
+      missed.idle=(missed.idle??0)+1;
+      if (missed.idle>20) ws.close(1000,'Idle');
+    }
+  }
+},15000).unref();
+server.listen(port,process.env.HOST ?? '0.0.0.0',()=>console.log('Midnight Viaduct on port '+port));

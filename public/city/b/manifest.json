@@ -1,0 +1,1243 @@
+{
+  "attribution": "国土交通省 Project PLATEAU 3D都市モデルを加工して使用",
+  "license": "https://www.mlit.go.jp/plateau/site-policy/",
+  "sources": [
+    "https://api.plateauview.mlit.go.jp/datacatalog/3dtiles/14131-bldg-lod1-texture-latest/tileset.json",
+    "https://api.plateauview.mlit.go.jp/datacatalog/3dtiles/13108-bldg-lod1-texture-latest/tileset.json",
+    "https://api.plateauview.mlit.go.jp/datacatalog/3dtiles/13109-bldg-lod1-texture-latest/tileset.json",
+    "https://api.plateauview.mlit.go.jp/datacatalog/3dtiles/13111-bldg-lod1-texture-latest/tileset.json",
+    "https://api.plateauview.mlit.go.jp/datacatalog/3dtiles/13123-bldg-lod1-texture-latest/tileset.json"
+  ],
+  "tiles": [
+    {
+      "file": "tile-00468b040f3dc4.glb",
+      "x": 2679,
+      "z": -4925,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data106.b3dm"
+    },
+    {
+      "file": "tile-014c41584d0012.glb",
+      "x": 2026,
+      "z": 7468,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data430.b3dm"
+    },
+    {
+      "file": "tile-01caf6070c7ba2.glb",
+      "x": -1541,
+      "z": -1798,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data12.b3dm"
+    },
+    {
+      "file": "tile-0314ee9897e8a3.glb",
+      "x": -1568,
+      "z": 1945,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data68.b3dm"
+    },
+    {
+      "file": "tile-036f9d8c6d8e8c.glb",
+      "x": 7209,
+      "z": -4832,
+      "source": "https://assets.cms.plateau.reearth.io/assets/47/58c2c1-5c6f-492a-b887-d00276dd2703/13123_edogawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13123_edogawa-ku_lod1/data/data206.b3dm"
+    },
+    {
+      "file": "tile-046214ae43137c.glb",
+      "x": 1987,
+      "z": 7468,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data431.b3dm"
+    },
+    {
+      "file": "tile-046d45bfef65e1.glb",
+      "x": 867,
+      "z": -3068,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data196.b3dm"
+    },
+    {
+      "file": "tile-0488b2c68988eb.glb",
+      "x": 6096,
+      "z": -4939,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data49.b3dm"
+    },
+    {
+      "file": "tile-050f1aabbe5f3e.glb",
+      "x": -992,
+      "z": 2521,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data74.b3dm"
+    },
+    {
+      "file": "tile-05875148da1e3f.glb",
+      "x": 1090,
+      "z": 4756,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data343.b3dm"
+    },
+    {
+      "file": "tile-06c595f19bfbe7.glb",
+      "x": -1305,
+      "z": 2249,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data60.b3dm"
+    },
+    {
+      "file": "tile-085041f67113bb.glb",
+      "x": 3563,
+      "z": -4574,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data140.b3dm"
+    },
+    {
+      "file": "tile-097336fc7fa2eb.glb",
+      "x": -1502,
+      "z": -439,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data108.b3dm"
+    },
+    {
+      "file": "tile-0a2dc991317f25.glb",
+      "x": 1737,
+      "z": 9350,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data15.b3dm"
+    },
+    {
+      "file": "tile-0ab55435bcecc2.glb",
+      "x": 63,
+      "z": 10859,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data115.b3dm"
+    },
+    {
+      "file": "tile-0b77f6bd173f47.glb",
+      "x": 747,
+      "z": -2533,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data187.b3dm"
+    },
+    {
+      "file": "tile-0c04f7bd4615e3.glb",
+      "x": -573,
+      "z": 3719,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data357.b3dm"
+    },
+    {
+      "file": "tile-0e58d566f8701c.glb",
+      "x": 272,
+      "z": -2269,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data195.b3dm"
+    },
+    {
+      "file": "tile-10d41cc881a3ae.glb",
+      "x": -1277,
+      "z": -2026,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data8.b3dm"
+    },
+    {
+      "file": "tile-111cd1f89e190a.glb",
+      "x": 1113,
+      "z": 9174,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data30.b3dm"
+    },
+    {
+      "file": "tile-1211eb6d7379ff.glb",
+      "x": -1024,
+      "z": 1997,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data45.b3dm"
+    },
+    {
+      "file": "tile-1446086a26fb09.glb",
+      "x": -907,
+      "z": 2773,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data84.b3dm"
+    },
+    {
+      "file": "tile-148ca80f3a436f.glb",
+      "x": -1558,
+      "z": 1169,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data145.b3dm"
+    },
+    {
+      "file": "tile-186a5ad80f7efb.glb",
+      "x": 516,
+      "z": -2936,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data184.b3dm"
+    },
+    {
+      "file": "tile-18d5afe065af34.glb",
+      "x": -1939,
+      "z": 386,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data150.b3dm"
+    },
+    {
+      "file": "tile-18e3b9ae5ce059.glb",
+      "x": 7191,
+      "z": -5352,
+      "source": "https://assets.cms.plateau.reearth.io/assets/47/58c2c1-5c6f-492a-b887-d00276dd2703/13123_edogawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13123_edogawa-ku_lod1/data/data208.b3dm"
+    },
+    {
+      "file": "tile-1cfc4e891a2bcd.glb",
+      "x": 1363,
+      "z": 9106,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data17.b3dm"
+    },
+    {
+      "file": "tile-1ec7fe0a352134.glb",
+      "x": -1914,
+      "z": 14,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data125.b3dm"
+    },
+    {
+      "file": "tile-1f321782962371.glb",
+      "x": 292,
+      "z": 10123,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data28.b3dm"
+    },
+    {
+      "file": "tile-21f190b12affe1.glb",
+      "x": -93,
+      "z": -2356,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data2.b3dm"
+    },
+    {
+      "file": "tile-22caae735585bd.glb",
+      "x": 61,
+      "z": 11272,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data117.b3dm"
+    },
+    {
+      "file": "tile-23099a2edac2d0.glb",
+      "x": 4900,
+      "z": -5133,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data69.b3dm"
+    },
+    {
+      "file": "tile-233fb549c9dfd7.glb",
+      "x": 3101,
+      "z": -5050,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data105.b3dm"
+    },
+    {
+      "file": "tile-248bb6e298c48e.glb",
+      "x": -1478,
+      "z": -445,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data112.b3dm"
+    },
+    {
+      "file": "tile-28b202f389c20f.glb",
+      "x": -1491,
+      "z": -1558,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data11.b3dm"
+    },
+    {
+      "file": "tile-28cd1c052b7a34.glb",
+      "x": -1623,
+      "z": 3470,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data98.b3dm"
+    },
+    {
+      "file": "tile-2975f64ee47abf.glb",
+      "x": -1845,
+      "z": 1628,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data51.b3dm"
+    },
+    {
+      "file": "tile-29b630df7f4441.glb",
+      "x": 5473,
+      "z": -5234,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data56.b3dm"
+    },
+    {
+      "file": "tile-2bffccb0fcb8ce.glb",
+      "x": 7906,
+      "z": -5114,
+      "source": "https://assets.cms.plateau.reearth.io/assets/47/58c2c1-5c6f-492a-b887-d00276dd2703/13123_edogawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13123_edogawa-ku_lod1/data/data210.b3dm"
+    },
+    {
+      "file": "tile-2d24cdc2aa78a5.glb",
+      "x": -2086,
+      "z": -1591,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data27.b3dm"
+    },
+    {
+      "file": "tile-2f5d0160b50982.glb",
+      "x": -1943,
+      "z": 798,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data152.b3dm"
+    },
+    {
+      "file": "tile-2f9e91168fd6b6.glb",
+      "x": -1416,
+      "z": 1497,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data147.b3dm"
+    },
+    {
+      "file": "tile-319ece91503faf.glb",
+      "x": -992,
+      "z": 2699,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data77.b3dm"
+    },
+    {
+      "file": "tile-334199a29c46c5.glb",
+      "x": 1134,
+      "z": 9060,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data31.b3dm"
+    },
+    {
+      "file": "tile-3343e5050a014c.glb",
+      "x": -1627,
+      "z": 2679,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data89.b3dm"
+    },
+    {
+      "file": "tile-33c86c3c53c165.glb",
+      "x": 1342,
+      "z": 5901,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data451.b3dm"
+    },
+    {
+      "file": "tile-35411be4414128.glb",
+      "x": -1146,
+      "z": -800,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data103.b3dm"
+    },
+    {
+      "file": "tile-3713768c81ed33.glb",
+      "x": -1968,
+      "z": 587,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data154.b3dm"
+    },
+    {
+      "file": "tile-380c48d12cd9b2.glb",
+      "x": -1944,
+      "z": -382,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data123.b3dm"
+    },
+    {
+      "file": "tile-3987b711cd55ec.glb",
+      "x": 2298,
+      "z": -3717,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data177.b3dm"
+    },
+    {
+      "file": "tile-3ad098a4c18d3d.glb",
+      "x": 1257,
+      "z": 8835,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data14.b3dm"
+    },
+    {
+      "file": "tile-3c35a57c51df3f.glb",
+      "x": -1403,
+      "z": 622,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data143.b3dm"
+    },
+    {
+      "file": "tile-3cbb368ac2e654.glb",
+      "x": 1058,
+      "z": -3609,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data182.b3dm"
+    },
+    {
+      "file": "tile-3dad8e2993b0c8.glb",
+      "x": 604,
+      "z": 4705,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data362.b3dm"
+    },
+    {
+      "file": "tile-409ba6d6f14634.glb",
+      "x": -1279,
+      "z": -1101,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data101.b3dm"
+    },
+    {
+      "file": "tile-40da46e96c7a50.glb",
+      "x": -1381,
+      "z": 959,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data149.b3dm"
+    },
+    {
+      "file": "tile-413138030241d2.glb",
+      "x": 843,
+      "z": -3962,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data179.b3dm"
+    },
+    {
+      "file": "tile-419e8514546387.glb",
+      "x": 8025,
+      "z": -4701,
+      "source": "https://assets.cms.plateau.reearth.io/assets/47/58c2c1-5c6f-492a-b887-d00276dd2703/13123_edogawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13123_edogawa-ku_lod1/data/data198.b3dm"
+    },
+    {
+      "file": "tile-4442cd8829dcd5.glb",
+      "x": 3096,
+      "z": -4300,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data162.b3dm"
+    },
+    {
+      "file": "tile-4533f510419535.glb",
+      "x": -846,
+      "z": 3778,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data360.b3dm"
+    },
+    {
+      "file": "tile-46989591605bcf.glb",
+      "x": -1516,
+      "z": -796,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data104.b3dm"
+    },
+    {
+      "file": "tile-478c949159073a.glb",
+      "x": -58,
+      "z": -2129,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data7.b3dm"
+    },
+    {
+      "file": "tile-49bac20ccfe2bd.glb",
+      "x": -629,
+      "z": 3317,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data83.b3dm"
+    },
+    {
+      "file": "tile-4ac5053efb6e14.glb",
+      "x": 450,
+      "z": -2441,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data191.b3dm"
+    },
+    {
+      "file": "tile-4af12638b01c99.glb",
+      "x": 2030,
+      "z": 7204,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data421.b3dm"
+    },
+    {
+      "file": "tile-4f20be9182e99e.glb",
+      "x": 2386,
+      "z": -4789,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data113.b3dm"
+    },
+    {
+      "file": "tile-50ce628525cfa6.glb",
+      "x": -1494,
+      "z": -1169,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data102.b3dm"
+    },
+    {
+      "file": "tile-59d7a658266359.glb",
+      "x": 1676,
+      "z": 6982,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data427.b3dm"
+    },
+    {
+      "file": "tile-5bc7a990ce2767.glb",
+      "x": 3966,
+      "z": -4947,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data76.b3dm"
+    },
+    {
+      "file": "tile-5d49d836f306ad.glb",
+      "x": -1150,
+      "z": 1646,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data146.b3dm"
+    },
+    {
+      "file": "tile-5f00bee762af3d.glb",
+      "x": -1510,
+      "z": -1955,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data9.b3dm"
+    },
+    {
+      "file": "tile-62725604ac5c1a.glb",
+      "x": 1520,
+      "z": 5936,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data351.b3dm"
+    },
+    {
+      "file": "tile-630c58e441a711.glb",
+      "x": -1505,
+      "z": 385,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data140.b3dm"
+    },
+    {
+      "file": "tile-636026859e573f.glb",
+      "x": 2385,
+      "z": 7245,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data420.b3dm"
+    },
+    {
+      "file": "tile-6474dc86723994.glb",
+      "x": -879,
+      "z": 3789,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data358.b3dm"
+    },
+    {
+      "file": "tile-6490dd518fa393.glb",
+      "x": -1817,
+      "z": 1562,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data52.b3dm"
+    },
+    {
+      "file": "tile-65d94fabb1ac10.glb",
+      "x": -1922,
+      "z": -116,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data127.b3dm"
+    },
+    {
+      "file": "tile-66accce26387c1.glb",
+      "x": 1090,
+      "z": 9795,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data25.b3dm"
+    },
+    {
+      "file": "tile-67464cb95b606d.glb",
+      "x": 1932,
+      "z": 6944,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data419.b3dm"
+    },
+    {
+      "file": "tile-67f3fdec6c86de.glb",
+      "x": 4872,
+      "z": -4862,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data71.b3dm"
+    },
+    {
+      "file": "tile-6c38b0177ab734.glb",
+      "x": 577,
+      "z": 4439,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data361.b3dm"
+    },
+    {
+      "file": "tile-6c5acf04dc9a77.glb",
+      "x": -1352,
+      "z": 3456,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data97.b3dm"
+    },
+    {
+      "file": "tile-6c7c20413df1d5.glb",
+      "x": 1294,
+      "z": -4057,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data178.b3dm"
+    },
+    {
+      "file": "tile-6cc8bc107597c6.glb",
+      "x": 1377,
+      "z": 5721,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data349.b3dm"
+    },
+    {
+      "file": "tile-6cd1845a3b12fb.glb",
+      "x": 4001,
+      "z": -4655,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data139.b3dm"
+    },
+    {
+      "file": "tile-6d6a6d3fcf879a.glb",
+      "x": 1646,
+      "z": 6895,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data428.b3dm"
+    },
+    {
+      "file": "tile-710a947dbedf82.glb",
+      "x": -343,
+      "z": 11079,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data119.b3dm"
+    },
+    {
+      "file": "tile-7251044af87766.glb",
+      "x": 5677,
+      "z": -5127,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data55.b3dm"
+    },
+    {
+      "file": "tile-738917c2d5e8a7.glb",
+      "x": -535,
+      "z": 11252,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data118.b3dm"
+    },
+    {
+      "file": "tile-7425b9cc5649a3.glb",
+      "x": -864,
+      "z": 2958,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data76.b3dm"
+    },
+    {
+      "file": "tile-745cc7fe48b89e.glb",
+      "x": -343,
+      "z": 11079,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data123.b3dm"
+    },
+    {
+      "file": "tile-74bef050b680d2.glb",
+      "x": 7983,
+      "z": -5181,
+      "source": "https://assets.cms.plateau.reearth.io/assets/47/58c2c1-5c6f-492a-b887-d00276dd2703/13123_edogawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13123_edogawa-ku_lod1/data/data200.b3dm"
+    },
+    {
+      "file": "tile-770530bf3ee6fb.glb",
+      "x": 2208,
+      "z": -4234,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data166.b3dm"
+    },
+    {
+      "file": "tile-789e9ffa380d7f.glb",
+      "x": -1945,
+      "z": -1556,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data25.b3dm"
+    },
+    {
+      "file": "tile-7a5b7d1ae44632.glb",
+      "x": 1764,
+      "z": 6352,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data415.b3dm"
+    },
+    {
+      "file": "tile-7ab7584290c369.glb",
+      "x": 2671,
+      "z": -4331,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data163.b3dm"
+    },
+    {
+      "file": "tile-7b7d8d58f7203a.glb",
+      "x": -799,
+      "z": -1829,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data34.b3dm"
+    },
+    {
+      "file": "tile-7c64c1480a29fa.glb",
+      "x": -1538,
+      "z": 843,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data230.b3dm"
+    },
+    {
+      "file": "tile-7f16fc58c4ea5c.glb",
+      "x": 604,
+      "z": 4637,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data363.b3dm"
+    },
+    {
+      "file": "tile-836ecfa57f5849.glb",
+      "x": 6099,
+      "z": -4837,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data50.b3dm"
+    },
+    {
+      "file": "tile-84fc2fbff9c81a.glb",
+      "x": -132,
+      "z": 4251,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data365.b3dm"
+    },
+    {
+      "file": "tile-86403e9fa17de3.glb",
+      "x": -343,
+      "z": 11079,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data122.b3dm"
+    },
+    {
+      "file": "tile-865c646d41f02d.glb",
+      "x": 7650,
+      "z": -5262,
+      "source": "https://assets.cms.plateau.reearth.io/assets/47/58c2c1-5c6f-492a-b887-d00276dd2703/13123_edogawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13123_edogawa-ku_lod1/data/data197.b3dm"
+    },
+    {
+      "file": "tile-86d644cc85f11c.glb",
+      "x": 1321,
+      "z": -3359,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data180.b3dm"
+    },
+    {
+      "file": "tile-88112cd89e0175.glb",
+      "x": 903,
+      "z": -3371,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data181.b3dm"
+    },
+    {
+      "file": "tile-8b53e803389d91.glb",
+      "x": -1586,
+      "z": 3332,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data99.b3dm"
+    },
+    {
+      "file": "tile-8c0ccc2d06857e.glb",
+      "x": 1090,
+      "z": 9795,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data24.b3dm"
+    },
+    {
+      "file": "tile-8d24532ca2cd6a.glb",
+      "x": 4416,
+      "z": -4560,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data135.b3dm"
+    },
+    {
+      "file": "tile-8d485bc76f625d.glb",
+      "x": 1131,
+      "z": 5200,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data355.b3dm"
+    },
+    {
+      "file": "tile-8d88fa293376ee.glb",
+      "x": 608,
+      "z": 4144,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data356.b3dm"
+    },
+    {
+      "file": "tile-8decf6b8b18661.glb",
+      "x": 2386,
+      "z": -4789,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data121.b3dm"
+    },
+    {
+      "file": "tile-8eb5d526795b32.glb",
+      "x": 56,
+      "z": -2368,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data192.b3dm"
+    },
+    {
+      "file": "tile-8f53e330d39ce5.glb",
+      "x": 1713,
+      "z": -3748,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data214.b3dm"
+    },
+    {
+      "file": "tile-90482d3a94709a.glb",
+      "x": -1909,
+      "z": -755,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data115.b3dm"
+    },
+    {
+      "file": "tile-921f2c10f14cc3.glb",
+      "x": -1355,
+      "z": 2525,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data85.b3dm"
+    },
+    {
+      "file": "tile-93cfcd0965c4e3.glb",
+      "x": -1629,
+      "z": 295,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data168.b3dm"
+    },
+    {
+      "file": "tile-95669e915511fe.glb",
+      "x": 8074,
+      "z": -5227,
+      "source": "https://assets.cms.plateau.reearth.io/assets/47/58c2c1-5c6f-492a-b887-d00276dd2703/13123_edogawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13123_edogawa-ku_lod1/data/data196.b3dm"
+    },
+    {
+      "file": "tile-95700d1c124582.glb",
+      "x": -1099,
+      "z": 2216,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data49.b3dm"
+    },
+    {
+      "file": "tile-977e09502a5126.glb",
+      "x": -870,
+      "z": 3475,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data82.b3dm"
+    },
+    {
+      "file": "tile-98d0b0b73720f3.glb",
+      "x": -1260,
+      "z": 3192,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data95.b3dm"
+    },
+    {
+      "file": "tile-9d980f5a71913d.glb",
+      "x": 332,
+      "z": 9853,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data26.b3dm"
+    },
+    {
+      "file": "tile-9fee6fabc0e61d.glb",
+      "x": -1099,
+      "z": 2173,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data48.b3dm"
+    },
+    {
+      "file": "tile-a1bc6f313936a5.glb",
+      "x": 1924,
+      "z": -4705,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data111.b3dm"
+    },
+    {
+      "file": "tile-a3dbd2db9e9c83.glb",
+      "x": -827,
+      "z": 4420,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data364.b3dm"
+    },
+    {
+      "file": "tile-a77ae8376fd127.glb",
+      "x": -1439,
+      "z": -203,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data111.b3dm"
+    },
+    {
+      "file": "tile-a91e023c379d0c.glb",
+      "x": -1503,
+      "z": -11,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data110.b3dm"
+    },
+    {
+      "file": "tile-a96a5dfa261c89.glb",
+      "x": 1207,
+      "z": 5948,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data352.b3dm"
+    },
+    {
+      "file": "tile-abe00040445832.glb",
+      "x": 1150,
+      "z": 5591,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data350.b3dm"
+    },
+    {
+      "file": "tile-acd1631ea3c6e2.glb",
+      "x": -1889,
+      "z": 1410,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data50.b3dm"
+    },
+    {
+      "file": "tile-acda32d3deb505.glb",
+      "x": -1222,
+      "z": -1657,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data10.b3dm"
+    },
+    {
+      "file": "tile-ad68306cc28f67.glb",
+      "x": 2936,
+      "z": -4309,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data165.b3dm"
+    },
+    {
+      "file": "tile-ae65f3aae6cf05.glb",
+      "x": -1841,
+      "z": 3223,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data96.b3dm"
+    },
+    {
+      "file": "tile-aec7ca529fb009.glb",
+      "x": -873,
+      "z": 3153,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data80.b3dm"
+    },
+    {
+      "file": "tile-aef9aa6b979c4f.glb",
+      "x": 1638,
+      "z": 6877,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data423.b3dm"
+    },
+    {
+      "file": "tile-af9a4cf0b22b89.glb",
+      "x": -1256,
+      "z": 1947,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data58.b3dm"
+    },
+    {
+      "file": "tile-b1cc7249148f99.glb",
+      "x": 762,
+      "z": 4609,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data412.b3dm"
+    },
+    {
+      "file": "tile-b2169b208eb056.glb",
+      "x": -1847,
+      "z": 1932,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data59.b3dm"
+    },
+    {
+      "file": "tile-b2576b84722f2d.glb",
+      "x": 1299,
+      "z": 5791,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data353.b3dm"
+    },
+    {
+      "file": "tile-b2a26df5eb4404.glb",
+      "x": -155,
+      "z": -2453,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data3.b3dm"
+    },
+    {
+      "file": "tile-b3153c8ee35906.glb",
+      "x": -1842,
+      "z": 2501,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data86.b3dm"
+    },
+    {
+      "file": "tile-b3da49c9555df6.glb",
+      "x": 5469,
+      "z": -5234,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data78.b3dm"
+    },
+    {
+      "file": "tile-b52d9049394847.glb",
+      "x": 1236,
+      "z": 5571,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data354.b3dm"
+    },
+    {
+      "file": "tile-b618af926f699c.glb",
+      "x": -608,
+      "z": 10860,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data116.b3dm"
+    },
+    {
+      "file": "tile-b72a396b3acf61.glb",
+      "x": -1386,
+      "z": 2955,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data87.b3dm"
+    },
+    {
+      "file": "tile-bb15f190bb2e98.glb",
+      "x": 1516,
+      "z": 9040,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data13.b3dm"
+    },
+    {
+      "file": "tile-bc8a6c14f603af.glb",
+      "x": -1858,
+      "z": 2226,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data61.b3dm"
+    },
+    {
+      "file": "tile-bcb84f571a10d5.glb",
+      "x": 730,
+      "z": 5086,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data390.b3dm"
+    },
+    {
+      "file": "tile-bd5d9cc3d038d9.glb",
+      "x": 1778,
+      "z": 7150,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data425.b3dm"
+    },
+    {
+      "file": "tile-be58aedc5de99c.glb",
+      "x": 5803,
+      "z": -5109,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data53.b3dm"
+    },
+    {
+      "file": "tile-bf660ae7d1efc5.glb",
+      "x": -1568,
+      "z": 2174,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data62.b3dm"
+    },
+    {
+      "file": "tile-c07e93f8e5a5e5.glb",
+      "x": 1057,
+      "z": 5193,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data347.b3dm"
+    },
+    {
+      "file": "tile-c1490e4d5251f8.glb",
+      "x": 7970,
+      "z": -5114,
+      "source": "https://assets.cms.plateau.reearth.io/assets/47/58c2c1-5c6f-492a-b887-d00276dd2703/13123_edogawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13123_edogawa-ku_lod1/data/data209.b3dm"
+    },
+    {
+      "file": "tile-c14ee58f055fec.glb",
+      "x": -1540,
+      "z": 2484,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data107.b3dm"
+    },
+    {
+      "file": "tile-c2ad96d13895aa.glb",
+      "x": 1735,
+      "z": -3592,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data213.b3dm"
+    },
+    {
+      "file": "tile-c2cd81add57a3b.glb",
+      "x": -1099,
+      "z": 2217,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data47.b3dm"
+    },
+    {
+      "file": "tile-c2ffd7d3cf21cb.glb",
+      "x": 5370,
+      "z": -5152,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data54.b3dm"
+    },
+    {
+      "file": "tile-c4922c238e3a9d.glb",
+      "x": -1394,
+      "z": -944,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data105.b3dm"
+    },
+    {
+      "file": "tile-c574b5ef738bf0.glb",
+      "x": 2334,
+      "z": -4807,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data110.b3dm"
+    },
+    {
+      "file": "tile-c6e02acadb5c5e.glb",
+      "x": 1728,
+      "z": -4226,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data167.b3dm"
+    },
+    {
+      "file": "tile-c7adb446eb745d.glb",
+      "x": 536,
+      "z": -3393,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data185.b3dm"
+    },
+    {
+      "file": "tile-c88db6d96df2c6.glb",
+      "x": 1044,
+      "z": 4640,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data344.b3dm"
+    },
+    {
+      "file": "tile-c8e6cc60afd172.glb",
+      "x": -38,
+      "z": -1853,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data194.b3dm"
+    },
+    {
+      "file": "tile-cd19a3b12f218e.glb",
+      "x": -62,
+      "z": 4706,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data576.b3dm"
+    },
+    {
+      "file": "tile-cd5e91fdb65d46.glb",
+      "x": 513,
+      "z": 5086,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data387.b3dm"
+    },
+    {
+      "file": "tile-ce3d7c13af5645.glb",
+      "x": 7231,
+      "z": -5189,
+      "source": "https://assets.cms.plateau.reearth.io/assets/47/58c2c1-5c6f-492a-b887-d00276dd2703/13123_edogawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13123_edogawa-ku_lod1/data/data205.b3dm"
+    },
+    {
+      "file": "tile-ceeb2caeaad3b9.glb",
+      "x": 1924,
+      "z": -4705,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data112.b3dm"
+    },
+    {
+      "file": "tile-d04898c444e79b.glb",
+      "x": -1213,
+      "z": 38,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data109.b3dm"
+    },
+    {
+      "file": "tile-d297e619ab2ecb.glb",
+      "x": -1816,
+      "z": 2954,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data88.b3dm"
+    },
+    {
+      "file": "tile-d3301fc4a702bd.glb",
+      "x": 2805,
+      "z": -4942,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data107.b3dm"
+    },
+    {
+      "file": "tile-d699b7177bbd5e.glb",
+      "x": -1284,
+      "z": 1435,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data148.b3dm"
+    },
+    {
+      "file": "tile-d94534313f0027.glb",
+      "x": -804,
+      "z": -1827,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data13.b3dm"
+    },
+    {
+      "file": "tile-d94866af7f7327.glb",
+      "x": -1729,
+      "z": 2946,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data105.b3dm"
+    },
+    {
+      "file": "tile-da0e26e45051e1.glb",
+      "x": 1547,
+      "z": 6538,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data417.b3dm"
+    },
+    {
+      "file": "tile-dba2d3d338d51b.glb",
+      "x": 4443,
+      "z": -5114,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data70.b3dm"
+    },
+    {
+      "file": "tile-dc062cab36b589.glb",
+      "x": 1568,
+      "z": 9781,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data23.b3dm"
+    },
+    {
+      "file": "tile-dde1ae46eef29d.glb",
+      "x": 7652,
+      "z": -4699,
+      "source": "https://assets.cms.plateau.reearth.io/assets/47/58c2c1-5c6f-492a-b887-d00276dd2703/13123_edogawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13123_edogawa-ku_lod1/data/data199.b3dm"
+    },
+    {
+      "file": "tile-de4c86dc52c172.glb",
+      "x": 3735,
+      "z": -4575,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data141.b3dm"
+    },
+    {
+      "file": "tile-dec7f47360a9b9.glb",
+      "x": 3551,
+      "z": -5050,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data75.b3dm"
+    },
+    {
+      "file": "tile-e11070ab566134.glb",
+      "x": 1019,
+      "z": 9344,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data16.b3dm"
+    },
+    {
+      "file": "tile-e435b7abc8d3ad.glb",
+      "x": -1220,
+      "z": -341,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data107.b3dm"
+    },
+    {
+      "file": "tile-e5dd80d43c76f3.glb",
+      "x": -460,
+      "z": 3475,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data81.b3dm"
+    },
+    {
+      "file": "tile-e6a34fe1777a92.glb",
+      "x": -1956,
+      "z": 1073,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data162.b3dm"
+    },
+    {
+      "file": "tile-e8fe749c1c57af.glb",
+      "x": -1872,
+      "z": 337,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data167.b3dm"
+    },
+    {
+      "file": "tile-ebd14f7277c213.glb",
+      "x": -1540,
+      "z": 2487,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data106.b3dm"
+    },
+    {
+      "file": "tile-ebe2824f93f97a.glb",
+      "x": 2153,
+      "z": -3274,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data168.b3dm"
+    },
+    {
+      "file": "tile-edde1a1fb0856b.glb",
+      "x": -304,
+      "z": -2672,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data1.b3dm"
+    },
+    {
+      "file": "tile-ee6a059eb1d8ba.glb",
+      "x": 2098,
+      "z": 7122,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data422.b3dm"
+    },
+    {
+      "file": "tile-f0168982485e07.glb",
+      "x": -2015,
+      "z": -543,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data133.b3dm"
+    },
+    {
+      "file": "tile-f0c6d15fc15cfd.glb",
+      "x": 1920,
+      "z": 6476,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data414.b3dm"
+    },
+    {
+      "file": "tile-f106668480dcb2.glb",
+      "x": -1941,
+      "z": 1119,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data160.b3dm"
+    },
+    {
+      "file": "tile-f2a2b5c8942b1b.glb",
+      "x": 1574,
+      "z": 6577,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data416.b3dm"
+    },
+    {
+      "file": "tile-f307256297c6e2.glb",
+      "x": 3991,
+      "z": -4576,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data161.b3dm"
+    },
+    {
+      "file": "tile-f3c1bcb1f55eea.glb",
+      "x": 4001,
+      "z": -4955,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data74.b3dm"
+    },
+    {
+      "file": "tile-f476b18c378a77.glb",
+      "x": 7216,
+      "z": -5207,
+      "source": "https://assets.cms.plateau.reearth.io/assets/47/58c2c1-5c6f-492a-b887-d00276dd2703/13123_edogawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13123_edogawa-ku_lod1/data/data207.b3dm"
+    },
+    {
+      "file": "tile-f49ddd73514e43.glb",
+      "x": 1646,
+      "z": 6981,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data435.b3dm"
+    },
+    {
+      "file": "tile-f4d81b16d18636.glb",
+      "x": -1476,
+      "z": 874,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data142.b3dm"
+    },
+    {
+      "file": "tile-f5b280fc025c6c.glb",
+      "x": 3993,
+      "z": -4575,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data146.b3dm"
+    },
+    {
+      "file": "tile-f5cca97665646e.glb",
+      "x": -702,
+      "z": 3955,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data359.b3dm"
+    },
+    {
+      "file": "tile-f63820b9248a45.glb",
+      "x": -1970,
+      "z": -1170,
+      "source": "https://assets.cms.plateau.reearth.io/assets/27/58e4c5-4b15-4b44-a819-a97fe8842c2d/13109_shinagawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13109_shinagawa-ku_lod1/data/data113.b3dm"
+    },
+    {
+      "file": "tile-f6a5e8fcc2a542.glb",
+      "x": 1044,
+      "z": 4640,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data345.b3dm"
+    },
+    {
+      "file": "tile-f8502dd3e17e44.glb",
+      "x": 7983,
+      "z": -5114,
+      "source": "https://assets.cms.plateau.reearth.io/assets/47/58c2c1-5c6f-492a-b887-d00276dd2703/13123_edogawa-ku_pref_2025_citygml_1_op_bldg_3dtiles_13123_edogawa-ku_lod1/data/data201.b3dm"
+    },
+    {
+      "file": "tile-fb6bbcffb6856f.glb",
+      "x": 1743,
+      "z": -3362,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data169.b3dm"
+    },
+    {
+      "file": "tile-fd4a13e9ba6ca4.glb",
+      "x": 2025,
+      "z": -3690,
+      "source": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/data/data170.b3dm"
+    },
+    {
+      "file": "tile-fdc47ba3d1e90f.glb",
+      "x": 195,
+      "z": 10007,
+      "source": "https://assets.cms.plateau.reearth.io/assets/ee/696401-0a95-44b8-ba7b-61dfe68e07aa/14130_kawasaki-shi_city_2022_citygml_4_op_bldg_3dtiles_14131_kawasaki-ku_lod1/data/data29.b3dm"
+    },
+    {
+      "file": "tile-fe6a848a4210f6.glb",
+      "x": 1987,
+      "z": 7468,
+      "source": "https://assets.cms.plateau.reearth.io/assets/d6/7a1d59-04c2-462f-8bc4-0aacdb0a3cab/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod1/data/data434.b3dm"
+    }
+  ]
+}

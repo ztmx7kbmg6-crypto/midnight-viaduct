@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: midnight-viaduct
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PUBLIC_ORIGINS
+        value: https://ztmx7kbmg6-crypto.github.io
