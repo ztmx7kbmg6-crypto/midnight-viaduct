@@ -249,10 +249,10 @@ export class GameRender {
   setDay(day:boolean){
     this.daylight=day;
     this.lastCapture=-Infinity;
-    this.sun.intensity=day?(this.wet?.8:3.6):0;
+    this.sun.intensity=day?(this.wet?.65:2.25):0;
     this.renderer.shadowMap.enabled=day;
-    this.renderer.toneMappingExposure=day?.85:1.22;
-    if(this.bloom)this.bloom.strength=day?.09:.44;
+    this.renderer.toneMappingExposure=day?.72:.93;
+    if(this.bloom)this.bloom.strength=day?.035:.22;
     const hdr=this.wet&&this.clouds?this.clouds:this.skies.get(day);
     this.sky.visible=!day&&!hdr;
     this.scene.background=hdr??new T.Color(day?0x9dccef:0x101524);
@@ -265,7 +265,7 @@ export class GameRender {
   constructor(private canvas:HTMLCanvasElement){
     this.renderer=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'});
     this.renderer.toneMapping=T.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure=1.22;
+    this.renderer.toneMappingExposure=.93;
     this.scene.fog=new T.FogExp2(0x232635,.0034);
     this.scene.add(this.sky,this.particles.mesh,this.spot,this.spot.target);
     this.scene.add(new T.HemisphereLight(0x9aa9df,0x3b2532,1.58));
@@ -446,8 +446,8 @@ export class GameRender {
     this.sky.position.copy(this.camera.position);
     this.headlight.local.copy(car).y+=.57;
     this.headlight.beam.set(Math.sin(p.heading),-.032,Math.cos(p.heading)).normalize();
-    this.headlight.illuminated.value=Number(local.state.lights);
-    this.spot.visible=!this.daylight&&local.state.lights;
+    this.headlight.illuminated.value=0;
+    this.spot.visible=false;
     this.spot.position.copy(this.headlight.local).addScaledVector(this.headlight.beam,1.6);
     this.spot.target.position.copy(this.spot.position).addScaledVector(this.headlight.beam,38);
     this.spot.target.updateMatrixWorld();

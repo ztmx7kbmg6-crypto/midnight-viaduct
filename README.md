@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-[http://localhost:5173](http://localhost:5173) を開きます。メニューで時間帯とAT/MTを選べます。ATは自動変速、MTはQ/Eまたは画面上の−/＋ボタンで変速します。矢印キーまたはWASDで運転し、ステアリング・速度・アクセル操作に応じてドリフトが自動で発生します。Shiftはニトロです。Hはライト、Cはカメラ、Pは画質プリセット切替です。スマートフォンとタブレットでは半透明の画面内ボタンで操舵・加速・制動・変速できます。オンライン走行中はEnterでチャットを開けます。
+[http://localhost:5173](http://localhost:5173) を開きます。設定は車の静止画、AT/MT、コース図、時間帯の順です。ATは自動変速、MTはQ/Eまたは画面上の−/＋ボタンで変速します。矢印キーまたはWASDで運転し、操舵・速度・アクセル操作に応じてドリフトが自動で発生します。Cはカメラ、Pは画質プリセット切替です。スマートフォンとタブレットでは大きな画面内ボタンで操舵・加速・制動・変速できます。サウンドは最初の操作時にエンジン音とオリジナルBGMを再生し、♪ボタンで切り替えます。オンライン走行中はEnterでチャットを開けます。
 
 ### 運転と交通
 
@@ -65,8 +65,9 @@ Browser / Three.js WebGL 2
   ├─ Vite配信物 / 3Dシーン・HUD・ロビー・Web Audio
   ├─ 同一オリジンHTTP / 近傍の都市GLB・峠の地形
   ├─ Client-Side Prediction / 60 Hz入力を再適用
-  └─ WebSocket /race / 20 Hzスナップショットを補間
-       └─ Node.js + ws / 最大5人、60 Hzのサーバーシミュレーション
+  └─ WebSocket /race / 入力とレース状態を同期
+       ├─ 公開: Cloudflare Worker + D1 / 最大5人、ホスト主導の60 Hzシミュレーション
+       └─ ローカル・自前ホスト: Node.js + ws / 最大5人
 
 .
 ├── index.html                 ロビー・HUD・リザルト
@@ -76,12 +77,13 @@ Browser / Three.js WebGL 2
 │   │   ├── render.ts          SSR・ブルーム・速度ブラー・パーティクル
 │   │   ├── scene.ts           路面・高架・建物・地形・チャンク管理
 │   │   ├── car.ts             車体・車輪・ライト・排気エフェクト
-│   │   ├── audio.ts           エンジン・ブースト・風の合成
+│   │   ├── audio.ts           CC BYエンジンループ・オリジナルBGM・風音
 │   │   └── style.css          ロビーとレースの見た目
 │   ├── shared/
 │   │   ├── tracks.ts          20レイアウト・距離サンプリング
 │   │   └── physics.ts         車両・AI・通信状態
-│   └── server/index.ts        HTTPとWebSocket・ルーム・チャット
+│   └── server/index.ts        ローカル用HTTP/WebSocketサーバー
+│       worker/index.ts        公開用Worker・D1ルーム/入力/チャット
 ├── scripts/
 │   ├── plateau.mjs            PLATEAU配信タイルの抽出・変換・圧縮
 │   ├── scans.mjs              CC BY車両スキャンの再取得とDraco圧縮
@@ -89,15 +91,16 @@ Browser / Three.js WebGL 2
 │   ├── terrain.mjs            標高タイルの取得・ゲーム向け地形生成
 │   └── browser-smoke.mjs      本番サーバーに対する操作検証
 ├── public/city/               変換済みDraco GLB 503件・出典
+├── public/audio/              エンジンループのOgg Vorbis音源
 ├── public/terrain/            箱根といろは坂の背景メッシュ用格子
 ├── tests/game.test.ts         物理・完走・5人接続・6人目の拒否
 └── Dockerfile / compose.yaml / Caddyfile
 ```
 
-- 描画はWebGL 2を共通基盤に採用しています。Three.jsのPBRに路面・窓のGLSLを追加し、高品質設定では濡れた路面に半解像度のSSRを合成します。描画エンジンとThree.jsは別のキャッシュ可能なチャンクに分け、ページ表示から400 ms後に先読みします。開始操作が先なら、その時点でロードして準備完了後に走行を始めます。測定したgzipサイズは同期エントリー約137 KB、描画チャンク約130 KB、Three.js約172 KBです。ブルーム、動的FOV、ラジアルブラー、カメラシェイクは速度とブーストに連動します。PERFORMANCEはSSRと動的キューブ撮影を停止し、HDR環境反射を使います。HIGH/ULTRAは街並みの動的反射を更新します。
+- 描画はWebGL 2を共通基盤に採用しています。Three.jsのPBRに路面・窓のGLSLを追加し、高品質設定では濡れた路面に半解像度のSSRを合成します。車とコースの選択は静止イラストのみを使い、描画エンジン・Three.js・都市メッシュはレース開始までロードしません。PERFORMANCEはSSRと動的キューブ撮影を停止し、HDR環境反射とミップマップを使います。HIGH/ULTRAは街並みの動的反射を更新します。ブルーム、動的FOV、ラジアルブラー、カメラシェイクは速度に連動します。
 - 路面は約144〜288 mの区間単位で構築します。反復する支柱・照明・樹木・補完建物をインスタンス化し、メッシュ境界でフラスタムカリングします。都市モデルは車両周辺の最大24タイルを遅延ロードし、範囲外でGPUリソースを解放します。
 - 走行はコース沿いの距離と横位置を用いるアーケード物理です。タイヤの横滑り、速度依存のダウンフォース、勾配、荷重移動、サスペンションと壁接触を計算します。衝突速度と接触時間からパネル損傷を蓄積し、擦過部は艶が落ち、濃い擦り跡・細い傷・局所変形を描きます。損傷が蓄積すると加速が鈍ります。
-- サーバーが位置、速度、ステアリング、ライト、ブースト、順位とフィニッシュ時刻を決定します。クライアントは確定入力番号までの履歴を除き、残りの入力を再適用します。他車は125 msの補間バッファと短時間の位置外挿で描画します。ルームはプロセス内で保持され、サーバー再起動時に消去されます。
+- 公開Workerは最大5人の部屋、ドライバー別入力、レース状態、チャット/エモートをD1に保存します。プレイヤー同士の入力は別行に分け、ホスト一人だけが各レースtickを進めるため同じ部屋状態への同時書き込みを避けます。接触判定・順位・フィニッシュ時刻は共通のサーバー物理で決まり、クライアント側では確定入力番号以降を予測します。放置部屋と関連データは2時間で削除します。
 
 [Three.js WebGLRenderer](https://threejs.org/docs/pages/WebGLRenderer) · [SSRPass](https://threejs.org/docs/pages/SSRPass.html)
 
@@ -129,7 +132,16 @@ GitHub Pages にシングルプレイ版を公開します。`main` への push 
 
 **公開デモ:** https://ztmx7kbmg6-crypto.github.io/midnight-viaduct/
 
-### すぐに共有する一時オンラインURL
+### 常設オンライン版
+
+オンライン対戦はCloudflare Sites WorkerとD1を使用し、1ルーム最大5人で動作します。公開Workerはブラウザから独立して常時接続を受け、レース状態はホスト側の単一シミュレーションで進めます。各プレイヤー入力は個別に保存し、サーバー上で車同士の接触判定を処理します。接続確認は `curl -fsS https://midnight-viaduct-online.satinydock256.chatgpt.site/health` で行えます。
+
+**公開ゲーム:** https://ztmx7kbmg6-crypto.github.io/midnight-viaduct/<br>
+**オンラインサーバー:** `wss://midnight-viaduct-online.satinydock256.chatgpt.site/race`
+
+GitHub PagesのActions変数は `VITE_ONLINE_ENABLED=true` と `VITE_RACE_SERVER_URL` に上記WebSocket URLを設定します。設定後に「Deploy to GitHub Pages」を再実行します。サイトのWorkerソースは `.openai/hosting.json` と `src/worker/index.ts` を参照してください。
+
+### 一時オンラインURL
 
 Mac上で本番サーバーを起動し、Cloudflare Quick Tunnelで一時URLを作れます。別々のターミナルで実行します。
 
@@ -141,9 +153,9 @@ cloudflared tunnel --url http://127.0.0.1:5271
 
 発行された `https://….trycloudflare.com` を共有します。Nodeサーバーとトンネルの両方、Macとネット接続を維持してください。どれかが止まるとURLは使えなくなり、再発行時にはURLが変わります。常設URL・稼働保証はありません。 [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
 
-### オンライン対戦サーバー
+### 自前のNode.jsサーバーを使う場合
 
-WebSocket対戦はNode.jsサーバーが必要です。GitHubリポジトリを[Renderに接続](https://render.com/deploy?repo=https://github.com/ztmx7kbmg6-crypto/midnight-viaduct)してBlueprintを適用します。`render.yaml` は無料Web Service、`npm ci`、本番ビルド、`npm start`、`/health`、GitHub PagesからのWebSocket接続許可を設定します。Renderサービスの初回作成はRenderアカウントでの認証が必要です。サービスが作成されたら、GitHubのリポジトリ Settings → Secrets and variables → Actions → Variables に `VITE_ONLINE_ENABLED=true` と `VITE_RACE_SERVER_URL=wss://<Renderが割り当てたホスト>/race` を登録すると、Pages側もオンライン対応で再デプロイされます。Render無料Web Serviceは15分間アクセスがないと停止し、次回アクセス時に約1分の起動待ちが発生します。[無料プランの制約](https://render.com/docs/free)
+Cloudflare Sites以外で独自ホストを運用する場合は、既存の`render.yaml` BlueprintまたはDocker設定を使えます。無料Renderはアイドル時に停止するため、常時稼働を求める場合は常時稼働プランを選び、WebSocketと`/health`を公開してください。
 
 ローカルで本番サーバーを起動します。
 

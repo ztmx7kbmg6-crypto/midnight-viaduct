@@ -119,7 +119,7 @@ export function hitTraffic(v:State,others:Driver[],track:Track,hits?:Reactions,t
     const old=hits?.[id];
     const prev=old?motion(old,tick):{dx:0,ds:0,vx:0,vs:0};
     const edge=track.route.width*.5-1;
-    const push=lateral&&hits&&impactForce>=.08?clamp(b.offset-sign*side*.45,-edge,edge)-b.offset:0;
+    const push=lateral&&hits&&impactForce>=.08?clamp(b.offset-sign*side*.85,-edge,edge)-b.offset:0;
     if(lateral){
       v.offset=clamp(b.offset+push+sign*2.04,-edge,edge);
       if(closing>0){
@@ -130,8 +130,8 @@ export function hitTraffic(v:State,others:Driver[],track:Track,hits?:Reactions,t
       v.s=b.s+sign*4.54;
       if(closing>0){
         if(sign<0){
-          const momentum=b.speed+closing*.32;
-          v.speed=Math.min(v.speed,Math.max(Math.min(8,v.speed),momentum));
+          const momentum=b.speed+closing*.68;
+          v.speed=Math.max(v.speed,momentum);
         }else v.speed=Math.max(v.speed,b.speed+1);
       }
     }

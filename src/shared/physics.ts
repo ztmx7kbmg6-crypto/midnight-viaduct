@@ -54,8 +54,8 @@ export function simulate(v:State,input:Input,track:Track,car:Car,tick:number,wet
   const steering = input.steer;
   v.steer += (steering-v.steer) * (steering===0?.32:.155);
   const gas = v.finish ? Math.min(input.gas,0.25) : input.gas;
-  v.boosting = input.boost && v.boost > 0.012 && gas > 0.15 && !v.finish;
-  v.boost = clamp(v.boost + STEP*(v.boosting ? -0.19 : Math.abs(v.slip)>3 ? 0.09 : 0.023),0,1);
+  v.boosting = false;
+  v.boost = 1;
   v.shiftCooldown=Math.max(0,v.shiftCooldown-STEP);
   if(input.manual){
     if(v.shiftCooldown===0){
@@ -87,11 +87,11 @@ export function simulate(v:State,input:Input,track:Track,car:Car,tick:number,wet
   const entry=turn*clamp((v.speed-15)/20,0,1);
   const sustain=clamp(v.slide*2,0,1)*(.34+.63*gas);
   // Wet pavement needs less throttle lift to break rear grip; keep the slide bounded.
-  const targetSlide=clamp(entry*Math.max(lift,sustain)*(wet?1.25:1),0,1);
-  v.slide+=(targetSlide-v.slide)*STEP*(targetSlide>v.slide?9:3.4);
+  const targetSlide=clamp(entry*1.3*Math.max(lift,sustain)*(wet?1.25:1),0,1);
+  v.slide+=(targetSlide-v.slide)*STEP*(targetSlide>v.slide?11:3.4);
   const overspeed=Math.max(0,v.speed-car.top);
   const acceleration = gas*car.power*engineEfficiency*(1-v.damage*.13)*(1-0.67*Math.pow(v.speed/car.top,1.35))
-    + (v.boosting ? 6.2 : 0) - input.brake*(wet?12.5:16)
+    - input.brake*(wet?12.5:16)
     - 0.15 - 0.00032*v.speed*v.speed - 9.81*p.grade - overspeed*.31 - Math.abs(v.slip)*v.slide*.27;
   v.speed = clamp(v.speed+acceleration*STEP,0,car.top+13);
 

@@ -21,6 +21,7 @@ function ensureRenderer():Promise<GameRender|null>{
   return rendererLoad;
 }
 const audio=new DrivingAudio();
+let audioUnlocked=false;
 const roomDialog=el<HTMLDialogElement>('room-dialog'), resultsDialog=el<HTMLDialogElement>('results-dialog');
 const info=el<HTMLDialogElement>('info-dialog');
 const onlineAvailable=import.meta.env.VITE_ONLINE_ENABLED!=='false';
@@ -44,7 +45,7 @@ let localPrediction:State|undefined, localDraw:State|undefined, seq=0;
 let inputs:Array<{seq:number;input:Input}>=[];
 const history=new Map<string,{tick:number;s:State}[]>();
 let syncTime=0, syncTick=0, finishOpen=false, lastPhase='lobby';
-let lights=true, lastFrame=performance.now(), accumulator=0, uiClock=0;
+let lights=true, lastFrame=performance.now(), accumulator=0, uiClock=0, lastNetworkPulse=0, lastNetworkInput=0;
 
 function toast(value:string) {
   const badge=el('notice'); badge.textContent=value; badge.hidden=false;
@@ -84,8 +85,13 @@ for(const row of routes) {
 for(const [i,c] of cars.entries()) {
   const button=document.createElement('button');
   button.className='car-choice'; button.dataset.car=String(i);
+  const picture=document.createElement('img');picture.alt='';picture.loading='lazy';picture.decoding='async';
+  const paint='#'+c.color.toString(16).padStart(6,'0');
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 150"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="${paint}"/><stop offset="1" stop-color="#11151d"/></linearGradient></defs><ellipse cx="209" cy="125" rx="178" ry="12" fill="#0009"/><path d="M37 103 53 77q7-12 28-16l71-12 42-27q12-8 30-8h49q23 0 39 15l37 31 28 8q14 4 19 17l6 18-19 12H52l-17-8z" fill="url(#g)" stroke="#ffffffbb" stroke-width="3"/><path d="m157 58 43-25q9-5 22-5h48q17 0 28 12l19 22z" fill="#111a26" stroke="#c8e3f255" stroke-width="3"/><path d="M45 96h326" stroke="#fff8" stroke-width="2"/><path d="M42 83h24m287 0h23" stroke="#fff4" stroke-width="7"/><circle cx="109" cy="111" r="23" fill="#090a0c" stroke="#69727b" stroke-width="5"/><circle cx="317" cy="111" r="23" fill="#090a0c" stroke="#69727b" stroke-width="5"/><circle cx="109" cy="111" r="10" fill="#b2bbc2"/><circle cx="317" cy="111" r="10" fill="#b2bbc2"/></svg>`;
+  picture.src='data:image/svg+xml,'+encodeURIComponent(svg);button.append(picture);
   const dot=document.createElement('i');dot.style.setProperty('--paint','#'+c.color.toString(16).padStart(6,'0'));
-  button.append(dot,c.name); button.onclick=()=>setCar(i);
+  const name=document.createElement('b');name.textContent=c.name;const type=document.createElement('small');type.textContent=c.type;
+  button.append(dot,name,type); button.onclick=()=>setCar(i);
   el('cars').append(button);
 }
 function setTrack(next:Track) {
@@ -98,16 +104,20 @@ function setTrack(next:Track) {
   selection();
 }
 
-window.setTimeout(()=>void ensureRenderer(),400);
-
 function setCar(next:number) {
   car=next;
   for(const btn of document.querySelectorAll<HTMLButtonElement>('.car-choice')) btn.setAttribute('aria-pressed',String(Number(btn.dataset.car)===car));
   el('car-spec').textContent=cars[car].type+'   /   '+Math.round(cars[car].top*3.6)+' KM/H';
   selection();
 }
-const day=el<HTMLSelectElement>('day');
-const transmission=el<HTMLSelectElement>('transmission');
+function radioSetting(name:'day'|'transmission',initial:string){
+  let callback:(()=>void)|undefined;
+  const group=document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`);
+  const setting={get value(){return document.querySelector<HTMLInputElement>(`input[name="${name}"]:checked`)?.value??initial;},set value(value:string){for(const input of group)input.checked=input.value===value;},set onchange(fn:(()=>void)|null){callback=fn??undefined;for(const input of group)input.addEventListener('change',()=>callback?.());},dispatchEvent(_event:Event){callback?.();return true;}};
+  return setting;
+}
+const day=radioSetting('day','night');
+const transmission=radioSetting('transmission','auto');
 try{transmission.value=localStorage.getItem('mv-transmission')==='manual'?'manual':'auto';}catch{transmission.value='auto';}
 function selection(){el('selection').textContent=track.route.jp+' / '+cars[car].name+' / '+(transmission.value==='manual'?'MT':'AT')+' / 最大5人';}
 function applyTransmission(){
@@ -158,7 +168,8 @@ function preferLandscape(){
   if(!matchMedia('(pointer:coarse)').matches)return;
   try{const orientation=screen.orientation as ScreenOrientation & {lock?:(value:string)=>Promise<void>};if(typeof orientation.lock==='function')void orientation.lock('landscape').catch(()=>{});}catch{/* CSS keeps the interface usable when the browser blocks orientation locking. */}
 }
-el('launch').onclick=()=>{preferLandscape();if(onlinePreferred)showLobby();else startSolo();};
+el('launch').onclick=()=>{preferLandscape();if(onlinePreferred)showLobby();else el('selectors').scrollIntoView({behavior:'smooth',block:'start'});};
+el('setup-launch').onclick=()=>{preferLandscape();if(onlinePreferred)showLobby();else startSolo();};
 el('exit').onclick=()=>void exitRace();
 el('results-exit').onclick=()=>void exitRace();
 el('again').onclick=()=>{
@@ -170,13 +181,19 @@ quality.value=new URLSearchParams(location.search).get('quality')==='low'||match
 quality.onchange=()=>renderer?.setQuality(quality.value);
 el('sound').onclick=async()=>{
   try {
+    if(!audioUnlocked){audioUnlocked=true;await audio.enable();}
     const enabled=await audio.toggle();
     el('sound').setAttribute('aria-pressed',String(enabled));
     el('sound').querySelector('span')!.textContent='サウンド '+(enabled?'ON':'OFF');
   } catch {toast('ブラウザのオーディオを有効にできませんでした。');}
 };
+document.addEventListener('pointerdown',event=>{
+  if((event.target as Element|null)?.closest('#sound'))return;
+  audioUnlocked=true;
+  void audio.enable().then(()=>{el('sound').setAttribute('aria-pressed','true');el('sound').querySelector('span')!.textContent='サウンド ON';}).catch(()=>{});
+},{once:true,capture:true});
 el('help').onclick=()=>showInfo('操作方法','<ul><li>W / ↑ アクセル、S / ↓ ブレーキ</li><li>A / ← 左、D / → 右</li><li>Shift ニトロ</li><li>ステアリング・速度・アクセル操作に応じて後輪が滑り、自動でドリフトします。</li><li>MTはQでシフトダウン、Eでシフトアップ（画面の−/＋ボタンも使用可）</li><li>ゲームパッド 左スティックで操舵、RT 加速、LT 制動、A ニトロ、X/Yで変速</li><li>H ライト、C カメラ切替、P 画質切替</li><li>Esc 退出、オンラインでは Enter でチャット</li></ul><p>タッチ操作対応。カーブ手前でブレーキを踏み、短い操舵で進路を合わせます。曇りでは路面が濡れ、制動距離が伸びます。黄色は後方、青は前方のライバル。一般車は順位に含みません。</p>');
-el('credits').onclick=()=>showInfo('クレジット','<p>Snowy Aston Martin V12 DB11 by <a href="https://sketchfab.com/3d-models/snowy-aston-martin-v12-db11-low-poly-3d-scan-9153b5c077804cffa3edc76f7e05a841">Sircher</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> via <a href="https://huggingface.co/datasets/allenai/objaverse">Objaverse</a>（座標、車輪、灯火、材質を加工）</p><p>Ferrari 458 Italia by <a href="https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6">vicent091036</a> via Three.js · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>（塗装、照明、縮尺を変更）</p><p>スキャン車。Mercedes-Benz G500 (2018) by arttujulin, Toyota 4Runner by alban, Mustang by alban. Sketchfab / Objaverse, CC BY 4.0（車輪、縮尺、塗装を加工）。</p><p><a href="https://sketchfab.com/3d-models/mercedes-benz-g500-2018-40570e04d85642c886b0ff64ca9b44dd">G500</a> · <a href="https://sketchfab.com/3d-models/day-57-toyota-4runner-83a93bf7d87d4b21aae16a65b9014f65">4Runner</a> · <a href="https://sketchfab.com/3d-models/day-124-mustang-d4074b785cf04718b1f91326779ac16e">Mustang</a></p><p><a href="https://mint.gg/free-3d-models/collection/sports-cars-and-supercars/realistic">Mint</a> 車両20台・Poly Haven 素材（CC0）</p><p>国土交通省 Project PLATEAU の3D都市モデルを加工して使用。首都高3コースと箱根の一部の建物にPLATEAUを、峠の背景地形に国土地理院の標高タイルを使用。道路中心線は <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>（OSRM経由、ODbL 1.0）を使用し、コーナーと勾配を調整。<a href="/roads.json" download>加工済み道路データ</a>。</p><p><a href="https://maps.gsi.go.jp/development/ichiran.html#dem" target="_blank" rel="noopener">国土地理院の標高タイル</a> · <a href="https://www.mlit.go.jp/plateau/site-policy/" target="_blank" rel="noopener">Project PLATEAU サイトポリシー</a></p>');
+el('credits').onclick=()=>showInfo('クレジット','<p>Snowy Aston Martin V12 DB11 by <a href="https://sketchfab.com/3d-models/snowy-aston-martin-v12-db11-low-poly-3d-scan-9153b5c077804cffa3edc76f7e05a841">Sircher</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> via <a href="https://huggingface.co/datasets/allenai/objaverse">Objaverse</a>（座標、車輪、灯火、材質を加工）</p><p>Ferrari 458 Italia by <a href="https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6">vicent091036</a> via Three.js · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>（塗装、照明、縮尺を変更）</p><p>スキャン車。Mercedes-Benz G500 (2018) by arttujulin, Toyota 4Runner by alban, Mustang by alban. Sketchfab / Objaverse, CC BY 4.0（車輪、縮尺、塗装を加工）。</p><p><a href="https://sketchfab.com/3d-models/mercedes-benz-g500-2018-40570e04d85642c886b0ff64ca9b44dd">G500</a> · <a href="https://sketchfab.com/3d-models/day-57-toyota-4runner-83a93bf7d87d4b21aae16a65b9014f65">4Runner</a> · <a href="https://sketchfab.com/3d-models/day-124-mustang-d4074b785cf04718b1f91326779ac16e">Mustang</a></p><p><a href="https://mint.gg/free-3d-models/collection/sports-cars-and-supercars/realistic">Mint</a> 車両20台・Poly Haven 素材（CC0）</p><p>Engine loops: “Car Engine - Idle / Cruising / High Revs / Turbo” by <a href="https://vinish.dev/free-sound-effects/car-engine-loops">vinish.dev</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>; loops are pitch-shifted and mixed dynamically.</p><p>国土交通省 Project PLATEAU の3D都市モデルを加工して使用。首都高3コースと箱根の一部の建物にPLATEAUを、峠の背景地形に国土地理院の標高タイルを使用。道路中心線は <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>（OSRM経由、ODbL 1.0）を使用し、コーナーと勾配を調整。<a href="/roads.json" download>加工済み道路データ</a>。</p><p><a href="https://maps.gsi.go.jp/development/ichiran.html#dem" target="_blank" rel="noopener">国土地理院の標高タイル</a> · <a href="https://www.mlit.go.jp/plateau/site-policy/" target="_blank" rel="noopener">Project PLATEAU サイトポリシー</a></p>');
 function showInfo(title:string, html:string){el('info-title').textContent=title;el('info-body').innerHTML=html;info.showModal();}
 function startSolo() {
   preferLandscape();
@@ -277,8 +294,9 @@ function updateLobby(){
   el('room-code').textContent=room.code;
   const start=el<HTMLButtonElement>('start-room');
   start.hidden=room.phase==='race'||room.phase==='countdown';
-  start.disabled=room.host!==id;
-  el('votes').hidden=start.hidden;
+  start.disabled=room.host!==id||room.players.length<2;
+  el('votes').hidden=start.hidden||room.players.length<2;
+  el('room-wait').hidden=room.players.length>1||room.phase==='race'||room.phase==='countdown';
   const self=room.players.find(p=>p.id===id);
   courseVote.value=self?.vote??room.track;
   timeVote.value=self?.day?'day':'night';
@@ -334,7 +352,7 @@ function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:
 }
 const keys=new Set<string>(), touch=new Map<number,string>();
 let pendingGearUp=false,pendingGearDown=false,padGearUp=false,padGearDown=false;
-const bound=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyX','KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ShiftLeft','ShiftRight','KeyH','KeyC','KeyP','Escape','Enter'];
+const bound=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyX','KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','KeyC','KeyP','Escape','Enter'];
 window.addEventListener('keydown',e=>{
   if(mode==='menu'||roomDialog.open||resultsDialog.open||info.open||!bound.includes(e.code))return;
   e.preventDefault();keys.add(e.code);
@@ -384,7 +402,7 @@ function readInput():Input{
   return {gas:Math.max(pedal,pad?.buttons[7]?.value??0),
     brake:Math.max(Number(held('brake','KeyS','ArrowDown')),pad?.buttons[6]?.value??0),
     steer:Number(held('left','KeyA','ArrowLeft'))-Number(held('right','KeyD','ArrowRight'))||stick,
-    boost:held('boost','ShiftLeft','ShiftRight')||!!pad?.buttons[0]?.pressed,lights,
+    boost:false,lights:true,
     manual:transmission.value==='manual',gearUp:transmission.value==='manual'&&gearUp,gearDown:transmission.value==='manual'&&gearDown};
 }
 function interpolate(a:State,b:State,t:number):State {
@@ -429,10 +447,11 @@ function simulateStep() {
     const p=room.players.find(d=>d.id===id);if(!p||inputs.length>=120)return;
     const input=readInput();
     const frame={seq:++seq,input};
-    inputs.push(frame);send({type:'input',seq:frame.seq,...input});
+    inputs.push(frame);if(performance.now()-lastNetworkInput>=350){lastNetworkInput=performance.now();send({type:'input',seq:frame.seq,...input});}
     simulate(localPrediction,input,track,cars[p.car],room.tick-room.start+inputs.length+1,wet);
     hitTraffic(localPrediction,traffic(track,seed,room.tick-room.start+inputs.length,localPrediction.s,8,reactions),track,reactions,room.tick-room.start+inputs.length);
   }
+  else if(mode==='online'&&room?.phase==='countdown')send({type:'pulse'});
 }
 function drawHud(drivers:Driver[],local:Driver,tick:number) {
   const state=local.state, sorted=ranked(drivers);
@@ -446,8 +465,6 @@ function drawHud(drivers:Driver[],local:Driver,tick:number) {
   el('transmission-label').textContent=transmission.value==='manual'?'MT':'AT';
   el('speed').textContent=String(Math.round(state.speed*3.6)).padStart(3,'0');
   el('needle').style.transform='rotate('+(-132+clamp(state.rpm/9000,0,1)*264)+'deg)';
-  el('pressure').textContent=(state.boosting ? 1.8 : state.rpm/9000*.83).toFixed(1)+' bar';
-  el('boost').style.width=(state.boost*100)+'%';
   el('progress').style.width=clamp(state.s/finishDistance(track)*100,0,100)+'%';
   const count=tick<0?String(Math.min(3,Math.ceil(-tick/60))):tick<57?'GO':state.finish&&!finishOpen?'FINISH':'';
   el('count').textContent=count;
@@ -466,6 +483,8 @@ const menuDriver:Driver={id:'showroom',name:'YOU',car:0,slot:0,ack:0,state:spawn
 function renderFrame(now:number) {
   requestAnimationFrame(renderFrame);
   const dt=clamp((now-lastFrame)/1000,0,.12);lastFrame=now;
+  const pulseInterval=room?.host===id?180:350;
+  if(room&&socket?.readyState===WebSocket.OPEN&&now-lastNetworkPulse>=pulseInterval){lastNetworkPulse=now;send({type:'pulse'});}
   let local:Driver|undefined, drivers:Driver[]=[], tick=0;
   if(mode==='menu'){
     menuDriver.car=car;

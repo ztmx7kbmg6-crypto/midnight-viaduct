@@ -16,28 +16,20 @@ function watch(page){
 try {
   const p=await browser.newPage({viewport:{width:1440,height:900}});
   watch(p);
-  const loaded=p.waitForResponse(r=>r.url().includes('/city/c1/tile-')&&r.ok());
   await p.goto(url+'/?quality=low',{waitUntil:'networkidle'});
-  await loaded;
   assert.equal(await p.locator('.route').count(),20);
   assert.equal(await p.locator('.car-choice').count(),28);
-  const scan=p.waitForResponse(r=>r.url().endsWith('/vehicles/g500.glb')&&r.ok());
   await p.locator('[data-car="5"]').click();
-  await scan;
-  await p.waitForLoadState('networkidle');
   if(screenshots)await p.screenshot({path:screenshots+'/db11.png'});
   await p.locator('[data-car="3"]').click();
   if(screenshots)await p.screenshot({path:screenshots+'/menu.png'});
   for(const course of ['b','daikoku','hakone','iroha']){
-    const data=course==='b'||course==='daikoku' ? '/city/'+course+'/tile-' : '/terrain/'+course+'.json';
-    const pending=p.waitForResponse(r=>r.url().includes(data)&&r.ok());
     await p.locator('.route[data-id='+course+']').click();
-    await pending;
     assert.equal(await p.locator('.route[data-id='+course+']').getAttribute('aria-pressed'),'true');
   }
   await p.locator('.route[data-id=c1]').click();
   await p.locator('[data-car="1"]').click();
-  await p.locator('#launch').click();
+  await p.locator('#setup-launch').click();
   await p.bringToFront();
   await p.keyboard.down('ArrowUp');
   await p.waitForFunction(()=>Number(document.getElementById('speed').textContent)>26,null,{timeout:25000});
@@ -79,6 +71,8 @@ try {
   const high=await browser.newPage({viewport:{width:1024,height:768}});
   watch(high);
   await high.goto(url,{waitUntil:'networkidle'});
+  assert.equal(await high.evaluate(()=>performance.getEntriesByType('resource').some(entry=>entry.name.includes('/src/client/render.ts')||/\/assets\/render-/.test(entry.name))),false,'showroom renderer should stay unloaded before a race');
+  await high.locator('#setup-launch').click();
   await high.waitForTimeout(650);
   const drawing=await high.locator('#world').evaluate(canvas=>canvas.width>0&&!!canvas.getContext('webgl2'));
   assert.equal(drawing,true);
@@ -87,8 +81,8 @@ try {
   const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});
   watch(mobile);
   await mobile.goto(url+'/?quality=low');
-  await mobile.locator('#transmission').selectOption('manual');
-  await mobile.locator('#launch').tap();
+  await mobile.locator('input[name=transmission][value=manual]').check();
+  await mobile.locator('#setup-launch').tap();
   await mobile.locator('#touch [data-key=gas]').waitFor();
   assert.ok(await mobile.locator('#touch').isVisible());
   assert.equal(await mobile.locator('#touch [data-key=drift]').count(),0,'mobile HUD should not show a manual drift button');
@@ -101,7 +95,7 @@ try {
   const tablet=await browser.newPage({viewport:{width:820,height:1180},isMobile:true,hasTouch:true,deviceScaleFactor:1});
   watch(tablet);
   await tablet.goto(url+'/?quality=low');
-  await tablet.locator('#launch').tap();
+  await tablet.locator('#setup-launch').tap();
   await tablet.locator('#touch [data-key=gas]').waitFor();
   assert.ok(await tablet.locator('#touch').isVisible());
   const touchBounds=await tablet.locator('#touch').boundingBox();
@@ -111,7 +105,7 @@ try {
     const device=await browser.newPage({viewport:{width,height},isMobile:true,hasTouch:true,deviceScaleFactor:1});
     watch(device);
     await device.goto(url+'/?quality=low');
-    await device.locator('#launch').tap();
+    await device.locator('#setup-launch').tap();
     await device.locator('#touch [data-key=gas]').waitFor();
     const layout=await device.evaluate(()=>{
       const rect=(selector)=>{const r=document.querySelector(selector).getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height}};

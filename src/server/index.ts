@@ -17,7 +17,7 @@ const port = Number(process.env.PORT ?? 5173);
 const production = process.env.NODE_ENV === 'production';
 const root = resolve('dist/web');
 const media:Record<string,string> = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.svg':'image/svg+xml','.jpg':'image/jpeg','.png':'image/png','.webp':'image/webp','.woff2':'font/woff2','.glb':'model/gltf-binary','.wasm':'application/wasm'};
-const vite = production ? undefined : await (await import('vite')).createServer({server:{middlewareMode:true},appType:'spa'});
+const vite = production ? undefined : await (await import('vite')).createServer({server:{middlewareMode:true,hmr:{port:Number(process.env.HMR_PORT??24678)}},appType:'spa'});
 const server = createServer((req,res) => {
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','same-origin');
