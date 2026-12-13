@@ -129,6 +129,18 @@ GitHub Pages にシングルプレイ版を公開します。`main` への push 
 
 **公開デモ:** https://ztmx7kbmg6-crypto.github.io/midnight-viaduct/
 
+### すぐに共有する一時オンラインURL
+
+Mac上で本番サーバーを起動し、Cloudflare Quick Tunnelで一時URLを作れます。別々のターミナルで実行します。
+
+```sh
+npm run build
+HOST=127.0.0.1 PORT=5271 npm start
+cloudflared tunnel --url http://127.0.0.1:5271
+```
+
+発行された `https://….trycloudflare.com` を共有します。Nodeサーバーとトンネルの両方、Macとネット接続を維持してください。どれかが止まるとURLは使えなくなり、再発行時にはURLが変わります。常設URL・稼働保証はありません。 [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
+
 ### オンライン対戦サーバー
 
 WebSocket対戦はNode.jsサーバーが必要です。GitHubリポジトリを[Renderに接続](https://render.com/deploy?repo=https://github.com/ztmx7kbmg6-crypto/midnight-viaduct)してBlueprintを適用します。`render.yaml` は無料Web Service、`npm ci`、本番ビルド、`npm start`、`/health`、GitHub PagesからのWebSocket接続許可を設定します。Renderサービスの初回作成はRenderアカウントでの認証が必要です。サービスが作成されたら、GitHubのリポジトリ Settings → Secrets and variables → Actions → Variables に `VITE_ONLINE_ENABLED=true` と `VITE_RACE_SERVER_URL=wss://<Renderが割り当てたホスト>/race` を登録すると、Pages側もオンライン対応で再デプロイされます。Render無料Web Serviceは15分間アクセスがないと停止し、次回アクセス時に約1分の起動待ちが発生します。[無料プランの制約](https://render.com/docs/free)
