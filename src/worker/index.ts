@@ -225,8 +225,11 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
    const p=stored.model.players.find(player=>player.id===member.id);if(!p||p.displayReady)return false;p.displayReady=true;
    if(!stored.armingGraceUsed){stored.model.prepareDeadlineAt=now+ARM_TIMEOUT_MS;stored.armingGraceUsed=true;}
    if(stored.model.players.length>=2&&stored.model.players.every(player=>player.displayReady)){
-    if(!stored.model.startAt||stored.model.startAt-now<4000){stored.model.startAt=scheduleRaceStartAt(now,RACE_START_LEAD_MS);for(const player of stored.model.players)player.displayReady=false;}
-    else{stored.model.phase='countdown';stored.model.prepareDeadlineAt=undefined;stored.model.start=stored.model.tick;}
+    // Everyone has already confirmed that the compositor can render. If their
+    // acknowledgements missed this epoch, move the shared epoch and start the
+    // countdown directly; another acknowledgement round can expire on slow GPUs.
+    if(!stored.model.startAt||stored.model.startAt-now<4000)stored.model.startAt=scheduleRaceStartAt(now,RACE_START_LEAD_MS);
+    stored.model.phase='countdown';stored.model.prepareDeadlineAt=undefined;stored.model.start=stored.model.tick;
    }
   });if(data){room.model=data.model;room.data=data;sendRoom(room);}return;
  }
