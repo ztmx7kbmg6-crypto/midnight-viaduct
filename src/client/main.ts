@@ -68,9 +68,10 @@ let soloTick=0, soloDrivers:Driver[]=[];
 let id='', transport:Worker|undefined, transportOpen=false, connecting:Promise<void>|undefined, room:RoomState|undefined;
 let localPrediction:State|undefined, localDraw:State|undefined, seq=0;
 let inputs:Array<{seq:number;input:Input}>=[];
+let pendingNetworkInput:{seq:number;input:Input}|undefined;
 const history=new Map<string,{tick:number;s:State}[]>();
 let syncTime=0, syncTick=0, finishOpen=false, lastPhase='lobby';
-let lights=true, lastFrame=performance.now(), accumulator=0, uiClock=0, lastNetworkInput=0;
+let lights=true, lastFrame=performance.now(), simulationFrame=performance.now(), simulationAccumulator=0, uiClock=0, lastNetworkInput=0;
 type PeerLink={pc:RTCPeerConnection;channel?:RTCDataChannel;poses:PeerPoseBuffer;rtts:RttWindow;rttAt:number;lastProbeSent:number;lastStats:number;signalQueue:Promise<void>};
 const peerLinks=new Map<string,PeerLink>();
 const wsRtts=new RttWindow();let wsRttAt=0,lastPeerSend=0;
@@ -262,6 +263,7 @@ courseVote.onchange=timeVote.onchange=()=>send({type:'vote',track:courseVote.val
 applyTransmission();setTrack(track);setCar(3);
 function setMode(next:typeof mode) {
   mode=next; const driving=mode!=='menu';
+  simulationFrame=performance.now();simulationAccumulator=0;pendingNetworkInput=undefined;lastNetworkInput=0;
   if(driving)el('hud').append(quality);
   else el('sound').before(quality);
   document.body.classList.toggle('driving',driving); el('hud').hidden=!driving;
@@ -334,7 +336,7 @@ let startingSolo=false;
 async function startSoloWhenReady(){
   if(!await ensureRenderer()){toast('WebGL 2が利用できないため、レースを開始できません。');return;}
   if(room){send({type:'leave'});room=undefined;updateLobby();}
-  hideResults(); soloTick=-180; lights=true; accumulator=0;
+  hideResults(); soloTick=-180; lights=true; simulationAccumulator=0;
   soloDrivers=[{id:'you',name:'YOU',car,slot:0,ack:0,state:spawn(0)},
     ...['Rei','Kai','Mio','Ren'].map((name,i)=>({id:'bot-'+i,name,car:(car+i+1)%cars.length,slot:i+1,ack:0,state:spawn(i+1)}))];
   weather(Math.random()<.35,1+Math.floor(Math.random()*1e8));
@@ -501,7 +503,7 @@ function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:
     day.value=room.day?'day':'night';day.dispatchEvent(new Event('change'));
     releaseGaragePreview();el('startup-status').hidden=false;el('startup-status').querySelector('span')!.textContent='オンラインレースを準備しています…';
     hideResults();roomDialog.close();setTrack(tracks.get(room.track)!);setMode('online');weather(!!room.wet,room.seed??0);
-    history.clear();seq=0;inputs=[];localPrediction=undefined;localDraw=undefined;lights=true;accumulator=0;
+    history.clear();seq=0;inputs=[];localPrediction=undefined;localDraw=undefined;lights=true;simulationAccumulator=0;
     void ensureRenderer().then(result=>{
       el('startup-status').hidden=true;
       if(!result&&transportOpen){send({type:'leave'});toast('WebGL 2が利用できないため、ルームを退出しました。');}
@@ -512,6 +514,7 @@ function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:
     for(const p of [...room.players].sort((a,b)=>Number(a.id===id)-Number(b.id===id))) {
       if(p.id===id){
         inputs=inputs.filter(item=>item.seq>p.ack);
+        if(pendingNetworkInput&&pendingNetworkInput.seq<=p.ack)pendingNetworkInput=undefined;
         localPrediction={...p.state};
         if(room.phase==='race')for(const item of inputs){
           const step=room.tick-room.start+item.seq-p.ack;
@@ -560,7 +563,7 @@ function clearControls(){
 function resetNetworkMeasurements(){wsRtts.clear();wsRttAt=0;for(const link of peerLinks.values()){link.rtts.clear();link.rttAt=0;link.lastProbeSent=0;link.poses.clear();}}
 window.addEventListener('blur',()=>{clearControls();resetNetworkMeasurements();});
 window.addEventListener('focus',()=>{lastPeerSend=0;});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){clearControls();resetNetworkMeasurements();}else{lastPeerSend=0;}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){clearControls();resetNetworkMeasurements();}else{simulationFrame=performance.now();simulationAccumulator=0;lastPeerSend=0;}});
 document.addEventListener('selectstart',event=>{if(matchMedia('(pointer:coarse)').matches)event.preventDefault();});
 window.addEventListener('dblclick',event=>{if(matchMedia('(pointer:coarse)').matches)event.preventDefault();},{passive:false});
 window.addEventListener('gesturestart',event=>{if(matchMedia('(pointer:coarse)').matches)event.preventDefault();},{passive:false});
@@ -647,13 +650,23 @@ function simulateStep() {
     const input=readInput();
     const frame={seq:++seq,input};
     inputs.push(frame);if(inputs.length>180)inputs.splice(0,inputs.length-120);
-    const networkNow=performance.now();if(networkNow-lastNetworkInput>=50){lastNetworkInput=networkNow;send({type:'input',seq:frame.seq,...input});}
+    pendingNetworkInput=frame;
     simulate(localPrediction,input,track,cars[p.car],room.tick-room.start+inputs.length+1,wet);
     hitTraffic(localPrediction,traffic(track,seed,room.tick-room.start+inputs.length,localPrediction.s,8,reactions),track,reactions,room.tick-room.start+inputs.length);
     predictPlayerContact(localPrediction,p,room.tick-room.start+inputs.length);
   }
-  else if(mode==='online'&&room?.phase==='countdown')send({type:'pulse'});
 }
+function advanceSimulation(now=performance.now()){
+  const elapsed=clamp((now-simulationFrame)/1000,0,.1);simulationFrame=now;
+  if(mode==='menu'||document.visibilityState==='hidden'){simulationAccumulator=0;pendingNetworkInput=undefined;return;}
+  simulationAccumulator=Math.min(simulationAccumulator+elapsed,STEP*8);
+  let steps=0;
+  while(simulationAccumulator>=STEP&&steps<6){simulateStep();simulationAccumulator-=STEP;steps++;}
+  if(pendingNetworkInput&&now-lastNetworkInput>=50){lastNetworkInput=now;send({type:'input',seq:pendingNetworkInput.seq,...pendingNetworkInput.input});pendingNetworkInput=undefined;}
+}
+// Keep input sampling and fixed-step prediction independent of requestAnimationFrame.
+// Rendering can run below 60 FPS without stretching the vehicle simulation tick.
+window.setInterval(()=>advanceSimulation(),8);
 function drawHud(drivers:Driver[],local:Driver,tick:number) {
   const state=local.state, sorted=ranked(drivers);
   const index=sorted.findIndex(d=>d.id===local.id);
@@ -691,8 +704,6 @@ function renderFrame(now:number) {
     menuDriver.state.offset=-1.04;menuDriver.state.yaw=-.056;
     local=menuDriver;drivers=[local];
   }else{
-    accumulator+=dt;
-    for(;accumulator>=STEP;accumulator-=STEP)simulateStep();
     if(mode==='solo'){drivers=soloDrivers;local=soloDrivers[0];tick=soloTick;}
     if(mode==='online'&&room){
       const expected=syncTick+clamp((now-syncTime)/1000*60,0,36);
