@@ -7,6 +7,10 @@ import { STEP, cars, clamp, finishDistance, spawn, steeringInput, stepButtonStee
 import { ARM_TIMEOUT_MS, PREPARE_TIMEOUT_MS, SOLO_START_LEAD_MS, SYNC_TIMEOUT_MS, countdownLabel, epochToPerformanceStart, scheduleRaceStartAt } from '../shared/race-clock.js';
 import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,peerRetryDelayMs,PeerPoseBuffer,RemoteRenderContinuity,RemoteSnapshotBuffer,RttWindow,shouldUsePeerPose} from './netcode.js';
 
+type RemoteRenderDiagnostic={frames:number;activeFrames:number;stalledFrames:number;reverseFrames:number;forwardMeters:number;maxGapMs:number;peerFrames:number;websocketFrames:number;lastAt:number;lastS:number;gaps:number[]};
+declare global {interface Window {__raceNetDiagnostics?:Record<string,RemoteRenderDiagnostic>}}
+const netDebug=new URLSearchParams(location.search).get('netdebug')==='1';
+
 function el<T extends HTMLElement=HTMLElement>(id:string):T {return document.getElementById(id) as T;}
 let renderer:GameRender|null=null, rendererLoad:Promise<GameRender|null>|undefined;
 let garagePreview:import('./garage-preview.js').GaragePreview|null=null;
@@ -888,7 +892,16 @@ function remoteState(p:Driver,tick:number) {
 function remoteVisualState(p:Driver,tick:number,dt:number){
   const peer=peerState(p,tick),source=peer?'peer':'websocket',candidate=peer??remoteState(p,tick);
   let continuity=remoteContinuity.get(p.id);if(!continuity){continuity=new RemoteRenderContinuity();remoteContinuity.set(p.id,continuity);}
-  return continuity.update(candidate,source,dt);
+  const state=continuity.update(candidate,source,dt);
+  if(netDebug){
+    const diagnostics=window.__raceNetDiagnostics??(window.__raceNetDiagnostics={});
+    const sample=diagnostics[p.id]??(diagnostics[p.id]={frames:0,activeFrames:0,stalledFrames:0,reverseFrames:0,forwardMeters:0,maxGapMs:0,peerFrames:0,websocketFrames:0,lastAt:0,lastS:state.s,gaps:[]});
+    const now=performance.now(),gap=sample.lastAt?now-sample.lastAt:0,delta=state.s-sample.lastS;
+    sample.frames++;if(source==='peer')sample.peerFrames++;else sample.websocketFrames++;
+    if(gap>0){sample.gaps.push(gap);if(sample.gaps.length>600)sample.gaps.shift();sample.maxGapMs=Math.max(sample.maxGapMs,gap);if(state.speed>8){sample.activeFrames++;if(delta<Math.max(.015,state.speed*gap/1000*.08))sample.stalledFrames++;}if(delta<-.03)sample.reverseFrames++;if(delta>0)sample.forwardMeters+=delta;}
+    sample.lastAt=now;sample.lastS=state.s;
+  }
+  return state;
 }
 function advanceSimulation(now=performance.now()){
   const elapsed=clamp((now-simulationFrame)/1000,0,.1);simulationFrame=now;
