@@ -603,7 +603,7 @@ function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:
   }
   if(mode==='online') {
     ensurePhysicsWorker();
-    physicsWorker?.postMessage({type:'room',id,room,rttMs:serverRttMs});
+    physicsWorker?.postMessage({type:'room',id,room});
     reactions={...room.reactions};
     for(const p of [...room.players].sort((a,b)=>Number(a.id===id)-Number(b.id===id))) {
       if(p.id===id){

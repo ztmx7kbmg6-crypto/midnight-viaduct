@@ -18,7 +18,7 @@ const emotes=new Set(['👍','⚡','🌙','🏁']);
 const stepMs=STEP*1000;
 let schemaReady:Promise<void>|undefined;
 const roomQueues=new Map<string,Promise<void>>();
-const inputWriteQueues=new Map<string,Promise<void>>();
+const inputWrites=new Map<string,Set<Promise<void>>>();
 let lastRoomCleanup=0;
 const allowedOrigins=new Set(['https://ztmx7kbmg6-crypto.github.io']);
 
@@ -122,14 +122,14 @@ async function serializeRoom<T>(code:string,work:()=>Promise<T>):Promise<T>{
   await previous;
   try{return await work();}finally{release();if(roomQueues.get(code)===queued)roomQueues.delete(code);}
 }
-function queueInputWrite(code:string,playerId:string,write:()=>Promise<void>){
- const key=`${code}:${playerId}`,previous=inputWriteQueues.get(key)??Promise.resolve();
- const current=previous.catch(()=>{}).then(write);inputWriteQueues.set(key,current);
- return current.finally(()=>{if(inputWriteQueues.get(key)===current)inputWriteQueues.delete(key);});
+function trackInputWrite(code:string,playerId:string,write:()=>Promise<void>){
+ const key=`${code}:${playerId}`,pending=inputWrites.get(key)??new Set<Promise<void>>();
+ const current=write();pending.add(current);inputWrites.set(key,pending);
+ return current.finally(()=>{pending.delete(current);if(!pending.size&&inputWrites.get(key)===pending)inputWrites.delete(key);});
 }
 async function flushInputWrites(code:string){
- const prefix=`${code}:`,pending=[...inputWriteQueues].filter(([key])=>key.startsWith(prefix)).map(([,write])=>write);
- if(pending.length)await Promise.all(pending);
+ const prefix=`${code}:`,pending=[...inputWrites].filter(([key])=>key.startsWith(prefix)).flatMap(([,writes])=>[...writes]);
+ if(pending.length)await Promise.all(pending.map(write=>write.catch(()=>{})));
 }
 function send(member:Member,message:unknown){try{member.socket.send(JSON.stringify(message));}catch{/* close event removes the member */}}
 function sendRoom(room:Room,type='room'){for(const member of room.members)send(member,{type,room:room.model});}
@@ -181,7 +181,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
  let room=member.room;if(!room)return;
  if(type==='input'){
   const seq=msg.seq,now=Date.now();if(room.model.phase!=='race'||typeof seq!=='number'||!Number.isSafeInteger(seq)||seq<=member.lastSeq||now-member.lastInputAt<45)return;member.lastSeq=seq;member.lastInputAt=now;
-  await queueInputWrite(room.model.code,member.id,()=>writeInputFrame(db,room.model.code,member.id,seq,inputFrom(msg),now));return;
+  await trackInputWrite(room.model.code,member.id,()=>writeInputFrame(db,room.model.code,member.id,seq,inputFrom(msg),now));return;
  }
  if(type==='rtc-signal'){
   if(typeof msg.to!=='string'||msg.to===member.id||!msg.payload||typeof msg.payload!=='object'||Array.isArray(msg.payload))return;

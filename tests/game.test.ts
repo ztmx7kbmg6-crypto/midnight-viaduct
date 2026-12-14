@@ -378,11 +378,11 @@ test('analog wheel angle is continuous and progressively tighter steering lock i
   assert.equal(wheelAngle(0,30),0,'centered steering must remain exactly straight');
 });
 
-test('right-side steering controls produce rightward road-coordinate input',()=>{
+test('steering right on touch, keyboard, and gamepad points to screen right',()=>{
   assert.equal(steeringInput(.8,false,false,0),-.8);
-  assert.equal(steeringInput(0,false,true,0),1);
-  assert.equal(steeringInput(0,true,false,0),-1);
-  assert.equal(steeringInput(0,false,false,-.6),.6);
+  assert.equal(steeringInput(0,false,true,0),-1);
+  assert.equal(steeringInput(0,true,false,0),1);
+  assert.equal(steeringInput(0,false,false,-.6),-.6);
 });
 
 test('guardrail contact sheds only one modest speed step and nudges the car away without straightening it',()=>{

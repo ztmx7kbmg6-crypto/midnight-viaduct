@@ -20,16 +20,16 @@ test('input timeline holds between samples and neutralizes after a prolonged gap
   const frames=[frame(3,.5)];
   const active=inputAtSequence(frames,8,{seq:0,at:0,input:neutral});
   assert.equal(active.input.steer,.5);
-  assert.equal(inputIsFresh(active,16),true);
-  assert.equal(inputIsFresh(active,17),false);
+  assert.equal(inputIsFresh(active,26),true);
+  assert.equal(inputIsFresh(active,27),false);
   assert.equal(inputAtSequence(frames,2,{seq:0,at:0,input:neutral}).seq,0);
 });
 
-test('race entry aligns client input ticks to authoritative time plus measured round-trip delay',()=>{
-  assert.equal(alignInputSequence(0,12,500,0),42);
-  assert.equal(alignInputSequence(90,12,500,0),90);
-  assert.equal(alignInputSequence(0,12,500,48),48);
-  assert.equal(alignInputSequence(0,12,-10,0),12);
+test('race entry aligns client input ticks to authoritative race time without RTT lead',()=>{
+  assert.equal(alignInputSequence(0,12,0),12);
+  assert.equal(alignInputSequence(90,12,0),90);
+  assert.equal(alignInputSequence(0,12,48),48);
+  assert.equal(alignInputSequence(0,12),12);
 });
 
 test('server catch-up keeps advancing after a slow online pulse instead of dropping elapsed ticks',()=>{

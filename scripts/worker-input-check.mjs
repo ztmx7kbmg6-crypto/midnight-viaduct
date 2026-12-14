@@ -25,7 +25,7 @@ try{
   await until(()=>host.room?.players.length===2&&guest.room?.players.length===2,5000,'two-player lobby');
   host.socket.send(JSON.stringify({type:'start'}));
   await until(()=>clients.every(c=>c.room?.phase==='race'),10000,'race start');
-  for(const client of clients)client.seq=Math.max(0,client.room.tick-client.room.start)+Math.round((client.pulseRttMs??0)*.06);
+  for(const client of clients)client.seq=Math.max(0,client.room.tick-client.room.start);
   sendHeld=setInterval(()=>input(host,.85,.8),50);
   await until(()=>{
     const state=host.room?.players.find(p=>p.id===host.id)?.state;

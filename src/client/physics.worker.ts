@@ -9,7 +9,7 @@ type Command=
   |{type:'peer-channel';peerId:string;channel:RTCDataChannel}
   |{type:'close-peer';peerId:string}
   |{type:'controls';input:Input}
-  |{type:'room';id:string;room:RoomState;rttMs?:number}
+  |{type:'room';id:string;room:RoomState}
   |{type:'stop'};
 type Event=
   |{type:'state';state:State;seq:number;tick:number}
@@ -38,7 +38,7 @@ function postState(now:number){
   const tick=room?Math.max(0,room.tick-room.start+pending.length):0;
   scope.postMessage({type:'state',state,seq:sequence,tick} satisfies Event);
 }
-function installRoom(next:RoomState,id:string,rttMs=0){
+function installRoom(next:RoomState,id:string){
   const selfPlayer=next.players.find(player=>player.id===id);
   if(!selfPlayer)return;
   const newRace=roomStart!==next.start&&(next.phase==='countdown'||next.phase==='race');
@@ -47,7 +47,7 @@ function installRoom(next:RoomState,id:string,rttMs=0){
   pending=pending.filter(frame=>frame.seq>selfPlayer.ack);
   sequence=Math.max(sequence,selfPlayer.ack);
   if(next.phase==='race'&&!raceSequenceInitialized){
-    sequence=alignInputSequence(sequence,next.tick-next.start,rttMs,selfPlayer.ack);
+    sequence=alignInputSequence(sequence,next.tick-next.start,selfPlayer.ack);
     raceSequenceInitialized=true;
   }
   state={...selfPlayer.state};
@@ -125,7 +125,7 @@ scope.onmessage=(event:MessageEvent<Command>)=>{
   if(command.type==='peer-channel'){attachPeerChannel(command.peerId,command.channel);return;}
   if(command.type==='close-peer'){peerChannels.get(command.peerId)?.close();peerChannels.delete(command.peerId);peerProbeAt.delete(command.peerId);return;}
   if(command.type==='controls'){input={...command.input};return;}
-  if(command.type==='room'){installRoom(command.room,command.id,command.rttMs);return;}
+  if(command.type==='room'){installRoom(command.room,command.id);return;}
   if(command.type==='stop'){for(const channel of peerChannels.values())channel.close();peerChannels.clear();peerProbeAt.clear();room=undefined;state=undefined;pending=[];accumulator=0;return;}
 };
 globalThis.setInterval(()=>{const now=performance.now();step(now);sendPeerNetwork(now);},8);

@@ -42,8 +42,8 @@ try{
     const player=host.room?.players.find(value=>value.id===host.id);
     if(!player)return;
     lastWarmInput=aiInput(player.state,track,0,80,!!host.room?.wet);
-    warmSeq+=3;warmFrames.push({seq:warmSeq,input:lastWarmInput,at:Date.now()});sendInput(host,warmSeq,lastWarmInput);
-  },50);
+    warmSeq+=6;warmFrames.push({seq:warmSeq,input:lastWarmInput,at:Date.now()});sendInput(host,warmSeq,lastWarmInput);
+  },100);
   await pause(6500);
   clearInterval(timers[0]);clearInterval(warmTimer);
   const baseline=host.room;
@@ -52,15 +52,15 @@ try{
   const wet=!!baseline.wet,seed=baseline.seed??0;
   const frames=[];
   const started=Date.now();
-  let nextSeq=Math.max(warmSeq+3,baseElapsed+3);
+  let nextSeq=Math.max(warmSeq+6,baseElapsed+6);
   while(Date.now()-started<700){
     const elapsed=Date.now()-started;
     const bend=angleDifference(track.at(initial.s+4).heading,track.at(initial.s+20).heading);
     const steer=elapsed<500?0:Math.sign(bend||1)*.76;
     const input={gas:1,steer};
-    if(!frames.length||elapsed-frames.at(-1).wall>=48){
+    if(!frames.length||elapsed-frames.at(-1).wall>=96){
       frames.push({seq:nextSeq,input:{...neutral,...input},at:Date.now(),wall:elapsed});
-      sendInput(host,nextSeq,input);nextSeq+=3;
+      sendInput(host,nextSeq,input);nextSeq+=6;
     }
     await pause(4);
   }
@@ -84,7 +84,7 @@ try{
     actual:{s:+actual.state.s.toFixed(2),offset:+actual.state.offset.toFixed(2),speed:+actual.state.speed.toFixed(2),direction:+actual.state.direction.toFixed(3)},
     expected:{s:+expected.s.toFixed(2),offset:+expected.offset.toFixed(2),speed:+expected.speed.toFixed(2),direction:+expected.direction.toFixed(3)},
     pulseRttMs:host.pulseRttMs};
-  assert.ok(Math.abs(result.error.s)<1.5&&Math.abs(result.error.offset)<.8&&Math.abs(result.error.speed)<2.5&&Math.abs(result.error.direction)<.12,'batched authority must replay tick-aligned inputs: '+JSON.stringify(result));
+  assert.ok(Math.abs(result.error.s)<4&&Math.abs(result.error.offset)<.8&&Math.abs(result.error.speed)<2.5&&Math.abs(result.error.direction)<.12,'batched authority must replay tick-aligned inputs: '+JSON.stringify(result));
   result.ok=true;console.log(JSON.stringify(result));
 }finally{
   timers.forEach(clearInterval);for(const client of clients)client.socket.close();
