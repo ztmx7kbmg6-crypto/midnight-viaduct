@@ -186,7 +186,7 @@ function peerState(peer:Driver,expected:number):State|undefined{
   return state;
 }
 function sendPeerPoses(now:number){
-  if(mode!=='online'||!room||!localPrediction||room.phase!=='race'||now-lastPeerSend<50)return;
+  if(mode!=='online'||!room||!localPrediction||room.phase!=='race'||now-lastPeerSend<33)return;
   lastPeerSend=now;const ack=room.players.find(player=>player.id===id)?.ack??0;
   const tick=Math.max(0,Math.floor(room.tick-room.start+Math.max(0,predictionSeq-ack)));
   const packet=encodePeerPose(tick,localPrediction);
@@ -636,6 +636,7 @@ function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:
     serverClockOffset=hasServerClock?serverClockOffset*.72+estimate*.28:estimate;
     hasServerClock=true;
   }
+  if(room&&msg.room.start===room.start&&msg.room.phase===room.phase&&msg.room.tick<room.tick)return;
   room=msg.room;
   if(room.startAt&&['arming','countdown','race'].includes(room.phase)&&Date.now()+serverClockOffset<room.startAt+1000)
     armCountdownDisplay(room.startAt,Date.now()+serverClockOffset);
@@ -691,7 +692,9 @@ function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:
         if(!physicsWorker){localPrediction={...p.state};if(!localDraw)localDraw={...p.state};}
       }else{
         const timeline=history.get(p.id)??[];
-        if(timeline.at(-1)?.tick===room.tick)timeline.pop();
+        const latest=timeline.at(-1);
+        if(latest&&room.tick<latest.tick)continue;
+        if(latest?.tick===room.tick)timeline.pop();
         timeline.push({tick:room.tick,s:p.state});if(timeline.length>24)timeline.shift();
         history.set(p.id,timeline);
       }
@@ -838,12 +841,18 @@ function interpolate(a:State,b:State,t:number):State {
 function remoteState(p:Driver,tick:number) {
   const states=history.get(p.id);
   if(!states?.length)return p.state;
-  const i=states.findIndex(x=>x.tick>=tick);
+  const recent=states.slice(-5);
+  const gaps=recent.slice(1).map((sample,index)=>sample.tick-recent[index].tick).filter(gap=>gap>0).sort((a,b)=>a-b);
+  const cadence=gaps.length?gaps[Math.floor(gaps.length/2)]:6;
+  const target=tick-clamp(Math.ceil(cadence*1.15),6,24);
+  const i=states.findIndex(x=>x.tick>=target);
   if(i===0)return states[0].s;
   if(i<0){
     const last=states.at(-1)!;
-    const dt=clamp((tick-last.tick)*STEP,0,.11);
-    return {...last.s,s:Math.min(track.closed ? Infinity : track.length-2,last.s.s+last.s.speed*dt),offset:clamp(last.s.offset+last.s.slip*dt,-track.route.width/2+1,track.route.width/2-1)};
+    const dt=clamp((target-last.tick)*STEP,0,.75);
+    const along=Math.cos(last.s.direction)*last.s.speed*dt;
+    const lateral=Math.sin(last.s.direction)*last.s.speed*dt;
+    return {...last.s,s:Math.min(track.closed ? Infinity : track.length-2,last.s.s+along),offset:clamp(last.s.offset+lateral,-track.route.width/2+1,track.route.width/2-1)};
   }
   const a=states[i-1],b=states[i];
   return interpolate(a.s,b.s,(tick-a.tick)/(b.tick-a.tick));
@@ -919,7 +928,7 @@ function renderFrame(now:number) {
       const expected=syncTick+clamp((now-syncTime)/1000*60,0,36);
       tick=(room.phase==='results'?room.tick:expected)-room.start;
       if(localPrediction&&localDraw)localDraw=interpolate(localDraw,localPrediction,1-Math.exp(-dt*8));
-      drivers=room.players.map(p=>({...p,state:p.id===id?localDraw??p.state:peerState(p,expected)??remoteState(p,expected-6)}));
+      drivers=room.players.map(p=>({...p,state:p.id===id?localDraw??p.state:peerState(p,expected)??remoteState(p,expected)}));
       local=drivers.find(p=>p.id===id);
     }
   }

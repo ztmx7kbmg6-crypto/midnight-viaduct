@@ -65,10 +65,11 @@ export class PeerPoseBuffer{
   private poses:PeerPose[]=[];
   private lastArrival=0;
   private interval=3;
+  private arrivalInterval=50;
   private jitter=0;
   push(pose:PeerPose){
     if(this.poses.some(p=>p.tick===pose.tick))return;
-    if(this.lastArrival){const delta=pose.receivedAt-this.lastArrival;this.jitter+=((Math.abs(delta-50)-this.jitter)*.12);this.interval=clamp(2+this.jitter/22,2,8);}
+    if(this.lastArrival){const delta=pose.receivedAt-this.lastArrival;if(delta>0&&delta<500){this.arrivalInterval+=(delta-this.arrivalInterval)*.18;this.jitter+=(Math.abs(delta-this.arrivalInterval)-this.jitter)*.16;this.interval=clamp(Math.ceil((this.arrivalInterval+this.jitter*1.5)/(1000/60)),2,12);}}
     this.lastArrival=Math.max(this.lastArrival,pose.receivedAt);
     this.poses.push(pose);this.poses.sort((a,b)=>a.tick-b.tick);
     if(this.poses.length>24)this.poses.splice(0,this.poses.length-18);
@@ -86,5 +87,5 @@ export class PeerPoseBuffer{
     for(const key of ['s','offset','yaw','direction','speed','slip','steer','rpm','roll','pitch','slide','impact','throttle'] as const)out[key]=a.state[key]+(b.state[key]-a.state[key])*f;
     out.dents=[...b.state.dents];return out;
   }
-  clear(){this.poses=[];this.lastArrival=0;this.interval=3;this.jitter=0;}
+  clear(){this.poses=[];this.lastArrival=0;this.interval=3;this.arrivalInterval=50;this.jitter=0;}
 }

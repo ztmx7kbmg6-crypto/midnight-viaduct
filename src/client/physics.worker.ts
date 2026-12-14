@@ -85,7 +85,7 @@ function sendPeerNetwork(now:number){
     const lastProbe=peerProbeAt.get(peerId)??0;
     if(now-lastProbe>=1000){peerProbeAt.set(peerId,now);try{channel.send(encodeRttProbe(now));}catch{/* closing */}}
   }
-  if((room?.phase==='race'||(room?.phase==='countdown'&&now>=raceStartAtPerf))&&state&&now-lastPeerPose>=50){
+  if((room?.phase==='race'||(room?.phase==='countdown'&&now>=raceStartAtPerf))&&state&&now-lastPeerPose>=33){
     lastPeerPose=now;
     const ack=room.players.find(player=>player.id===playerId)?.ack??0;
     const tick=Math.max(0,Math.floor(room.tick-room.start+Math.max(0,sequence-ack)));
