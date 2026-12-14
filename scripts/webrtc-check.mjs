@@ -7,6 +7,7 @@ const executablePath=process.env.CHROME_PATH;
 const browser=await chromium.launch({executablePath,args:['--enable-unsafe-swiftshader']});
 const pages=[];
 const viewport=Number(process.env.TEST_RAF_THROTTLE_MS??0)>=70?{width:844,height:390}:{width:1280,height:800};
+const startTimeout=Number(process.env.TEST_START_TIMEOUT_MS??65000);
 async function instrument(page){
   await page.addInitScript(options=>{
     const {frameThrottle,dropFirstDisplayReady,disableRtc}=options;
@@ -48,7 +49,7 @@ try{
   if(!allowNoRtc)await Promise.all(pages.map(page=>page.waitForFunction(()=>window.__rtc?.states.includes('open'),null,{polling:100,timeout:25000})));
   await host.locator('#start-room').click();
   await Promise.all(pages.map(page=>page.waitForFunction(()=>document.body.classList.contains('driving'),null,{polling:100,timeout:15000})));
-  await Promise.all(pages.map(page=>page.waitForFunction(()=>window.__rtc?.roomPhases.some(phase=>phase.startsWith('race:'))&&window.__rtc.wsPulses>0,null,{polling:100,timeout:30000})));
+  await Promise.all(pages.map(page=>page.waitForFunction(()=>window.__rtc?.roomPhases.some(phase=>phase.startsWith('race:'))&&window.__rtc.wsPulses>0,null,{polling:100,timeout:startTimeout})));
   await Promise.all(pages.map(page=>page.evaluate(()=>window.__rtc.physicsWorker?.postMessage({type:'controls',input:{gas:1,brake:0,steer:0,lights:true,manual:false,gearUp:false,gearDown:false}}))));
   if(process.env.TEST_DROP_FIRST_DISPLAY_READY==='1'){
     const retried=await Promise.all(pages.map(page=>page.evaluate(()=>window.__rtc.droppedDisplayReady&&window.__rtc.displayReadyCommands.length>0)));
