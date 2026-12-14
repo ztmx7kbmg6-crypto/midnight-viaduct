@@ -3,7 +3,7 @@ import {traffic} from '../shared/traffic.js';
 import type { GameRender } from './render.js';
 import { DrivingAudio } from './audio.js';
 import { angleDifference, routes, tracks, type Track } from '../shared/tracks.js';
-import { STEP, cars, clamp, finishDistance, spawn, steeringInput, type Driver, type Input, type RoomState, type Reactions, type State } from '../shared/physics.js';
+import { STEP, cars, clamp, finishDistance, spawn, steeringInput, stepButtonSteering, type Driver, type Input, type RoomState, type Reactions, type State } from '../shared/physics.js';
 import { ARM_TIMEOUT_MS, PREPARE_TIMEOUT_MS, SOLO_START_LEAD_MS, SYNC_TIMEOUT_MS, countdownLabel, epochToPerformanceStart, scheduleRaceStartAt } from '../shared/race-clock.js';
 import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,extrapolateRoadState,PeerPoseBuffer,RttWindow} from './netcode.js';
 
@@ -182,7 +182,7 @@ function peerState(peer:Driver,expected:number):State|undefined{
   const now=performance.now(),p2p=link.rtts.estimate,ws=wsRtts.estimate,p2pFresh=now-link.rttAt<3500,wsFresh=now-wsRttAt<2500;
   if(!p2pFresh)return;
   if(wsFresh&&p2p!==undefined&&ws!==undefined&&p2p>ws*1.2)return;
-  const state=link.poses.sample(expected);if(!state||state.s< -10||state.s>track.length+10||Math.abs(state.offset)>track.route.width*1.5||state.speed>150)return;
+  const state=link.poses.sample(expected,.18,track.route.width/2+2,track.closed?Infinity:track.length+10);if(!state||state.s< -10||state.s>track.length+10||Math.abs(state.offset)>track.route.width*1.5||state.speed>150)return;
   return state;
 }
 function sendPeerPoses(now:number){
@@ -818,10 +818,13 @@ function readInput():Input{
   lastRawSteer=rawSteer;lastRawSteerAt=sampleAt;
   let steer:number;
   if(steeringMode.value==='buttons'){
-    const buttonTarget=clamp(Number(left)-Number(right),-1,1)*.76;
-    const maxChange=2.7*Math.max(0,Math.min(dt,.05));
-    buttonSteerValue+=clamp(buttonTarget-buttonSteerValue,-maxChange,maxChange);
-    steer=steeringInput(0,false,false,clamp(buttonSteerValue+stick,-1,1));
+    // Digital buttons ramp into a calmer analog range. Fast deliberate presses
+    // still get a small sensitivity lift, while the physics curve assist adds
+    // only the extra lock needed for the current road bend.
+    const buttonTarget=clamp(Number(left)-Number(right),-1,1)*.58;
+    const stepped=stepButtonSteering(buttonSteerValue,buttonTarget,dt);
+    buttonSteerValue=stepped.value;
+    steer=steeringInput(0,false,false,clamp(buttonSteerValue+stick,-1,1),stepped.rate);
   }else{
     buttonSteerValue=0;
     steer=steeringInput(touchSteer,left,right,stick,Math.max(rawSteerRate,touchSteerRate));

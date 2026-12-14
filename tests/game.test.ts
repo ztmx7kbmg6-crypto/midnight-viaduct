@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 import { WebSocket } from 'ws';
-import { finishDistance,finishFrame, ballot, resolveContacts, cars, neutral, simulate, spawn, aiInput, wheelAngle, steeringInput, type RoomState } from '../src/shared/physics.js';
+import { finishDistance,finishFrame, ballot, resolveContacts, cars, neutral, simulate, spawn, aiInput, wheelAngle, steeringInput, stepButtonSteering, type RoomState } from '../src/shared/physics.js';
 import { countdownLabel, scheduleRaceStartAt, RACE_START_LEAD_MS } from '../src/shared/race-clock.js';
 import { makeTrack, tracks, angleDifference } from '../src/shared/tracks.js';
 import * as T from 'three';
@@ -427,6 +427,19 @@ test('progressive steering gives precise center control and keeps right-side dir
   assert.ok(steeringInput(0,true,false,0)>0,'keyboard left should steer toward screen left');
   assert.ok(steeringInput(0,false,false,-.6)<0,'gamepad right should steer toward screen right');
   assert.ok(Math.abs(steeringInput(0,false,true,0))<=.92,'digital steering is slightly calmer at full input');
+});
+
+test('button steering ramps gently, recenters smoothly, and retains movement-rate sensitivity',()=>{
+  let value=0;
+  const first=stepButtonSteering(value,.58,1/60);value=first.value;
+  assert.ok(value>0&&value<.04,'a button tap should not snap to full lock');
+  assert.ok(first.rate>0&&first.rate<=1.9,'the measured digital-wheel travel speed is bounded');
+  for(let i=0;i<12;i++)value=stepButtonSteering(value,.58,1/60).value;
+  assert.ok(value<.42,'button hold ramps more gently than the former .76 target');
+  const release=stepButtonSteering(value,0,1/60);
+  assert.ok(release.value>0&&release.value<value,'release eases back toward center');
+  assert.ok(Math.abs(steeringInput(0,false,false,value,first.rate))>Math.abs(steeringInput(0,false,false,value,0)),
+    'quick handle movement modestly increases sensitivity');
 });
 
 test('guardrail contact sheds only one modest speed step and nudges the car away without straightening it',()=>{

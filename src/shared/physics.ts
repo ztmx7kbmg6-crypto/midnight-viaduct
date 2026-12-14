@@ -62,9 +62,16 @@ export function steeringInput(touch:number,left:boolean,right:boolean,stick:numb
   const progressive=.14*magnitude+.86*Math.pow(magnitude,1.85);
   // A quick slider stroke gets a little more authority for decisive turn-in;
   // keep the change bounded so flicking never creates an arcade snap.
-  const motion=clamp(Math.max(0,movementSpeed)/3,0,1);
+  const motion=clamp(Math.max(0,movementSpeed)/2,0,1);
   const motionGain=1+.12*motion*motion*(3-2*motion);
   return Math.sign(raw)*progressive*.88*motionGain;
+}
+
+/** Slew digital steering into a controllable analog request; returns wheel travel speed too. */
+export function stepButtonSteering(current:number,target:number,dt:number){
+  const step=Math.max(0,Math.min(dt,.05));
+  const next=current+clamp(target-current,-1.9*step,1.9*step);
+  return {value:next,rate:step>0?Math.abs(next-current)/step:0};
 }
 
 export function simulate(v:State,input:Input,track:Track,car:Car,tick:number,wet=false) {

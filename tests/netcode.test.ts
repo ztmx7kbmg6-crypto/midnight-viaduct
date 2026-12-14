@@ -15,7 +15,7 @@ test('peer pose uses a 36-byte binary packet and round-trips driving state',()=>
   assert.equal(decodePeerPose(new ArrayBuffer(12),spawn()),null);
 });
 
-test('peer pose buffer reorders snapshots, absorbs jitter and extrapolates packet loss briefly',()=>{
+test('peer pose buffer reorders snapshots, absorbs jitter and extrapolates packet loss through 180ms',()=>{
   const buffer=new PeerPoseBuffer(),base=spawn();
   const push=(tick:number,at:number,s:number)=>{const state={...base,s,speed:30,offset:0,slip:0};buffer.push({tick,state,receivedAt:at});};
   push(0,1000,0);push(6,1104,3);push(3,1051,1.5);push(12,1200,6); // deliberately out of order
@@ -23,8 +23,22 @@ test('peer pose buffer reorders snapshots, absorbs jitter and extrapolates packe
   const sampled=buffer.sample(15);
   assert.ok(sampled);assert.ok(sampled.s>=3&&sampled.s<=6+30*.075+1e-6,'interpolates or briefly extrapolates in tick order');
   const extrapolated=buffer.sample(40);
-  assert.ok(extrapolated);assert.ok(extrapolated.s<=6+30*.075+1e-6,'loss extrapolation is capped at 75ms');
+  assert.ok(extrapolated);assert.ok(extrapolated.s<=6+30*.18+1e-6,'loss extrapolation is capped at 180ms');
   assert.ok(buffer.freshestAt>=1200);
+});
+
+test('peer loss prediction follows road-relative heading and stays within course and road limits',()=>{
+  const buffer=new PeerPoseBuffer(),base=spawn();
+  buffer.push({tick:0,receivedAt:1000,state:{...base,s:0,offset:0,speed:20,direction:.6}});
+  buffer.push({tick:6,receivedAt:1100,state:{...base,s:6,offset:1,speed:20,direction:.6}});
+  const predicted=buffer.sample(40,.18,2,8.5);
+  assert.ok(predicted);
+  assert.ok(Math.abs(predicted.s-8.5)<1e-9,'prediction clamps at the course end');
+  assert.equal(predicted.offset,2,'prediction clamps lateral drift to the supplied road limit');
+  const unbounded=buffer.sample(40,.18,10,100);
+  assert.ok(unbounded);
+  assert.ok(Math.abs(unbounded.s-(6+Math.cos(.6)*20*.18))<1e-6,'forward movement uses the road-relative heading');
+  assert.ok(Math.abs(unbounded.offset-(1+Math.sin(.6)*20*.18))<1e-6,'lateral movement uses the road-relative heading');
 });
 
 test('WebSocket fallback predicts road-relative motion through long snapshot gaps without leaving road bounds',()=>{

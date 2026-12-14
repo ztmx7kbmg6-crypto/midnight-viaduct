@@ -68,6 +68,7 @@ async function ensureSchema(db:D1Database){
     db.prepare('CREATE TABLE IF NOT EXISTS mv_room_inputs (code TEXT NOT NULL, player_id TEXT NOT NULL, seq INTEGER NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(code,player_id))').run(),
     db.prepare('CREATE TABLE IF NOT EXISTS mv_room_input_frames (code TEXT NOT NULL, player_id TEXT NOT NULL, seq INTEGER NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(code,player_id,seq))').run(),
     db.prepare('CREATE INDEX IF NOT EXISTS mv_room_input_frames_room ON mv_room_input_frames(code,player_id,seq)').run(),
+    db.prepare('CREATE INDEX IF NOT EXISTS mv_room_input_frames_recent ON mv_room_input_frames(code,updated_at)').run(),
     db.prepare('CREATE TABLE IF NOT EXISTS mv_room_events (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, emote INTEGER NOT NULL, created_at INTEGER NOT NULL)').run(),
     db.prepare('CREATE TABLE IF NOT EXISTS mv_room_signals (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, sender TEXT NOT NULL, target TEXT NOT NULL, payload TEXT NOT NULL, created_at INTEGER NOT NULL)').run(),
     db.prepare('CREATE TABLE IF NOT EXISTS mv_turn_rate (client_hash TEXT NOT NULL, window INTEGER NOT NULL, count INTEGER NOT NULL, PRIMARY KEY(client_hash,window))').run(),
@@ -143,8 +144,8 @@ async function writeInputFrame(db:D1Database,code:string,id:string,seq:number,in
   await db.prepare('INSERT INTO mv_room_input_frames(code,player_id,seq,data,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(code,player_id,seq) DO NOTHING').bind(code,id,seq,JSON.stringify(input),at).run();
   if(seq%120<4)await db.prepare('DELETE FROM mv_room_input_frames WHERE code=? AND player_id=? AND seq<?').bind(code,id,Math.max(0,seq-360)).run();
 }
-async function readInputFrames(db:D1Database,code:string):Promise<Record<string,InputFrame[]>>{
-  const rows=await db.prepare('SELECT player_id,seq,data,updated_at FROM mv_room_input_frames WHERE code=? ORDER BY player_id,updated_at,seq').bind(code).all<{player_id:string;seq:number;data:string;updated_at:number}>();
+async function readInputFrames(db:D1Database,code:string,fromTime:number):Promise<Record<string,InputFrame[]>>{
+  const rows=await db.prepare('SELECT player_id,seq,data,updated_at FROM mv_room_input_frames WHERE code=? AND updated_at>=? ORDER BY updated_at,player_id,seq').bind(code,fromTime).all<{player_id:string;seq:number;data:string;updated_at:number}>();
   const frames:Record<string,InputFrame[]>={};
   for(const row of rows.results){try{(frames[row.player_id]??=[]).push({seq:row.seq,input:JSON.parse(row.data) as Input,at:row.updated_at});}catch{/* Ignore malformed input samples without poisoning room simulation. */}}
   return frames;
@@ -275,7 +276,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
        await flushInputWrites(cached.model.code);
        stageMs.inputFlush=performance.now()-stageStartedAt;
        stageStartedAt=performance.now();
-       frames=await readInputFrames(db,cached.model.code);
+       frames=await readInputFrames(db,cached.model.code,cached.lastTickAt-2000);
        stageMs.frameRead=performance.now()-stageStartedAt;
      }
      const next=structuredClone(cached);
@@ -286,7 +287,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
        else{
          if(stageMs.frameSource==='isolate'){
            let fallbackStartedAt=performance.now();await flushInputWrites(cached.model.code);stageMs.inputFlush+=performance.now()-fallbackStartedAt;
-           fallbackStartedAt=performance.now();frames=await readInputFrames(db,cached.model.code);stageMs.frameRead+=performance.now()-fallbackStartedAt;stageMs.frameSource='d1';
+           fallbackStartedAt=performance.now();frames=await readInputFrames(db,cached.model.code,cached.lastTickAt-2000);stageMs.frameRead+=performance.now()-fallbackStartedAt;stageMs.frameSource='d1';
          }
          data=await mutate(db,cached.model.code,d=>advance(d,now,frames,d.model.host===member.id));
        }

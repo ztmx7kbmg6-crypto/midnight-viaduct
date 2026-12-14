@@ -84,12 +84,18 @@ export class PeerPoseBuffer{
   }
   get bufferTicks(){return this.interval;}
   get freshestAt(){return this.poses.at(-1)?.receivedAt??0;}
-  sample(tick:number):State|undefined{
+  sample(tick:number,maxExtrapolationSeconds=.18,maxOffset=Infinity,maxS=Infinity):State|undefined{
     if(!this.poses.length)return;
     const target=tick-this.interval;
     let i=this.poses.findIndex(p=>p.tick>=target);
     if(i===0)return this.poses[0].state;
-    if(i<0){const last=this.poses.at(-1)!;const dt=clamp((target-last.tick)/60,0,.075);return {...last.state,s:last.state.s+last.state.speed*dt,offset:last.state.offset+last.state.slip*dt};}
+    if(i<0){
+      const last=this.poses.at(-1)!;
+      const dt=clamp((target-last.tick)/60,0,maxExtrapolationSeconds),heading=last.state.direction;
+      const s=clamp(last.state.s+Math.cos(heading)*last.state.speed*dt,0,maxS);
+      const offset=clamp(last.state.offset+Math.sin(heading)*last.state.speed*dt,-maxOffset,maxOffset);
+      return {...last.state,s,offset};
+    }
     const a=this.poses[i-1],b=this.poses[i],f=clamp((target-a.tick)/Math.max(1,b.tick-a.tick),0,1);
     const out={...b.state};
     for(const key of ['s','offset','yaw','direction','speed','slip','steer','rpm','roll','pitch','slide','impact','throttle'] as const)out[key]=a.state[key]+(b.state[key]-a.state[key])*f;
