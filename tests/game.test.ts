@@ -46,6 +46,17 @@ test('all twenty tracks have finite samples and an AI driver can finish',()=>{
     assert.ok(Math.abs(v.offset)<=track.route.width/2-1);
   }
 });
+test('competitive AI uses arcade cornering speed and finishes every layout dry and wet',()=>{
+  for(const wet of [false,true])for(const track of tracks.values()){
+    const v=spawn();let contacts=0;
+    for(let tick=1;tick<=54000&&!v.finish;tick++){
+      simulate(v,aiInput(v,track,0,80,wet),track,cars[0],tick,wet);
+      if(v.impact>0)contacts++;
+    }
+    assert.ok(v.finish,`${track.route.id} ${wet?'wet':'dry'} should finish at competitive pace`);
+    assert.equal(contacts,0,`${track.route.id} ${wet?'wet':'dry'} AI should stay on road`);
+  }
+});
 test('high-speed acceleration exceeds 300 km/h and collisions keep the vehicle inside barriers',()=>{
   const track=makeTrack({...tracks.get('b')!.route,anchors:[[139.76,35.58,10],[139.76,35.67,10]]});
   const v=spawn();

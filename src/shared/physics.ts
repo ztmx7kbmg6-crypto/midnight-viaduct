@@ -183,7 +183,9 @@ function cornerSpeeds(track:Track){
   for(let i=0;i<profile.length;i++){
     const s=i*track.spacing;
     const k=Math.abs(angleDifference(track.at(s-5).heading,track.at(s+5).heading))*.1;
-    profile[i]=Math.sqrt(11.3/Math.max(.001,k));
+    // Opponents use the upgraded arcade tire envelope instead of the old,
+    // cautious 11.3 m/s² limit so they hold speed through corners competitively.
+    profile[i]=Math.sqrt(18/Math.max(.001,k));
   }
   for(let round=0;round<2;round++){
     if(track.closed)profile[profile.length-1]=profile[0];
@@ -195,7 +197,7 @@ function cornerSpeeds(track:Track){
 export function aiInput(v:State,track:Track,lane:number,pace:number,wet=false):Input{
   const profile=cornerSpeeds(track);
   const idx=Math.min(profile.length-1,Math.max(0,Math.floor((v.s+v.speed*.16)/track.spacing)));
-  const target=Math.min(pace,profile[idx]*(wet?.84:1));
+  const target=Math.min(pace,profile[idx]*(wet?.9:1));
   const look=clamp(3+v.speed*.42,6,42);
   const a=pose(v,track),b=track.at(v.s+look);
   const bearing=Math.atan2(b.x+Math.cos(b.heading)*lane-a.x,b.z-Math.sin(b.heading)*lane-a.z);
