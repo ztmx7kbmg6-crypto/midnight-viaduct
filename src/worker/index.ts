@@ -136,7 +136,7 @@ function clean(value:unknown,max:number){return typeof value==='string'?Array.fr
 function randomCode(){const bytes=crypto.getRandomValues(new Uint8Array(3));return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();}
 function inputFrom(p:Record<string,unknown>):Input{const n=(k:string,min:number,max:number)=>typeof p[k]==='number'&&Number.isFinite(p[k])?clamp(p[k] as number,min,max):0;return{gas:n('gas',0,1),brake:n('brake',0,1),steer:n('steer',-1,1),lights:p.lights!==false,manual:p.manual===true,gearUp:p.gearUp===true,gearDown:p.gearDown===true};}
 async function readStored(db:D1Database,code:string):Promise<Stored|null>{const row=await db.prepare('SELECT revision,data FROM mv_rooms WHERE code=?').bind(code).first<{revision:number;data:string}>();if(!row)return null;try{return {...JSON.parse(row.data) as Stored,revision:row.revision};}catch{return null;}}
-async function readSnapshotStored(member:Member,db:D1Database,code:string,now:number,stage:{roomReadRoute?:string;roomReadRegion?:string;roomReadPrimary?:boolean;roomSnapshotAgeMs?:number}):Promise<Stored|null>{
+async function readSnapshotStored(member:Member,db:D1Database,code:string,now:number,stage:{roomReadRoute?:string;roomReadRegion?:string;roomReadPrimary?:boolean;roomSnapshotAgeMs?:number;roomSnapshotPhase?:string}):Promise<Stored|null>{
  if(!db.withSession||member.snapshotSessionDisabled){stage.roomReadRoute='primary';return readStored(db,code);}
  try{
   const session=db.withSession('first-unconstrained');
@@ -144,7 +144,7 @@ async function readSnapshotStored(member:Member,db:D1Database,code:string,now:nu
   stage.roomReadRoute='first-unconstrained';stage.roomReadRegion=result.meta?.served_by_region;stage.roomReadPrimary=result.meta?.served_by_primary;
   const row=result.results[0];if(!row)return null;
   stage.roomSnapshotAgeMs=Math.max(0,now-row.updated_at);
-  try{return {...JSON.parse(row.data) as Stored,revision:row.revision};}catch{return null;}
+  try{const data={...JSON.parse(row.data) as Stored,revision:row.revision};stage.roomSnapshotPhase=data.model.phase;return data;}catch{return null;}
  }catch(error){
   member.snapshotSessionDisabled=true;stage.roomReadRoute='primary-session-fallback';
   console.error('D1 snapshot session unavailable',error instanceof Error?error.message:String(error));
@@ -275,7 +275,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database,ctx
   if(typeof msg.echo==='number'&&Number.isFinite(msg.echo))member.lastPulseEcho=msg.echo;
   try{
    const workStartedAt=performance.now();
-   const stageMs:{inputFlush:number;frameRead:number;roomRead:number;roomReadRoute?:string;roomReadRegion?:string;roomReadPrimary?:boolean;roomSnapshotAgeMs?:number;roomWrite:number;frameSource:'isolate'|'d1'}={inputFlush:0,frameRead:0,roomRead:0,roomWrite:0,frameSource:'d1'};
+   const stageMs:{inputFlush:number;frameRead:number;roomRead:number;roomReadRoute?:string;roomReadRegion?:string;roomReadPrimary?:boolean;roomSnapshotAgeMs?:number;roomSnapshotPhase?:string;roomWrite:number;frameSource:'isolate'|'d1'}={inputFlush:0,frameRead:0,roomRead:0,roomWrite:0,frameSource:'d1'};
    const cached=room.data;
    const phase=cached.model.phase;
    const lifecycle=['preparing','syncing','arming'].includes(phase);
