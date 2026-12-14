@@ -2,6 +2,10 @@ import { angleDifference, type Track } from './tracks.js';
 
 export const STEP = 1/60;
 const SHIFT_SPEEDS=[0,53,92,133,179,234,294,380];
+const ARCADE_HANDLING={
+  lateralAcceleration:20.5,wetGrip:.82,driftGripLoss:.12,
+  slideBuildRate:8.5,slideRecoveryRate:2.6,driftYawGain:.48,driftYawResponse:3.2,
+};
 export const cars = [
   { id:'ray', name:'Aster RZ', type:'RWD · TWIN TURBO', color:0xff641f, top:91, power:8.3, grip:1.04 },
   { id:'zen', name:'Kestrel V6', type:'AWD · TWIN TURBO', color:0x41bbe6, top:87, power:9.1, grip:1.13 },
@@ -86,7 +90,7 @@ export function simulate(v:State,input:Input,track:Track,car:Car,tick:number,wet
   const sustain=clamp(v.slide*2,0,1)*(.34+.63*gas);
   // Wet pavement needs less throttle lift to break rear grip; keep the slide bounded.
   const targetSlide=clamp(entry*1.3*Math.max(lift,sustain)*(wet?1.25:1),0,1);
-  v.slide+=(targetSlide-v.slide)*STEP*(targetSlide>v.slide?11:3.4);
+  v.slide+=(targetSlide-v.slide)*STEP*(targetSlide>v.slide?ARCADE_HANDLING.slideBuildRate:ARCADE_HANDLING.slideRecoveryRate);
   const overspeed=Math.max(0,v.speed-car.top);
   const acceleration = gas*car.power*engineEfficiency*(1-v.damage*.13)*(1-0.67*Math.pow(v.speed/car.top,1.35))
     - input.brake*(wet?12.5:16)
@@ -102,7 +106,8 @@ export function simulate(v:State,input:Input,track:Track,car:Car,tick:number,wet
   // the rear is rotating. The previous .31 slide penalty made steering fade
   // exactly when a drift was initiated, which felt like the front tires had
   // disconnected. Wet grip remains a meaningful, but recoverable, reduction.
-  const grip=17.2*car.grip*downforce*load*(wet?.82:1)*(1-.17*v.slide);
+  const grip=ARCADE_HANDLING.lateralAcceleration*car.grip*downforce*load
+    *(wet?ARCADE_HANDLING.wetGrip:1)*(1-ARCADE_HANDLING.driftGripLoss*v.slide);
   const requested=v.speed*Math.tan(wheelAngle(v.steer,v.speed))/2.67;
   const limit=grip/Math.max(2,v.speed);
   const rate=limit*Math.tanh(requested/limit);
@@ -115,7 +120,9 @@ export function simulate(v:State,input:Input,track:Track,car:Car,tick:number,wet
   v.s+=ds;
   const driftAngle=v.yaw-v.direction;
   v.direction=heading-turnOfRoad;
-  v.yaw=v.direction+driftAngle+(.32*v.slide*v.steer-driftAngle)*STEP*7;
+  // Chassis yaw builds with rear slip and keeps momentum through countersteer.
+  // A slower, damped response gives the driver time to catch and hold a slide.
+  v.yaw=v.direction+driftAngle+(ARCADE_HANDLING.driftYawGain*v.slide*v.steer-driftAngle)*STEP*ARCADE_HANDLING.driftYawResponse;
   v.slip=Math.sin(v.direction)*v.speed;
   const edge=track.route.width/2-1;
   v.impact=Math.max(0,v.impact-STEP*5);

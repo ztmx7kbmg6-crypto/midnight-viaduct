@@ -81,17 +81,18 @@ test('manual transmission holds a gear until a shift command and cuts torque at 
   assert.ok(automatic.gear>1,'AT should continue shifting automatically');
 });
 test('automatic drift follows steering lift and wet roads break rear grip sooner',()=>{
-  const track=tracks.get('b')!;
+  const base=tracks.get('b')!.route;
+  const track=makeTrack({...base,id:'drift-test',anchors:Array.from({length:65},(_,i)=>
+    [base.origin[0]+i*.0001,base.origin[1],0] as [number,number,number]),features:[]});
   const drive=(wet:boolean,steer:number)=>{
-    const v=spawn();let tick=0;
-    while(v.speed<38&&tick<5000)simulate(v,{...neutral,gas:1},track,cars[0],++tick,wet);
-    const straight=v.slide;
-    for(let n=0;n<70;n++)simulate(v,{...neutral,gas:n<30?1:.12,steer},track,cars[0],++tick,wet);
-    return {straight,slide:v.slide,angle:Math.abs(v.yaw-v.direction)};
+    const v={...spawn(),speed:45,throttle:1,s:100,offset:0};
+    for(let tick=1;tick<=40;tick++)
+      simulate(v,{...neutral,gas:tick<15?1:.12,steer},track,cars[0],tick,wet);
+    return {slide:v.slide,angle:Math.abs(v.yaw-v.direction)};
   };
-  const dryStraight=drive(false,0),dryTurn=drive(false,.8),wetTurn=drive(true,.8);
-  assert.ok(dryStraight.straight<.01&&dryStraight.slide<.01,'straight driving should stay planted');
-  assert.ok(dryTurn.slide>.2,'lift-off and steering should induce a controllable slide automatically');
+  const dryStraight=drive(false,0),dryTurn=drive(false,.55),wetTurn=drive(true,.55);
+  assert.ok(dryStraight.slide<.01,'straight driving should stay planted');
+  assert.ok(dryTurn.slide>.4,'lift-off and steering should induce a controllable slide automatically');
   assert.ok(dryTurn.angle>.04,'rear slip should rotate the body relative to its path');
   assert.ok(wetTurn.slide>dryTurn.slide,'wet pavement should induce more rear slip under the same inputs');
 });
@@ -299,14 +300,30 @@ test('throttle lift preserves momentum and initiates automatic drift in a bend',
 });
 
 test('high-speed steering retains authority and automatic drift develops a visible chassis angle',()=>{
-  const track=tracks.get('b')!;
+  const base=tracks.get('b')!.route;
+  const track=makeTrack({...base,id:'steering-test',anchors:Array.from({length:65},(_,i)=>
+    [base.origin[0]+i*.0001,base.origin[1],0] as [number,number,number]),features:[]});
   assert.ok(wheelAngle(1,40)>.2,'highway steering angle must not collapse with speed squared');
-  const v={...spawn(),speed:45,throttle:1,s:100};
-  for(let tick=1;tick<=80;tick++)
-    simulate(v,{...neutral,steer:.65,gas:tick<20?1:.12},track,cars[0],tick);
-  assert.ok(v.slide>.35,'lift-off and steering should build a stable drift state');
-  assert.ok(Math.abs(v.yaw-v.direction)>.06,'the chassis should visibly rotate relative to its travel direction');
+  const v={...spawn(),speed:45,throttle:1,s:100,offset:0};
+  for(let tick=1;tick<=40;tick++)
+    simulate(v,{...neutral,steer:.55,gas:tick<15?1:.12},track,cars[0],tick);
+  assert.ok(v.slide>.4,'lift-off and steering should build a stable drift state');
+  assert.ok(Math.abs(v.yaw-v.direction)>.08,'the chassis should visibly rotate relative to its travel direction');
   assert.ok(v.speed>20,'the drift should preserve momentum instead of stopping the car');
+});
+
+test('countersteering catches a fast slide without a speed-killing snap',()=>{
+  const base=tracks.get('b')!.route;
+  const track=makeTrack({...base,id:'countersteer-test',anchors:Array.from({length:65},(_,i)=>
+    [base.origin[0]+i*.0001,base.origin[1],0] as [number,number,number]),features:[]});
+  const v={...spawn(),speed:45,throttle:1,s:100,offset:0};
+  for(let tick=1;tick<=20;tick++)
+    simulate(v,{...neutral,steer:.45,gas:tick<10?1:.12},track,cars[0],tick);
+  const speedBeforeCatch=v.speed;
+  for(let tick=21;tick<=80;tick++)simulate(v,{...neutral,steer:-.3,gas:.45},track,cars[0],tick);
+  assert.ok(v.yaw-v.direction<-.05,'countersteering should catch and rotate the chassis through the slide');
+  assert.ok(v.speed>speedBeforeCatch-2,'catching a slide should retain momentum');
+  assert.ok(Math.abs(v.offset)<track.route.width/2-1,'countersteering should keep the car on the road');
 });
 import {traffic,hitTraffic} from '../src/shared/traffic.js';
 import {pose} from '../src/shared/physics.js';
@@ -323,22 +340,25 @@ test('neutral steering preserves world heading and crosses the curved road edge'
   assert.fail('unsteered car should reach a barrier');
 });
 
-test('same constant-radius bend can be driven slowly but not at motorway speed',()=>{
+test('arcade grip carries a flowing 70 m bend at speed while a 40 m hairpin needs braking',()=>{
   const r=40;
   const t=makeTrack({...tracks.get('b')!.route,origin:[0,0],anchors:Array.from({length:65},(_,i)=>{
     const a=i*Math.PI/64;return [r*(1-Math.cos(a))/111320,-r*Math.sin(a)/110950,10] as [number,number,number];
   })});
-  function trial(speed:number,wet=false){
+  function trial(speed:number,radius:number,wet=false){
+    const course=makeTrack({...t.route,anchors:Array.from({length:65},(_,i)=>{
+      const a=i*Math.PI/64;return [radius*(1-Math.cos(a))/111320,-radius*Math.sin(a)/110950,10] as [number,number,number];
+    })});
     const v={...spawn(),offset:0,speed};
     for(let i=1;i<750&&v.s<95;i++){
-      const cmd=aiInput(v,t,0,speed,wet);
-      simulate(v,{...cmd,gas:.05,brake:0},t,cars[0],i,wet);
+      const cmd=aiInput(v,course,0,speed,wet);
+      simulate(v,{...cmd,gas:.05,brake:0},course,cars[0],i,wet);
       if(v.impact)return false;
     }
     return v.s>=95;
   }
-  assert.ok(trial(15));assert.ok(!trial(40));
-  assert.ok(!trial(40,true));
+  assert.ok(trial(15,40));assert.ok(!trial(40,40));
+  assert.ok(!trial(40,40,true));assert.ok(trial(40,70),'the arcade tire envelope should carry a flowing bend at 144 km/h');
 });
 
 test('a traffic timetable is shared across render distances and responds to rear and side impacts',()=>{
