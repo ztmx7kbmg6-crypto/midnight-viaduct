@@ -19,9 +19,13 @@ function previewCar(index:number){
   garagePreviewModule??=import('./garage-preview.js');
   void garagePreviewModule.then(({GaragePreview})=>{
     if(request!==garagePreviewRequest||garagePreview)return;
-    garagePreview=new GaragePreview(el<HTMLCanvasElement>('car-preview'));
+    garagePreview=new GaragePreview(el<HTMLCanvasElement>('car-preview'),compactVehicleQuality());
     void garagePreview.select(index);
   }).catch(error=>console.error('3D garage preview unavailable',error));
+}
+function compactVehicleQuality(){
+  const value=el<HTMLSelectElement>('quality').value;
+  return value==='performance'||value==='minimum';
 }
 function releaseGaragePreview(){
   garagePreviewEnabled=false;
@@ -344,7 +348,10 @@ const requestedQuality=new URLSearchParams(location.search).get('quality');
 quality.value=requestedQuality==='low'?'performance':
   requestedQuality&&['ultra','high','performance','minimum'].includes(requestedQuality)?requestedQuality:
   matchMedia('(pointer:coarse)').matches?'performance':'high';
-quality.onchange=()=>renderer?.setQuality(quality.value);
+quality.onchange=()=>{
+  renderer?.setQuality(quality.value);
+  garagePreview?.setCompact(compactVehicleQuality());
+};
 el('sound').onclick=async()=>{
   try {
     if(!audioUnlocked){audioUnlocked=true;await audio.enable();}

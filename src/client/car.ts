@@ -147,12 +147,12 @@ export class VisualCar {
   private retired=false;
   private onImported?: (vehicle:VisualCar)=>void;
   private imported?:Awaited<ReturnType<typeof vehicle>>;
-  private minimum=false;
+  private compact=false;
   private modelRequest=0;
   private index:number;
-  constructor(index:number,commercial=false,onImported?:(vehicle:VisualCar)=>void,minimum=false) {
+  constructor(index:number,commercial=false,onImported?:(vehicle:VisualCar)=>void,compact=false) {
     this.index=index;
-    this.minimum=minimum;
+    this.compact=compact;
     this.onImported=onImported;
     this.object.add(this.frame);
     if(commercial){
@@ -224,7 +224,7 @@ export class VisualCar {
       const patch=mesh(this.shadow,new T.PlaneGeometry(.96,1.44),shadowMat,x,-z,.009);
       patch.renderOrder=1;
     }
-    void this.loadModel(cfg.id,cfg.color,this.minimum);
+    void this.loadModel(cfg.id,cfg.color,this.compact);
   }
   private async loadModel(id:string,color:number,minimum:boolean){
     const request=++this.modelRequest;
@@ -249,9 +249,9 @@ export class VisualCar {
       if(request===this.modelRequest)console.error(id,error);
     }
   }
-  setMinimum(minimum:boolean){
-    if(this.minimum===minimum)return;
-    this.minimum=minimum;
+  setCompact(compact:boolean){
+    if(this.compact===compact)return;
+    this.compact=compact;
     const cfg=cars[this.index];
     if(hasMinimumVehicleAsset(cfg.id)){
       if(this.imported){
@@ -260,7 +260,7 @@ export class VisualCar {
         this.imported=undefined;
         for(const child of this.frame.children)child.visible=true;
       }
-      void this.loadModel(cfg.id,cfg.color,minimum);
+      void this.loadModel(cfg.id,cfg.color,compact);
     }
   }
   update(v:State,track:Track,elapsed:number,dt:number) {

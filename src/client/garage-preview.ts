@@ -12,9 +12,10 @@ export class GaragePreview {
   private disposed=false;
   private width=0;
   private height=0;
+  private currentIndex=3;
   private readonly observer:ResizeObserver;
 
-  constructor(private readonly canvas:HTMLCanvasElement){
+  constructor(private readonly canvas:HTMLCanvasElement,private compact=false){
     this.scene.background=new T.Color(0x10141c);
     this.renderer=new T.WebGLRenderer({canvas,alpha:false,antialias:true,powerPreference:'low-power'});
     this.renderer.outputColorSpace=T.SRGBColorSpace;
@@ -35,11 +36,14 @@ export class GaragePreview {
 
   async select(index:number){
     const token=++this.request;
+    this.currentIndex=index;
     const cfg=cars[index];
     const label=document.getElementById('garage-car-name');if(label)label.textContent=cfg.name;
     const spec=document.getElementById('car-spec');if(spec)spec.textContent=cfg.type+'   /   '+Math.round(cfg.top*3.6)+' KM/H';
+    const status=document.getElementById('garage-loading');
+    if(status){status.hidden=false;status.textContent='車両モデルを読み込み中...';}
     try{
-      const result=await vehicle(cfg.id,cfg.color);
+      const result=await vehicle(cfg.id,cfg.color,this.compact);
       if(this.disposed||token!==this.request){release(result.root);return;}
       if(this.model){this.scene.remove(this.model);release(this.model);}
       this.model=result.root;
@@ -47,9 +51,19 @@ export class GaragePreview {
       this.scene.add(this.model);
       this.resize();
       this.render();
+      if(status)status.hidden=true;
     }catch(error){
-      if(token===this.request)console.error('Car preview failed to load',cfg.id,error);
+      if(token===this.request){
+        if(status)status.textContent='車両モデルを読み込めませんでした';
+        console.error('Car preview failed to load',cfg.id,error);
+      }
     }
+  }
+
+  setCompact(compact:boolean){
+    if(this.compact===compact)return;
+    this.compact=compact;
+    void this.select(this.currentIndex);
   }
 
   dispose(){

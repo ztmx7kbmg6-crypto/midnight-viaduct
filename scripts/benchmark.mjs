@@ -51,11 +51,14 @@ try {
   });
   const samples = {};
   for (const quality of ['minimum', 'performance', 'high', 'ultra']) {
-    const model = quality === 'performance'
-      ? page.waitForResponse(response => response.url().endsWith('/vehicles/g500.glb'), { timeout: 30000 })
-      : null;
     await page.locator('#quality').selectOption(quality);
-    if (model) assert.equal((await model).status(), 200);
+    if (quality === 'performance') {
+      await page.waitForTimeout(250);
+      assert.ok(assets.some(asset => asset.url.endsWith('/vehicles/minimum/g500.glb')),
+        'performance quality should retain the compact G500 model');
+      assert.ok(!assets.some(asset => asset.url.endsWith('/vehicles/g500.glb')),
+        'performance quality should not download the full G500 model');
+    }
     await page.waitForTimeout(quality === 'ultra' ? 1800 : 1000);
     const sample = await page.evaluate(async () => {
       const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
