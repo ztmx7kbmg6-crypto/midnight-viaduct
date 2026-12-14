@@ -12,11 +12,6 @@ export function catchUpTicks(lastTickAt:number,now:number,stepMs:number,maxTicks
   return Math.min(maxTicks,Math.max(0,Math.floor((now-lastTickAt+1e-7)/stepMs)));
 }
 
-/** Keep client input sequence numbers on the server's race-tick clock. */
-export function alignInputSequence(localSequence:number,serverElapsed:number,ack=0){
-  return Math.max(Math.floor(localSequence),Math.floor(ack),Math.max(0,Math.floor(serverElapsed)));
-}
-
 /** Resolve the latest input the server had received by an authoritative tick's wall time. */
 export function inputAtTime(
   frames:readonly InputFrame[],

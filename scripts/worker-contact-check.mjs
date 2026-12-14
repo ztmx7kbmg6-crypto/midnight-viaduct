@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {WebSocket} from 'ws';
+import {angleDifference,tracks} from '../src/shared/tracks.ts';
 
 const endpoint=new URL(process.env.RACE_SERVER_URL??'wss://midnight-viaduct-online.satinydock256.chatgpt.site/race');
 const origin=process.env.RACE_ORIGIN??'https://ztmx7kbmg6-crypto.github.io';
@@ -23,9 +24,10 @@ try{
   try{
     host.socket.send(JSON.stringify({type:'start'}));
     await until(()=>host.room?.phase==='race'&&guest.room?.phase==='race',8000,'race start');
+    const track=tracks.get(host.room.track);
     for(const client of clients)client.seq=Math.max(0,client.room.tick-client.room.start);
     const baseline=new Map(host.room.players.map(player=>[player.id,[...player.state.dents]]));
-    let contactedAt=0,lastOffsets=new Map(),lastDirections=new Map(),maxSnapshotOffsetDelta=0,maxGuestDirectionDelta=0,final=[],contactSnapshot=[];
+    let contactedAt=0,lastOffsets=new Map(),lastYaw=new Map(),lastYawTick=new Map(),maxGuestOffsetPerTick=0,maxGuestYawPerTick=0,final=[],contactSnapshot=[];
     const started=Date.now();
     while(Date.now()-started<9000){
       const elapsed=Date.now()-started;
@@ -34,11 +36,20 @@ try{
       const players=host.room?.players??[];
       for(const player of players){
         const previous=lastOffsets.get(player.id);
-        if(player.id===guest.id&&previous!==undefined)maxSnapshotOffsetDelta=Math.max(maxSnapshotOffsetDelta,Math.abs(player.state.offset-previous));
-        const previousDirection=lastDirections.get(player.id);
-        if(player.id===guest.id&&previousDirection!==undefined)maxGuestDirectionDelta=Math.max(maxGuestDirectionDelta,Math.abs(player.state.direction-previousDirection));
+        const previousTick=lastYawTick.get(player.id)??host.room.tick;
+        if(player.id===guest.id&&previous!==undefined){
+          const tickDelta=Math.max(1,host.room.tick-previousTick);
+          maxGuestOffsetPerTick=Math.max(maxGuestOffsetPerTick,Math.abs(player.state.offset-previous)/tickDelta);
+        }
+        const worldYaw=track.at(player.state.s).heading+player.state.direction;
+        const previousYaw=lastYaw.get(player.id);
+        if(player.id===guest.id&&previousYaw!==undefined){
+          const tickDelta=Math.max(1,host.room.tick-previousTick);
+          maxGuestYawPerTick=Math.max(maxGuestYawPerTick,Math.abs(angleDifference(previousYaw,worldYaw))/tickDelta);
+        }
         lastOffsets.set(player.id,player.state.offset);
-        lastDirections.set(player.id,player.state.direction);
+        lastYaw.set(player.id,worldYaw);
+        lastYawTick.set(player.id,host.room.tick);
       }
       const a=players.find(player=>player.id===host.id),b=players.find(player=>player.id===guest.id);
       if(a&&b){
@@ -56,9 +67,9 @@ try{
     assert.ok(Math.abs(a.state.s-b.state.s)<4.42,'the pair must remain longitudinally in the contact zone: '+JSON.stringify({contactedAt,host:{s:a.state.s,offset:a.state.offset,dents:a.state.dents},guest:{s:b.state.s,offset:b.state.offset,dents:b.state.dents},latest:final.map(p=>({s:p.state.s,offset:p.state.offset,dents:p.state.dents}))}));
     assert.ok(Math.abs(a.state.offset-b.state.offset)>=2.0,'the server must separate the car bodies');
     assert.ok(Math.abs(b.state.steer)<.01,'the unsteered guest must remain at neutral input');
-    assert.ok(maxGuestDirectionDelta<.30,`contact must not create a sudden unsteered yaw snap (${maxGuestDirectionDelta.toFixed(3)} rad per snapshot)`);
-    assert.ok(maxSnapshotOffsetDelta<1.0,`a collision snapshot must not jump the unsteered guest sideways by a metre (${maxSnapshotOffsetDelta.toFixed(3)} m)`);
+    assert.ok(maxGuestYawPerTick<.055,`contact must not create an unsteered yaw impulse beyond the per-tick cap (${maxGuestYawPerTick.toFixed(3)} rad/tick)`);
+    assert.ok(maxGuestOffsetPerTick<.35,`contact must not create a lateral snap beyond normal road-frame movement (${maxGuestOffsetPerTick.toFixed(3)} m/tick)`);
     assert.equal(clientError,'');
-    console.log(JSON.stringify({ok:true,track:'b',contactedAtMs:contactedAt,host:{s:+a.state.s.toFixed(2),offset:+a.state.offset.toFixed(2),direction:+a.state.direction.toFixed(3),steer:a.state.steer,dents:a.state.dents},guest:{s:+b.state.s.toFixed(2),offset:+b.state.offset.toFixed(2),direction:+b.state.direction.toFixed(3),steer:b.state.steer,dents:b.state.dents},maxSnapshotOffsetDelta:+maxSnapshotOffsetDelta.toFixed(3)}));
+    console.log(JSON.stringify({ok:true,track:'b',contactedAtMs:contactedAt,host:{s:+a.state.s.toFixed(2),offset:+a.state.offset.toFixed(2),direction:+a.state.direction.toFixed(3),steer:a.state.steer,dents:a.state.dents},guest:{s:+b.state.s.toFixed(2),offset:+b.state.offset.toFixed(2),direction:+b.state.direction.toFixed(3),steer:b.state.steer,dents:b.state.dents},maxGuestOffsetPerTick:+maxGuestOffsetPerTick.toFixed(3),maxGuestYawPerTick:+maxGuestYawPerTick.toFixed(3)}));
   }finally{clearInterval(pulse);}
 }finally{clearInterval(pulse);for(const client of clients)client.socket.close();}

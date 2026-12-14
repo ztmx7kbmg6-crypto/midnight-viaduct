@@ -30,7 +30,7 @@
     "test:elevation": "node --import tsx scripts/elevation-audit.mjs",
     "scans": "node scripts/scans.mjs",
     "vehicles:minimum": "node scripts/vehicle-minimum.mjs",
-    "test:worker-contact": "node scripts/worker-contact-check.mjs",
+    "test:worker-contact": "node --import tsx scripts/worker-contact-check.mjs",
     "test:worker-disconnect": "node scripts/worker-disconnect-check.mjs",
     "test:webrtc": "node scripts/webrtc-check.mjs",
     "test:online-forward": "node scripts/online-forward-check.mjs"
