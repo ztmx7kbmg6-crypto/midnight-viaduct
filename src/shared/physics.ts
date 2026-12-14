@@ -54,13 +54,14 @@ export function spawn(slot=0): State {
 export const finishDistance = (track:Track) => track.length - (track.closed ? 0 : 12);
 
 /** Convert screen-side steering sources to the vehicle's road-coordinate sign. */
-export function steeringInput(touch:number,left:boolean,right:boolean,stick:number){
+export function steeringInput(touch:number,left:boolean,right:boolean,stick:number,movementSpeed=0){
   const raw=clamp(-touch+Number(left)-Number(right)+stick,-1,1);
   const magnitude=Math.abs(raw);
   // Give the center of the mobile slider and gamepad stick finer control.
   // Keep most steering authority available near full lock for tight corners.
   const progressive=.14*magnitude+.86*Math.pow(magnitude,1.85);
-  return Math.sign(raw)*progressive*.88;
+  const motionGain=1-clamp((Math.max(0,movementSpeed)-.45)*.12,0,.30);
+  return Math.sign(raw)*progressive*.88*motionGain;
 }
 
 export function simulate(v:State,input:Input,track:Track,car:Car,tick:number,wet=false) {

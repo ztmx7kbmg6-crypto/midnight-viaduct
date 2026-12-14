@@ -621,6 +621,8 @@ function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:
 }
 const keys=new Set<string>(), touch=new Map<number,string>();
 let pendingGearUp=false,pendingGearDown=false,padGearUp=false,padGearDown=false,touchSteer=0;
+let lastTouchSteer=0,lastTouchSteerAt=performance.now(),touchSteerRate=0,touchSteerRateAt=performance.now();
+let lastRawSteer=0,lastRawSteerAt=performance.now(),rawSteerRate=0;
 const bound=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyX','KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','KeyC','KeyP','Escape','Enter'];
 window.addEventListener('keydown',e=>{
   if(mode==='menu'||roomDialog.open||resultsDialog.open||info.open||!bound.includes(e.code))return;
@@ -644,6 +646,8 @@ window.addEventListener('keydown',e=>{
 window.addEventListener('keyup',e=>{keys.delete(e.code);if(mode==='solo')sendSoloInput();});
 function clearControls(){
   keys.clear();touch.clear();touchSteer=0;pendingGearUp=pendingGearDown=false;padGearUp=padGearDown=false;
+  lastTouchSteer=0;lastTouchSteerAt=performance.now();touchSteerRate=0;touchSteerRateAt=lastTouchSteerAt;
+  lastRawSteer=0;lastRawSteerAt=lastTouchSteerAt;rawSteerRate=0;
   const pad=el<HTMLElement>('steering-pad');pad.style.setProperty('--steer','0%');pad.setAttribute('aria-valuenow','0');
   document.querySelectorAll('#hud .pressed').forEach(b=>b.classList.remove('pressed'));
   if(mode==='solo')sendSoloInput();
@@ -658,7 +662,18 @@ window.addEventListener('gesturestart',event=>{if(matchMedia('(pointer:coarse)')
 const steeringPad=el<HTMLElement>('steering-pad');
 function updateTouchSteering(event:PointerEvent){
   const bounds=steeringPad.getBoundingClientRect();
-  touchSteer=clamp((event.clientX-bounds.left)/bounds.width*2-1,-1,1);
+  const samples=event.getCoalescedEvents?.()??[event];
+  for(const sample of samples){
+    const next=clamp((sample.clientX-bounds.left)/bounds.width*2-1,-1,1);
+    const sampleAt=sample.timeStamp||performance.now();
+    const dt=(sampleAt-lastTouchSteerAt)/1000;
+    if(dt>.0005){
+      const instantaneous=Math.abs(next-lastTouchSteer)/dt;
+      touchSteerRate=Math.max(instantaneous,touchSteerRate*Math.exp(-dt/.18));
+    }
+    lastTouchSteer=next;lastTouchSteerAt=sampleAt;touchSteer=next;
+  }
+  touchSteerRateAt=performance.now();
   steeringPad.style.setProperty('--steer',`${touchSteer*42}%`);
   steeringPad.setAttribute('aria-valuenow',String(Math.round(touchSteer*100)));
   if(mode==='solo')sendSoloInput();
@@ -696,13 +711,22 @@ function readInput():Input{
   const pad=Array.from(navigator.getGamepads?.()??[]).find(p=>p?.mapping==='standard');
   const axis=pad?.axes[0]??0;
   const stick=-Math.sign(axis)*Math.max(0,(Math.abs(axis)-.1)/.9);
+  const left=held('left','KeyA','ArrowLeft'),right=held('right','KeyD','ArrowRight');
+  const rawSteer=clamp(-touchSteer+Number(left)-Number(right)+stick,-1,1);
+  const sampleAt=performance.now(),dt=(sampleAt-lastRawSteerAt)/1000;
+  if(dt>.0005){
+    const instantaneous=Math.abs(rawSteer-lastRawSteer)/dt;
+    rawSteerRate=Math.max(instantaneous,rawSteerRate*Math.exp(-dt/.18));
+  }
+  lastRawSteer=rawSteer;lastRawSteerAt=sampleAt;
+  const touchRate=touchSteerRate*Math.exp(-Math.max(0,sampleAt-touchSteerRateAt)/180);
   const pedal=held('gas','KeyW','ArrowUp')?(keys.has('KeyX')?.52:1):0;
   const upNow=!!pad?.buttons[3]?.pressed,downNow=!!pad?.buttons[2]?.pressed;
   const gearUp=pendingGearUp||(upNow&&!padGearUp),gearDown=pendingGearDown||(downNow&&!padGearDown);
   pendingGearUp=pendingGearDown=false;padGearUp=upNow;padGearDown=downNow;
   return {gas:Math.max(pedal,pad?.buttons[7]?.value??0),
     brake:Math.max(Number(held('brake','KeyS','ArrowDown')),pad?.buttons[6]?.value??0),
-    steer:steeringInput(touchSteer,held('left','KeyA','ArrowLeft'),held('right','KeyD','ArrowRight'),stick),
+    steer:steeringInput(touchSteer,left,right,stick,Math.max(rawSteerRate,touchRate)),
     lights:true,
     manual:transmission.value==='manual',gearUp:transmission.value==='manual'&&gearUp,gearDown:transmission.value==='manual'&&gearDown};
 }

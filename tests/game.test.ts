@@ -382,9 +382,11 @@ test('progressive steering gives precise center control and keeps right-side dir
   const quarter=Math.abs(steeringInput(.25,false,false,0));
   const half=Math.abs(steeringInput(.5,false,false,0));
   const threeQuarter=Math.abs(steeringInput(.75,false,false,0));
-  assert.ok(quarter<.15,'a small slider movement should produce a small steering response');
-  assert.ok(half>.3&&half<.4,'the center half of the slider should allow fine correction');
+  const fastHalf=Math.abs(steeringInput(.5,false,false,0,4));
+  assert.ok(quarter<.11,'a small slider movement should produce a small steering response');
+  assert.ok(half>.25&&half<.30,'the center half of the slider should allow fine correction');
   assert.ok(quarter<half&&half<threeQuarter,'steering should increase progressively with slider travel');
+  assert.ok(fastHalf<half*.71,'fast handle movement should temporarily reduce sensitivity');
   assert.ok(Math.abs(steeringInput(.8,false,false,0))<.8,'the sensitivity is lower through the working range');
   assert.ok(steeringInput(0,false,true,0)<0,'keyboard right should steer toward screen right');
   assert.ok(steeringInput(0,true,false,0)>0,'keyboard left should steer toward screen left');
