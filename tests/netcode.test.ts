@@ -115,6 +115,20 @@ test('authoritative room snapshot buffer smooths jitter, absorbs loss and preven
   buffer.clear();assert.equal(buffer.sample(900),undefined);
 });
 
+test('WebSocket live interpolation advances from arrival time across irregular snapshots',()=>{
+  const buffer=new RemoteSnapshotBuffer(),base=spawn();
+  buffer.push({tick:9000,receivedAt:1000,state:{...base,s:0,offset:0,direction:0,speed:30}});
+  buffer.push({tick:9006,receivedAt:1100,state:{...base,s:3,offset:0,direction:0,speed:30}});
+  const first=buffer.sampleLive(1150,.5,4,10000);
+  const next=buffer.sampleLive(1167,.5,4,10000);
+  assert.ok(first&&next);
+  assert.ok(first.s>0&&first.s<3,'sample uses the peer timeline rather than an unrelated shared tick epoch');
+  assert.ok(next.s>=first.s&&next.s<=3,'render target advances between room snapshots without rewinding');
+  buffer.push({tick:9012,receivedAt:1200,state:{...base,s:6,offset:0,direction:0,speed:30}});
+  const afterGap=buffer.sampleLive(1250,.5,4,10000);
+  assert.ok(afterGap&&afterGap.s>=next.s&&afterGap.s<6,'jitter-buffered recovery remains continuous when the next delayed snapshot arrives');
+});
+
 test('switching RTC and WebSocket render sources cannot teleport or move a car backward',()=>{
   const continuity=new RemoteRenderContinuity(),base=spawn();
   const direct={...base,s:1000,offset:0,direction:0,speed:30};

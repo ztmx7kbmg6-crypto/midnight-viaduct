@@ -123,6 +123,14 @@ export class RemoteSnapshotBuffer{
     out.yaw=angle(a.state.yaw,b.state.yaw);out.dents=[...b.state.dents];
     return this.remember(out,target);
   }
+  sampleLive(now:number,maxExtrapolationSeconds=1.5,maxOffset=Infinity,maxS=Infinity):State|undefined{
+    const latest=this.snapshots.at(-1);if(!latest)return;
+    // D1/Worker snapshots may arrive on an irregular schedule and their tick
+    // epoch need not match the local clock. Drive this display timeline from
+    // the latest received authoritative tick and its local arrival timestamp.
+    const elapsed=clamp((now-latest.receivedAt)/1000,0,maxExtrapolationSeconds);
+    return this.sample(latest.tick+elapsed*60,maxExtrapolationSeconds,maxOffset,maxS);
+  }
   clear(){this.snapshots=[];this.lastArrival=0;this.lastSampleTick=-Infinity;this.lastOutputTick=-Infinity;this.lastSample=undefined;this.interval=6;this.arrivalInterval=100;this.jitter=0;}
 }
 

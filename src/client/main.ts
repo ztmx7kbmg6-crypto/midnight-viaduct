@@ -899,12 +899,12 @@ function interpolate(a:State,b:State,t:number):State {
   out.yaw=a.yaw+angleDifference(a.yaw,b.yaw)*t;
   return out;
 }
-function remoteState(p:Driver,tick:number) {
-  const state=history.get(p.id)?.sample(tick,1.5,track.route.width/2-1,track.closed?Infinity:track.length-2);
+function remoteState(p:Driver,now:number) {
+  const state=history.get(p.id)?.sampleLive(now,1.5,track.route.width/2-1,track.closed?Infinity:track.length-2);
   return state??p.state;
 }
-function remoteVisualState(p:Driver,tick:number,dt:number){
-  const peer=peerState(p,tick),source=peer?'peer':'websocket',candidate=peer??remoteState(p,tick);
+function remoteVisualState(p:Driver,tick:number,dt:number,now:number){
+  const peer=peerState(p,tick),source=peer?'peer':'websocket',candidate=peer??remoteState(p,now);
   let continuity=remoteContinuity.get(p.id);if(!continuity){continuity=new RemoteRenderContinuity();remoteContinuity.set(p.id,continuity);}
   const state=continuity.update(candidate,source,dt);
   if(netDebug){
@@ -987,7 +987,7 @@ function renderFrame(now:number) {
       const expected=syncTick+clamp((now-syncTime)/1000*60,0,36);
       tick=(room.phase==='results'?room.tick:expected)-room.start;
       if(localPrediction&&localDraw)localDraw=interpolate(localDraw,localPrediction,1-Math.exp(-dt*8));
-      drivers=room.players.map(p=>({...p,state:p.id===id?localDraw??p.state:remoteVisualState(p,expected,dt)}));
+      drivers=room.players.map(p=>({...p,state:p.id===id?localDraw??p.state:remoteVisualState(p,expected,dt,now)}));
       local=drivers.find(p=>p.id===id);
     }
   }
