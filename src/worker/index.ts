@@ -6,7 +6,7 @@ type Socket=WebSocket&{accept():void};
 type StoredInput={seq:number;input:Input;at:number};
 type Stored={model:RoomState;lastTickAt:number;ended:number;inputs:Record<string,StoredInput>;revision:number};
 type Room={model:RoomState;members:Set<Member>;data:Stored};
-type Member={socket:Socket;id:string;room?:Room;messageAt:number;lastSeq:number;lastSyncAt:number;lastInputAt:number;lastEventId:number;pulsePending:boolean};
+type Member={socket:Socket;id:string;room?:Room;messageAt:number;lastSeq:number;lastSyncAt:number;lastInputAt:number;lastEventId:number;signalCursor:number;pulsePending:boolean};
 interface D1Result {success:boolean;meta:{changes:number};results?:unknown[]}
 interface D1Statement {bind(...values:unknown[]):D1Statement;first<T=Record<string,unknown>>():Promise<T|null>;all<T=Record<string,unknown>>():Promise<{results:T[]}>;run():Promise<D1Result>}
 interface D1Database {prepare(sql:string):D1Statement}
@@ -35,10 +35,10 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
   if(!origin||!(origin===url.origin||origin==='https://ztmx7kbmg6-crypto.github.io'))return new Response('Origin rejected',{status:403});
   const Pair=(globalThis as unknown as {WebSocketPair:new()=>Record<number,WebSocket>}).WebSocketPair;
   const pair=new Pair(),client=pair[0],server=pair[1] as Socket;server.accept();
-    const member:Member={socket:server,id:crypto.randomUUID(),messageAt:0,lastSeq:0,lastSyncAt:0,lastInputAt:0,lastEventId:0,pulsePending:false};
+    const member:Member={socket:server,id:crypto.randomUUID(),messageAt:0,lastSeq:0,lastSyncAt:0,lastInputAt:0,lastEventId:0,signalCursor:0,pulsePending:false};
   send(member,{type:'hello',id:member.id});
   server.addEventListener('message',event=>{
-    const raw=typeof event.data==='string'?event.data:'';if(raw.length>2048)return;
+    const raw=typeof event.data==='string'?event.data:'';if(raw.length>16000)return;
     let message:Record<string,unknown>;try{const value=JSON.parse(raw);if(!value||typeof value!=='object'||Array.isArray(value))return;message=value;}catch{return;}
     const run=()=>handle(member,message,env.DB).catch(error=>{console.error('room message failed',error instanceof Error?error.message:String(error));fail(member,'ルーム同期に失敗しました。再接続してください。');});
     const code=member.room?.model.code;
@@ -52,13 +52,15 @@ async function ensureSchema(db:D1Database){
   schemaReady??=Promise.all([
     db.prepare('CREATE TABLE IF NOT EXISTS mv_rooms (code TEXT PRIMARY KEY, revision INTEGER NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL)').run(),
     db.prepare('CREATE TABLE IF NOT EXISTS mv_room_inputs (code TEXT NOT NULL, player_id TEXT NOT NULL, seq INTEGER NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(code,player_id))').run(),
-    db.prepare('CREATE TABLE IF NOT EXISTS mv_room_events (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, emote INTEGER NOT NULL, created_at INTEGER NOT NULL)').run()
+    db.prepare('CREATE TABLE IF NOT EXISTS mv_room_events (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, emote INTEGER NOT NULL, created_at INTEGER NOT NULL)').run(),
+    db.prepare('CREATE TABLE IF NOT EXISTS mv_room_signals (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, sender TEXT NOT NULL, target TEXT NOT NULL, payload TEXT NOT NULL, created_at INTEGER NOT NULL)').run(),
+    db.prepare('CREATE INDEX IF NOT EXISTS mv_room_signals_target ON mv_room_signals(code,target,id)').run()
   ]).then(()=>undefined).catch(e=>{schemaReady=undefined;throw e;});
   await schemaReady;
 }
 async function reapRooms(db:D1Database){
   const now=Date.now();if(now-lastRoomCleanup<600_000)return;lastRoomCleanup=now;
-  try{const cutoff=now-7_200_000;await db.prepare('DELETE FROM mv_room_inputs WHERE code IN (SELECT code FROM mv_rooms WHERE updated_at < ?)').bind(cutoff).run();await db.prepare('DELETE FROM mv_room_events WHERE code IN (SELECT code FROM mv_rooms WHERE updated_at < ?)').bind(cutoff).run();await db.prepare('DELETE FROM mv_rooms WHERE updated_at < ?').bind(cutoff).run();}
+  try{const cutoff=now-7_200_000;await db.prepare('DELETE FROM mv_room_inputs WHERE code IN (SELECT code FROM mv_rooms WHERE updated_at < ?)').bind(cutoff).run();await db.prepare('DELETE FROM mv_room_events WHERE code IN (SELECT code FROM mv_rooms WHERE updated_at < ?)').bind(cutoff).run();await db.prepare('DELETE FROM mv_room_signals WHERE created_at < ?').bind(now-120_000).run();await db.prepare('DELETE FROM mv_rooms WHERE updated_at < ?').bind(cutoff).run();}
   catch(error){lastRoomCleanup=0;throw error;}
 }
 async function serializeRoom<T>(code:string,work:()=>Promise<T>):Promise<T>{
@@ -76,6 +78,7 @@ async function readStored(db:D1Database,code:string):Promise<Stored|null>{const 
 async function writeInput(db:D1Database,code:string,id:string,seq:number,input:Input,at:number){await db.prepare('INSERT INTO mv_room_inputs(code,player_id,seq,data,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(code,player_id) DO UPDATE SET seq=excluded.seq,data=excluded.data,updated_at=excluded.updated_at WHERE excluded.seq > mv_room_inputs.seq').bind(code,id,seq,JSON.stringify(input),at).run();}
 async function readInputs(db:D1Database,code:string):Promise<Record<string,StoredInput>>{const rows=await db.prepare('SELECT player_id,seq,data,updated_at FROM mv_room_inputs WHERE code=?').bind(code).all<{player_id:string;seq:number;data:string;updated_at:number}>();const inputs:Record<string,StoredInput>={};for(const row of rows.results){try{inputs[row.player_id]={seq:row.seq,input:JSON.parse(row.data) as Input,at:row.updated_at};}catch{/* Ignore a malformed abandoned input row. */}}return inputs;}
 async function deliverEvents(member:Member,db:D1Database,code:string){const rows=await db.prepare('SELECT id,name,text,emote FROM mv_room_events WHERE code=? AND id>? ORDER BY id LIMIT 25').bind(code,member.lastEventId).all<{id:number;name:string;text:string;emote:number}>();for(const row of rows.results){send(member,{type:'chat',name:row.name,text:row.text,emote:row.emote===1});member.lastEventId=row.id;}}
+async function deliverSignals(member:Member,db:D1Database,code:string){const rows=await db.prepare('SELECT id,sender,payload FROM mv_room_signals WHERE code=? AND target=? AND id>? ORDER BY id LIMIT 16').bind(code,member.id,member.signalCursor).all<{id:number;sender:string;payload:string}>();for(const row of rows.results){member.signalCursor=Math.max(member.signalCursor,row.id);try{send(member,{type:'rtc-signal',from:row.sender,payload:JSON.parse(row.payload)});}catch{/* Ignore an expired or malformed signaling record. */}}}
 async function createStored(db:D1Database,data:Stored):Promise<boolean>{const result=await db.prepare('INSERT OR IGNORE INTO mv_rooms(code,revision,data,updated_at) VALUES(?,?,?,?)').bind(data.model.code,1,JSON.stringify({...data,revision:undefined}),Date.now()).run();return result.meta.changes===1;}
 async function commitStored(db:D1Database,previous:Stored,next:Stored):Promise<boolean>{const result=await db.prepare('UPDATE mv_rooms SET revision=revision+1,data=?,updated_at=? WHERE code=? AND revision=?').bind(JSON.stringify({...next,revision:undefined}),Date.now(),previous.model.code,previous.revision).run();return result.meta.changes===1;}
 async function mutate(db:D1Database,code:string,fn:(data:Stored)=>boolean|void):Promise<Stored|null>{
@@ -111,6 +114,14 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
   const seq=msg.seq,now=Date.now();if(room.model.phase!=='race'||typeof seq!=='number'||!Number.isSafeInteger(seq)||seq<=member.lastSeq||now-member.lastInputAt<45)return;member.lastSeq=seq;member.lastInputAt=now;
   await writeInput(db,room.model.code,member.id,seq,inputFrom(msg),now);return;
  }
+ if(type==='rtc-signal'){
+  if(typeof msg.to!=='string'||msg.to===member.id||!msg.payload||typeof msg.payload!=='object'||Array.isArray(msg.payload))return;
+  const payload=msg.payload as Record<string,unknown>,serialized=JSON.stringify(payload);
+  if(serialized.length>12000||(!('description'in payload)&&!('candidate'in payload)))return;
+  const latest=await readStored(db,room.model.code);if(!latest||!latest.model.players.some(p=>p.id===member.id)||!latest.model.players.some(p=>p.id===msg.to))return;
+  const now=Date.now();await db.prepare('INSERT INTO mv_room_signals(code,sender,target,payload,created_at) VALUES(?,?,?,?,?)').bind(room.model.code,member.id,msg.to,serialized,now).run();
+  await db.prepare('DELETE FROM mv_room_signals WHERE created_at<?').bind(now-120_000).run();return;
+ }
  if(type==='pulse'){
    const now=Date.now();if(member.pulsePending||now-member.lastSyncAt<45)return;member.lastSyncAt=now;member.pulsePending=true;
   try{
@@ -118,7 +129,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
    const data=current.model.host===member.id&&['countdown','race'].includes(current.model.phase)
      ?await (async()=>{const inputs=await readInputs(db,current.model.code);return mutate(db,current.model.code,d=>{Object.assign(d.inputs,inputs);advance(d,now);});})()
      :current;
-   if(data){room.data=data;room.model=data.model;send(member,{type:'room',room:data.model});await deliverEvents(member,db,room.model.code);}
+   if(data){room.data=data;room.model=data.model;send(member,{type:'room',room:data.model,echo:typeof msg.echo==='number'&&Number.isFinite(msg.echo)?msg.echo:undefined});await deliverEvents(member,db,room.model.code);await deliverSignals(member,db,room.model.code);}
   }finally{member.pulsePending=false;}return;
  }
  const latest=await readStored(db,room.model.code);if(!latest)return fail(member,'ルームが終了しました。');

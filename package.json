@@ -25,7 +25,8 @@
     "test:roads": "node --import tsx scripts/road-audit.mjs",
     "test:elevation": "node --import tsx scripts/elevation-audit.mjs",
     "scans": "node scripts/scans.mjs",
-    "test:worker-contact": "node scripts/worker-contact-check.mjs"
+    "test:worker-contact": "node scripts/worker-contact-check.mjs",
+    "test:webrtc": "node scripts/webrtc-check.mjs"
   },
   "engines": {
     "node": ">=22.12.0"

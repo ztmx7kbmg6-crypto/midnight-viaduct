@@ -4,6 +4,7 @@ import type { GameRender } from './render.js';
 import { DrivingAudio } from './audio.js';
 import { angleDifference, routes, tracks, type Track } from '../shared/tracks.js';
 import { finishFrame,resolveContacts, STEP, cars, clamp, aiInput, finishDistance, simulate, spawn, type Driver, type Input, type RoomState, type Reactions, type State } from '../shared/physics.js';
+import {decodePeerPose,encodePeerPose,PeerPoseBuffer} from './netcode.js';
 
 function el<T extends HTMLElement=HTMLElement>(id:string):T {return document.getElementById(id) as T;}
 let renderer:GameRender|null=null, rendererLoad:Promise<GameRender|null>|undefined;
@@ -70,6 +71,80 @@ let inputs:Array<{seq:number;input:Input}>=[];
 const history=new Map<string,{tick:number;s:State}[]>();
 let syncTime=0, syncTick=0, finishOpen=false, lastPhase='lobby';
 let lights=true, lastFrame=performance.now(), accumulator=0, uiClock=0, lastNetworkPulse=0, lastNetworkInput=0;
+type PeerLink={pc:RTCPeerConnection;channel?:RTCDataChannel;poses:PeerPoseBuffer;rtt:number;lastStats:number;signalQueue:Promise<void>};
+const peerLinks=new Map<string,PeerLink>();
+let wsRtt=Infinity,lastPeerSend=0;
+const rtcIceServers:RTCIceServer[]=(()=>{try{const configured=import.meta.env.VITE_RTC_ICE_SERVERS;if(configured)return JSON.parse(configured) as RTCIceServer[];}catch{/* Use public STUN fallback. */}return [{urls:'stun:stun.l.google.com:19302'}];})();
+function closePeer(id:string){const link=peerLinks.get(id);if(!link)return;link.channel?.close();link.pc.close();link.poses.clear();peerLinks.delete(id);}
+function sendSignal(to:string,payload:unknown){send({type:'rtc-signal',to,payload});}
+function rtcLink(peerId:string):PeerLink{
+  if(typeof RTCPeerConnection==='undefined')throw new Error('WebRTC is unavailable');
+  const existing=peerLinks.get(peerId);if(existing)return existing;
+  const pc=new RTCPeerConnection({iceServers:rtcIceServers,bundlePolicy:'max-bundle'});
+  const link:PeerLink={pc,poses:new PeerPoseBuffer(),rtt:Infinity,lastStats:0,signalQueue:Promise.resolve()};peerLinks.set(peerId,link);
+  pc.onicecandidate=e=>{if(e.candidate)sendSignal(peerId,{candidate:e.candidate.toJSON()});};
+  pc.ondatachannel=e=>attachPeerChannel(link,e.channel);
+  pc.onconnectionstatechange=()=>{if(['failed','closed'].includes(pc.connectionState)){
+    link.channel?.close();link.channel=undefined;link.poses.clear();
+    if(pc.connectionState==='failed'){
+      toast('直接通信が不安定です。通常同期を継続します。');
+      window.setTimeout(()=>{if(peerLinks.get(peerId)===link){closePeer(peerId);if(room?.players.some(p=>p.id===peerId))try{rtcLink(peerId);}catch{/* WebSocket fallback remains active. */}}},1200);
+    }
+  }};
+  pc.oniceconnectionstatechange=()=>{if(pc.iceConnectionState==='failed'){link.channel?.close();link.channel=undefined;link.poses.clear();}};
+  if(id.localeCompare(peerId)<0){
+    const channel=pc.createDataChannel('pose',{ordered:false,maxRetransmits:0});attachPeerChannel(link,channel);
+    void pc.createOffer().then(offer=>pc.setLocalDescription(offer)).then(()=>{if(pc.localDescription)sendSignal(peerId,{description:pc.localDescription.toJSON()});}).catch(()=>closePeer(peerId));
+  }
+  return link;
+}
+function attachPeerChannel(link:PeerLink,channel:RTCDataChannel){
+  link.channel=channel;channel.binaryType='arraybuffer';channel.bufferedAmountLowThreshold=2048;
+  channel.onmessage=e=>{
+    if(!(e.data instanceof ArrayBuffer)||!room)return;
+    const peer=room.players.find(p=>p.id!==id&&peerLinks.get(p.id)===link);if(!peer)return;
+    const pose=decodePeerPose(e.data,peer.state,performance.now());if(pose)link.poses.push(pose);
+  };
+  channel.onclose=()=>{if(link.channel===channel){link.channel=undefined;link.poses.clear();}};
+}
+function reconcilePeers(){
+  const ids=new Set((room?.players??[]).filter(p=>p.id!==id).map(p=>p.id));
+  for(const peerId of peerLinks.keys())if(!ids.has(peerId))closePeer(peerId);
+  if(!room||typeof RTCPeerConnection==='undefined')return;
+  for(const peerId of ids)try{rtcLink(peerId);}catch{/* WebSocket remains available in restricted browsers. */}
+}
+async function receiveSignal(from:string,payload:unknown){
+  if(typeof RTCPeerConnection==='undefined'||!room?.players.some(p=>p.id===from))return;
+  let link:PeerLink;try{link=rtcLink(from);}catch{return;}
+  const data=payload as {description?:RTCSessionDescriptionInit;candidate?:RTCIceCandidateInit};
+  link.signalQueue=link.signalQueue.then(async()=>{try{
+    if(data.description){
+      await link.pc.setRemoteDescription(data.description);
+      if(data.description.type==='offer'){
+        const answer=await link.pc.createAnswer();await link.pc.setLocalDescription(answer);
+        if(link.pc.localDescription)sendSignal(from,{description:link.pc.localDescription.toJSON()});
+      }
+    }else if(data.candidate)await link.pc.addIceCandidate(data.candidate);
+  }catch{/* ICE can fail behind a restrictive NAT; WebSocket remains active. */}});
+  await link.signalQueue;
+}
+function peerState(peer:Driver,expected:number):State|undefined{
+  const link=peerLinks.get(peer.id);if(!link?.channel||link.channel.readyState!=='open'||performance.now()-link.poses.freshestAt>260)return;
+  if(Number.isFinite(link.rtt)&&Number.isFinite(wsRtt)&&link.rtt>wsRtt*1.2)return;
+  const state=link.poses.sample(expected);if(!state||state.s< -10||state.s>track.length+10||Math.abs(state.offset)>track.route.width*1.5||state.speed>150)return;
+  return state;
+}
+function sendPeerPoses(now:number){
+  if(mode!=='online'||!room||!localPrediction||room.phase!=='race'||now-lastPeerSend<50)return;
+  lastPeerSend=now;const tick=Math.max(0,Math.floor(room.tick-room.start+inputs.length));
+  const packet=encodePeerPose(tick,localPrediction);
+  for(const link of peerLinks.values())if(link.channel?.readyState==='open'&&link.channel.bufferedAmount<4096)link.channel.send(packet);
+}
+function pollPeerRtt(now:number){
+  for(const link of peerLinks.values())if(link.channel?.readyState==='open'&&now-link.lastStats>700){
+    link.lastStats=now;void link.pc.getStats().then(report=>{for(const stat of report.values())if(stat.type==='candidate-pair'&&stat.state==='succeeded'&&typeof stat.currentRoundTripTime==='number'){link.rtt=stat.currentRoundTripTime*1000;break;}}).catch(()=>{});
+  }
+}
 
 function toast(value:string) {
   const badge=el('notice'); badge.textContent=value; badge.hidden=false;
@@ -313,6 +388,7 @@ function connect():Promise<WebSocket>{
   ws.onmessage=e=>receive(JSON.parse(e.data));
   ws.addEventListener('close',()=>{
     if(socket!==ws)return;
+    for(const peerId of peerLinks.keys())closePeer(peerId);
     socket=undefined;
     const disconnected=Boolean(room); room=undefined; updateLobby();
     if(mode==='online')setMode('menu');
@@ -346,8 +422,10 @@ function updateLobby(){
     const li=document.createElement('li');li.textContent=p.name+(p.id===room!.host?' ◆':'')+'  /  '+cars[p.car].name+' · '+tracks.get(p.vote!)?.route.jp+' '+(p.day?'昼':'夜');return li;
   }));
 }
-function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:string;message?:string;emote?:boolean}){
+function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:string;message?:string;emote?:boolean;from?:string;payload?:unknown;echo?:number}){
   if(msg.type==='hello') id=msg.id!;
+  if(msg.type==='rtc-signal'&&msg.from)void receiveSignal(msg.from,msg.payload);
+  if(typeof msg.echo==='number'&&Number.isFinite(msg.echo))wsRtt=clamp(performance.now()-msg.echo,1,10000);
   if(msg.type==='error'){
     el('room-error').textContent=msg.message!;
     waitingForRoomStart=false;window.clearTimeout(roomStartTimer);
@@ -363,6 +441,7 @@ function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:
   }
   if(!msg.room) return;
   room=msg.room;
+  reconcilePeers();
   if(room.phase==='countdown'||room.phase==='race'||room.phase==='results'){
     waitingForRoomStart=false;window.clearTimeout(roomStartTimer);
   }
@@ -489,7 +568,7 @@ function remoteState(p:Driver,tick:number) {
 function predictPlayerContact(state:State,self:Driver,tick:number){
   if(mode!=='online'||!room||room.phase!=='race')return;
   const local={...self,state};
-  const ghosts=room.players.filter(p=>p.id!==self.id).map(p=>({...p,state:{...remoteState(p,tick)}}));
+  const ghosts=room.players.filter(p=>p.id!==self.id).map(p=>({...p,state:{...(peerState(p,tick)??remoteState(p,tick))}}));
   if(ghosts.length)resolveContacts([local,...ghosts],track);
 }
 function simulateStep() {
@@ -554,7 +633,8 @@ function renderFrame(now:number) {
   requestAnimationFrame(renderFrame);
   const dt=clamp((now-lastFrame)/1000,0,.12);lastFrame=now;
   const pulseInterval=50;
-  if(room&&socket?.readyState===WebSocket.OPEN&&now-lastNetworkPulse>=pulseInterval){lastNetworkPulse=now;send({type:'pulse'});}
+  if(room&&socket?.readyState===WebSocket.OPEN&&now-lastNetworkPulse>=pulseInterval){lastNetworkPulse=now;send({type:'pulse',echo:now});}
+  pollPeerRtt(now);sendPeerPoses(now);
   let local:Driver|undefined, drivers:Driver[]=[], tick=0;
   if(mode==='menu'){
     menuDriver.car=car;
@@ -569,7 +649,7 @@ function renderFrame(now:number) {
       const expected=syncTick+clamp((now-syncTime)/1000*60,0,36);
       tick=(room.phase==='results'?room.tick:expected)-room.start;
       if(localPrediction&&localDraw)localDraw=interpolate(localDraw,localPrediction,1-Math.exp(-dt*8));
-      drivers=room.players.map(p=>({...p,state:p.id===id?localDraw??p.state:remoteState(p,expected-6)}));
+      drivers=room.players.map(p=>({...p,state:p.id===id?localDraw??p.state:peerState(p,expected)??remoteState(p,expected-6)}));
       local=drivers.find(p=>p.id===id);
     }
   }

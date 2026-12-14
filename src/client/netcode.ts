@@ -1,0 +1,67 @@
+import {clamp} from '../shared/physics.js';
+import type {State} from '../shared/physics.js';
+
+/** Compact, fixed-size P2P pose. P2P poses are cosmetic hints; the Worker remains authoritative. */
+const BYTES=36;
+const SCALE=100;
+export interface PeerPose {tick:number;state:State;receivedAt:number}
+export function encodePeerPose(tick:number,state:State):ArrayBuffer{
+  const buffer=new ArrayBuffer(BYTES),view=new DataView(buffer);
+  view.setUint32(0,tick>>>0,true);
+  view.setFloat32(4,state.s,true);view.setFloat32(8,state.offset,true);
+  view.setInt16(12,Math.round(state.yaw*SCALE),true);view.setInt16(14,Math.round(state.direction*SCALE),true);
+  view.setUint16(16,Math.round(clamp(state.speed,0,180)*100),true);
+  view.setInt16(18,Math.round(clamp(state.slip,-90,90)*100),true);
+  view.setInt16(20,Math.round(clamp(state.steer,-1,1)*32767),true);
+  view.setUint16(22,Math.round(clamp(state.rpm,0,12000)),true);
+  view.setInt16(24,Math.round(clamp(state.roll,-1,1)*1000),true);
+  view.setInt16(26,Math.round(clamp(state.pitch,-1,1)*1000),true);
+  view.setUint16(28,Math.round(clamp(state.slide,0,1)*65535),true);
+  view.setUint16(30,Math.round(clamp(state.impact,0,1)*65535),true);
+  view.setUint16(32,Math.round(clamp(state.throttle,0,1)*65535),true);
+  view.setUint8(34,(state.lights?1:0)|(state.braking?2:0));view.setUint8(35,state.gear);
+  return buffer;
+}
+export function decodePeerPose(data:ArrayBuffer,base:State,receivedAt=performance.now()):PeerPose|null{
+  if(data.byteLength!==BYTES)return null;
+  const v=new DataView(data),state={...base};
+  state.s=v.getFloat32(4,true);state.offset=v.getFloat32(8,true);
+  state.yaw=v.getInt16(12,true)/SCALE;state.direction=v.getInt16(14,true)/SCALE;
+  state.speed=v.getUint16(16,true)/100;state.slip=v.getInt16(18,true)/100;
+  state.steer=v.getInt16(20,true)/32767;state.rpm=v.getUint16(22,true);
+  state.roll=v.getInt16(24,true)/1000;state.pitch=v.getInt16(26,true)/1000;
+  state.slide=v.getUint16(28,true)/65535;state.impact=v.getUint16(30,true)/65535;
+  state.throttle=v.getUint16(32,true)/65535;const flags=v.getUint8(34);
+  state.lights=!!(flags&1);state.braking=!!(flags&2);state.gear=v.getUint8(35);
+  if(!Number.isFinite(state.s)||!Number.isFinite(state.offset)||!Number.isFinite(state.speed))return null;
+  return {tick:v.getUint32(0,true),state,receivedAt};
+}
+
+/** Arrival-jitter-aware timeline; tolerates loss/reordering and never trusts stale P2P poses. */
+export class PeerPoseBuffer{
+  private poses:PeerPose[]=[];
+  private lastArrival=0;
+  private interval=3;
+  private jitter=0;
+  push(pose:PeerPose){
+    if(this.poses.some(p=>p.tick===pose.tick))return;
+    if(this.lastArrival){const delta=pose.receivedAt-this.lastArrival;this.jitter+=((Math.abs(delta-50)-this.jitter)*.12);this.interval=clamp(2+this.jitter/22,2,8);}
+    this.lastArrival=Math.max(this.lastArrival,pose.receivedAt);
+    this.poses.push(pose);this.poses.sort((a,b)=>a.tick-b.tick);
+    if(this.poses.length>24)this.poses.splice(0,this.poses.length-18);
+  }
+  get bufferTicks(){return this.interval;}
+  get freshestAt(){return this.poses.at(-1)?.receivedAt??0;}
+  sample(tick:number):State|undefined{
+    if(!this.poses.length)return;
+    const target=tick-this.interval;
+    let i=this.poses.findIndex(p=>p.tick>=target);
+    if(i===0)return this.poses[0].state;
+    if(i<0){const last=this.poses.at(-1)!;const dt=clamp((target-last.tick)/60,0,.075);return {...last.state,s:last.state.s+last.state.speed*dt,offset:last.state.offset+last.state.slip*dt};}
+    const a=this.poses[i-1],b=this.poses[i],f=clamp((target-a.tick)/Math.max(1,b.tick-a.tick),0,1);
+    const out={...b.state};
+    for(const key of ['s','offset','yaw','direction','speed','slip','steer','rpm','roll','pitch','slide','impact','throttle'] as const)out[key]=a.state[key]+(b.state[key]-a.state[key])*f;
+    out.dents=[...b.state.dents];return out;
+  }
+  clear(){this.poses=[];this.lastArrival=0;this.interval=3;this.jitter=0;}
+}

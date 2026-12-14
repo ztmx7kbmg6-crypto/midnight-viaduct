@@ -134,7 +134,9 @@ GitHub Pages にシングルプレイ版を公開します。`main` への push 
 
 ### 常設オンライン版
 
-オンライン対戦はCloudflare Sites WorkerとD1を使用し、1ルーム最大5人で動作します。公開Workerはブラウザから独立して常時接続を受け、レース状態はホスト側の単一シミュレーションで進めます。各プレイヤー入力は個別に保存し、サーバー上で車同士の接触判定を処理します。接続確認は `curl -fsS https://midnight-viaduct-online.satinydock256.chatgpt.site/health` で行えます。
+オンライン対戦はCloudflare Sites WorkerとD1を使用し、1ルーム最大5人で動作します。Workerはルーム、入力、接触、順位、結果の唯一の権威です。WebRTC DataChannelは接続できたピアの姿勢描画だけを補助し、順不同・再送なしの36バイト姿勢を20Hzで送ります。SDP/ICEだけをWorker/D1で中継し、姿勢自体は直接経路を使います。相手車はジッタ適応バッファで補間し、欠落時の外挿は75msまでです。Workerのpulse往復時間とWebRTC候補ペアRTTを比較し、P2Pが1.2倍より遅ければ従来WebSocketスナップショットで描画します。ICE失敗、WebRTC非対応、TURN必須のNATではWebSocketへ自動フォールバックします。接続確認は `curl -fsS https://midnight-viaduct-online.satinydock256.chatgpt.site/health` で行えます。
+
+既定ではSTUNによる直接接続を試します。TURNが必要な環境ではビルド時に `VITE_RTC_ICE_SERVERS` を `[{"urls":"turn:turn.example.net:3478","username":"...","credential":"..."}]` のJSON配列として設定してください。TURN資格情報を公開Webアプリに固定埋め込みすると第三者に利用されるため、本番では短時間有効な認証情報を発行する仕組みを用意してください。遠距離ではP2PのRTTがWorker経由より悪化する場合があるので、常に実測値の良い表示経路を選びます。物理状態や衝突をクライアント送信値で確定することはありません。
 
 **公開ゲーム:** https://ztmx7kbmg6-crypto.github.io/midnight-viaduct/<br>
 **オンラインサーバー:** `wss://midnight-viaduct-online.satinydock256.chatgpt.site/race`
