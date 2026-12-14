@@ -105,6 +105,7 @@ function attachPeerChannel(link:PeerLink,channel:RTCDataChannel){
     if(!(e.data instanceof ArrayBuffer)||!room)return;
     const probe=decodeRttProbe(e.data);
     if(probe){
+      if(document.visibilityState==='hidden')return;
       if(!probe.pong)try{channel.send(encodeRttProbe(probe.sentAt,true));}catch{/* The unordered pose channel may close at any time. */}
       else if(probe.sentAt===link.lastProbeSent){const measured=performance.now()-probe.sentAt;if(measured>0&&measured<10000){link.rtts.add(measured);link.rttAt=performance.now();}}
       return;
@@ -150,6 +151,7 @@ function sendPeerPoses(now:number){
   for(const link of peerLinks.values())if(link.channel?.readyState==='open'&&link.channel.bufferedAmount<4096)link.channel.send(packet);
 }
 function pollPeerRtt(now:number){
+  if(document.visibilityState==='hidden')return;
   for(const link of peerLinks.values())if(link.channel?.readyState==='open'){
     if(now-link.lastProbeSent>=1000){link.lastProbeSent=now;try{link.channel.send(encodeRttProbe(now));}catch{/* Pose interpolation falls back to WebSocket if this channel closes. */}}
     if(now-link.lastStats>2000){
@@ -524,8 +526,10 @@ function clearControls(){
   keys.clear();touch.clear();pendingGearUp=pendingGearDown=false;padGearUp=padGearDown=false;
   document.querySelectorAll('#hud .pressed').forEach(b=>b.classList.remove('pressed'));
 }
-window.addEventListener('blur',clearControls);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)clearControls();});
+function resetNetworkMeasurements(){wsRtts.clear();wsRttAt=0;for(const link of peerLinks.values()){link.rtts.clear();link.rttAt=0;link.lastProbeSent=0;link.poses.clear();}}
+window.addEventListener('blur',()=>{clearControls();resetNetworkMeasurements();});
+window.addEventListener('focus',()=>{lastNetworkPulse=0;lastPeerSend=0;});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){clearControls();resetNetworkMeasurements();}else{lastNetworkPulse=0;lastPeerSend=0;}});
 document.addEventListener('selectstart',event=>{if(matchMedia('(pointer:coarse)').matches)event.preventDefault();});
 window.addEventListener('dblclick',event=>{if(matchMedia('(pointer:coarse)').matches)event.preventDefault();},{passive:false});
 window.addEventListener('gesturestart',event=>{if(matchMedia('(pointer:coarse)').matches)event.preventDefault();},{passive:false});

@@ -134,7 +134,7 @@ GitHub Pages にシングルプレイ版を公開します。`main` への push 
 
 ### 常設オンライン版
 
-オンライン対戦はCloudflare Sites WorkerとD1を使用し、1ルーム最大5人で動作します。Workerはルーム、入力、接触、順位、結果の唯一の権威です。WebRTC DataChannelは接続できたピアの姿勢描画だけを補助し、順不同・再送なしの36バイト姿勢を20Hzで送ります。SDP/ICEだけをWorker/D1で中継し、姿勢自体は直接経路を使います。相手車はジッタ適応バッファで補間し、欠落時の外挿は75msまでです。DataChannel ping/pongとWorker pulseの往復時間を比較し、鮮度のあるP2P測定がなくなるかP2Pが1.2倍より遅ければ、従来WebSocketスナップショットで描画します。ICEの選択候補ペア統計も補助測定に使います。ICE失敗、WebRTC非対応、TURN必須のNATではWebSocketへ自動フォールバックします。接続確認は `curl -fsS https://midnight-viaduct-online.satinydock256.chatgpt.site/health` で行えます。
+オンライン対戦はCloudflare Sites WorkerとD1を使用し、1ルーム最大5人で動作します。Workerはルーム、入力、接触、順位、結果の唯一の権威です。WebRTC DataChannelは接続できたピアの姿勢描画だけを補助し、順不同・再送なしの36バイト姿勢を20Hzで送ります。SDP/ICEだけをWorker/D1で中継し、姿勢自体は直接経路を使います。相手車はジッタ適応バッファで補間し、欠落時の外挿は75msまでです。DataChannel ping/pongとWorker pulseの往復時間は直近10サンプルの低位20パーセンタイルで比較し、単発のスケジューリング遅延を抑えます。タブが非表示・フォーカス外、P2P測定が3.5秒以上古い、またはP2Pが1.2倍より遅い場合は従来WebSocketスナップショットで描画します。ICEの選択候補ペア統計も補助測定に使います。ICE失敗、WebRTC非対応、TURN必須のNATではWebSocketへ自動フォールバックします。接続確認は `curl -fsS https://midnight-viaduct-online.satinydock256.chatgpt.site/health` で行えます。
 
 既定ではSTUNによる直接接続を試します。TURNが必要な環境ではビルド時に `VITE_RTC_ICE_SERVERS` を `[{"urls":"turn:turn.example.net:3478","username":"...","credential":"..."}]` のJSON配列として設定してください。TURN資格情報を公開Webアプリに固定埋め込みすると第三者に利用されるため、本番では短時間有効な認証情報を発行する仕組みを用意してください。遠距離ではP2PのRTTがWorker経由より悪化する場合があるので、常に実測値の良い表示経路を選びます。物理状態や衝突をクライアント送信値で確定することはありません。
 

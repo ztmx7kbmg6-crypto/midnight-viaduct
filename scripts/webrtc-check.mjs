@@ -38,7 +38,6 @@ try{
   await Promise.all(pages.map(page=>page.waitForFunction(()=>document.body.classList.contains('driving'),null,{polling:100,timeout:15000})));
   try{await Promise.all(pages.map(page=>page.waitForFunction(()=>window.__rtc.packets>=1,null,{polling:100,timeout:25000})));}
   catch(error){const diagnostics=await Promise.all(pages.map(page=>page.evaluate(()=>({rtc:{states:window.__rtc.states,packets:window.__rtc.packets,channels:window.__rtc.channels.map(channel=>channel.readyState)},driving:document.body.classList.contains('driving'),phase:document.getElementById('count')?.textContent,players:document.querySelectorAll('#players li').length}))));throw new Error('No binary peer poses received: '+JSON.stringify(diagnostics)+'; '+error);}
-  await Promise.all(pages.map(page=>page.waitForFunction(()=>window.__rtc.probes.length>0,null,{polling:100,timeout:15000})));
   const result=await Promise.all(pages.map(page=>page.evaluate(async()=>{
     const route=[];for(const pc of window.__rtc.connections){const report=await pc.getStats();let selected;
       for(const stat of report.values())if(stat.type==='transport'&&stat.selectedCandidatePairId)selected=report.get(stat.selectedCandidatePairId);
@@ -46,7 +45,7 @@ try{
       if(selected){const local=report.get(selected.localCandidateId),remote=report.get(selected.remoteCandidateId),rtt=selected.currentRoundTripTime;route.push({rttMs:Number.isFinite(rtt)&&rtt>0?Math.round(rtt*1000):null,local:local?.candidateType,remote:remote?.candidateType});}
     }
     const ordered=[...window.__rtc.probes].sort((a,b)=>a-b),lowQuantile=ordered.length?ordered[Math.floor((ordered.length-1)*.2)]:null;
-    return {states:window.__rtc.states,packets:window.__rtc.packets,probeSamples:ordered.length,probeRttLowQuantileMs:lowQuantile===null?null:Math.round(lowQuantile*10)/10,channelCount:window.__rtc.channels.length,route};
+    return {states:window.__rtc.states,packets:window.__rtc.packets,visibility:document.visibilityState,probeSamples:ordered.length,probeRttLowQuantileMs:lowQuantile===null?null:Math.round(lowQuantile*10)/10,channelCount:window.__rtc.channels.length,route};
   })));
   assert.ok(result.every(row=>row.packets>0));console.log(JSON.stringify({ok:true,route:'public Worker signaling + direct WebRTC DataChannel',result}));
 }finally{for(const page of pages)await page.close();await browser.close();}
