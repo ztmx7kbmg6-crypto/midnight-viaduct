@@ -178,16 +178,23 @@ export class RemoteRenderContinuity{
 export class PeerPoseBuffer{
   private poses:PeerPose[]=[];
   private lastArrival=0;
+  private lastAcceptedArrival=0;
+  private lastAcceptedTick=-Infinity;
   private lastSampleTick=-Infinity;
+  private lastSampleAt=-Infinity;
   private lastSample:State|undefined;
   private interval=3;
   private arrivalInterval=50;
   private jitter=0;
   push(pose:PeerPose){
     if(this.poses.some(p=>p.tick===pose.tick))return;
-    if(this.lastArrival){const delta=pose.receivedAt-this.lastArrival;if(delta>0&&delta<500){this.arrivalInterval+=(delta-this.arrivalInterval)*.18;this.jitter+=(Math.abs(delta-this.arrivalInterval)-this.jitter)*.16;const target=clamp((this.arrivalInterval+this.jitter*1.5)/(1000/60),2,12);this.interval+=clamp(target-this.interval,-.18,.45);}}
     this.lastArrival=Math.max(this.lastArrival,pose.receivedAt);
-    this.poses.push(pose);this.poses.sort((a,b)=>a.tick-b.tick);
+    // RTCDataChannel is unordered. A late older pose must not be inserted into
+    // the live arrival timeline after a newer pose has already been rendered.
+    if(pose.tick<=this.lastAcceptedTick||pose.receivedAt<=this.lastAcceptedArrival)return;
+    if(this.lastAcceptedArrival){const delta=pose.receivedAt-this.lastAcceptedArrival;if(delta<500){this.arrivalInterval+=(delta-this.arrivalInterval)*.18;this.jitter+=(Math.abs(delta-this.arrivalInterval)-this.jitter)*.16;const target=clamp((this.arrivalInterval+this.jitter*1.5)/(1000/60),2,12);this.interval+=clamp(target-this.interval,-.18,.45);}}
+    this.lastAcceptedTick=pose.tick;this.lastAcceptedArrival=pose.receivedAt;
+    this.poses.push(pose);
     if(this.poses.length>24)this.poses.splice(0,this.poses.length-18);
   }
   get bufferTicks(){return this.interval;}
@@ -219,11 +226,20 @@ export class PeerPoseBuffer{
     out.dents=[...b.state.dents];return this.remember(out);
   }
   sampleLive(now:number,maxExtrapolationSeconds=.18,maxOffset=Infinity,maxS=Infinity):State|undefined{
-    const latest=this.poses.at(-1);if(!latest)return;
-    // Sender and receiver race clocks can drift. Advance the newest peer tick
-    // using its local arrival time instead of sampling against room.syncTick.
-    const elapsed=clamp((now-latest.receivedAt)/1000,0,maxExtrapolationSeconds);
-    return this.sample(latest.tick+elapsed*60,maxExtrapolationSeconds,maxOffset,maxS);
+    if(!this.poses.length)return;
+    // Sample a jitter-buffered receive-time timeline. Sender ticks only order
+    // poses; they are not a reliable wall clock under worker throttling,
+    // authoritative corrections, or packet reordering.
+    const targetAt=this.lastSampleAt=Math.max(this.lastSampleAt,now-this.interval*(1000/60));
+    const i=this.poses.findIndex(p=>p.receivedAt>=targetAt);
+    if(i===0)return this.remember(this.poses[0].state);
+    if(i>0){
+      const a=this.poses[i-1],b=this.poses[i],f=clamp((targetAt-a.receivedAt)/Math.max(1,b.receivedAt-a.receivedAt),0,1),out={...b.state};
+      for(const key of ['s','offset','yaw','direction','speed','slip','steer','rpm','roll','pitch','slide','impact','throttle'] as const)out[key]=a.state[key]+(b.state[key]-a.state[key])*f;
+      out.dents=[...b.state.dents];return this.remember(out);
+    }
+    const last=this.poses.at(-1)!,elapsed=clamp((targetAt-last.receivedAt)/1000,0,maxExtrapolationSeconds);
+    return this.remember(extrapolateRoadState(last.state,elapsed,maxExtrapolationSeconds,maxS,maxOffset));
   }
-  clear(){this.poses=[];this.lastArrival=0;this.lastSampleTick=-Infinity;this.lastSample=undefined;this.interval=3;this.arrivalInterval=50;this.jitter=0;}
+  clear(){this.poses=[];this.lastArrival=0;this.lastAcceptedArrival=0;this.lastAcceptedTick=-Infinity;this.lastSampleTick=-Infinity;this.lastSampleAt=-Infinity;this.lastSample=undefined;this.interval=3;this.arrivalInterval=50;this.jitter=0;}
 }

@@ -73,6 +73,26 @@ test('live peer interpolation advances on render frames between 30 Hz pose packe
   assert.ok(nearZeroFrames<=2,`rendered pose stopped between packets on ${nearZeroFrames}/${activeFrames} frames`);
 });
 
+test('live peer interpolation coasts smoothly through irregular 30 Hz pose arrival times',()=>{
+  const buffer=new PeerPoseBuffer(),base=spawn(),packetInterval=1000/33,delays=[8,52,17,93,11,36,64,20];
+  const arrivals:Array<{at:number;tick:number;state:State}>=[];
+  for(let sentAt=0,tickIndex=0;sentAt<=3000;sentAt+=packetInterval,tickIndex++){
+    if(tickIndex%11===4||tickIndex%17===0)continue;
+    const tick=Math.round(sentAt*60/1000),state={...base,s:sentAt*.02,speed:20,direction:0,offset:0};
+    arrivals.push({at:sentAt+delays[tickIndex%delays.length],tick,state});
+  }
+  arrivals.sort((a,b)=>a.at-b.at);
+  let cursor=0,lastS:number|undefined,zeroRun=0,maxZeroRun=0,reverseFrames=0;
+  for(let now=0;now<=3200;now+=1000/60){
+    while(cursor<arrivals.length&&arrivals[cursor].at<=now){const packet=arrivals[cursor++];buffer.push({tick:packet.tick,receivedAt:packet.at,state:packet.state});}
+    const state=buffer.sampleLive(now,.35,12,1000);if(!state)continue;
+    if(lastS!==undefined&&now>150){const delta=state.s-lastS;if(delta<-.001)reverseFrames++;if(Math.abs(delta)<.005){zeroRun++;maxZeroRun=Math.max(maxZeroRun,zeroRun);}else zeroRun=0;}
+    lastS=state.s;
+  }
+  assert.equal(reverseFrames,0);
+  assert.ok(maxZeroRun<=4,`jitter left the peer frozen for ${maxZeroRun} consecutive frames`);
+});
+
 test('peer pose interpolation stays continuous with jitter, 15% loss and reordered delivery',()=>{
   const buffer=new PeerPoseBuffer(),base=spawn();
   const delays=[8,52,17,93,11,36,64,20];
