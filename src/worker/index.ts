@@ -136,13 +136,14 @@ function clean(value:unknown,max:number){return typeof value==='string'?Array.fr
 function randomCode(){const bytes=crypto.getRandomValues(new Uint8Array(3));return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();}
 function inputFrom(p:Record<string,unknown>):Input{const n=(k:string,min:number,max:number)=>typeof p[k]==='number'&&Number.isFinite(p[k])?clamp(p[k] as number,min,max):0;return{gas:n('gas',0,1),brake:n('brake',0,1),steer:n('steer',-1,1),lights:p.lights!==false,manual:p.manual===true,gearUp:p.gearUp===true,gearDown:p.gearDown===true};}
 async function readStored(db:D1Database,code:string):Promise<Stored|null>{const row=await db.prepare('SELECT revision,data FROM mv_rooms WHERE code=?').bind(code).first<{revision:number;data:string}>();if(!row)return null;try{return {...JSON.parse(row.data) as Stored,revision:row.revision};}catch{return null;}}
-async function readSnapshotStored(member:Member,db:D1Database,code:string,stage:{roomReadRoute?:string;roomReadRegion?:string;roomReadPrimary?:boolean}):Promise<Stored|null>{
+async function readSnapshotStored(member:Member,db:D1Database,code:string,now:number,stage:{roomReadRoute?:string;roomReadRegion?:string;roomReadPrimary?:boolean;roomSnapshotAgeMs?:number}):Promise<Stored|null>{
  if(!db.withSession||member.snapshotSessionDisabled){stage.roomReadRoute='primary';return readStored(db,code);}
  try{
   const session=db.withSession('first-unconstrained');
-  const result=await session.prepare('SELECT revision,data FROM mv_rooms WHERE code=?').bind(code).all<{revision:number;data:string}>();
+  const result=await session.prepare('SELECT revision,data,updated_at FROM mv_rooms WHERE code=?').bind(code).all<{revision:number;data:string;updated_at:number}>();
   stage.roomReadRoute='first-unconstrained';stage.roomReadRegion=result.meta?.served_by_region;stage.roomReadPrimary=result.meta?.served_by_primary;
   const row=result.results[0];if(!row)return null;
+  stage.roomSnapshotAgeMs=Math.max(0,now-row.updated_at);
   try{return {...JSON.parse(row.data) as Stored,revision:row.revision};}catch{return null;}
  }catch(error){
   member.snapshotSessionDisabled=true;stage.roomReadRoute='primary-session-fallback';
@@ -329,7 +330,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database,ctx
      data=cached;
    }else{
      // Guest snapshots may be behind host state in another Worker isolate.
-     data=cached;if(now-member.lastRoomReadAt>=DISTRIBUTED_ROOM_POLL_MS){member.lastRoomReadAt=now;const roomReadStartedAt=performance.now();data=await readSnapshotStored(member,db,cached.model.code,stageMs);stageMs.roomRead=performance.now()-roomReadStartedAt;if(data)stageMs.roomSnapshotAgeMs=Math.max(0,now-data.lastTickAt);}
+     data=cached;if(now-member.lastRoomReadAt>=DISTRIBUTED_ROOM_POLL_MS){member.lastRoomReadAt=now;const roomReadStartedAt=performance.now();data=await readSnapshotStored(member,db,cached.model.code,now,stageMs);stageMs.roomRead=performance.now()-roomReadStartedAt;}
    }
    if(data){room.data=data;room.model=data.model;const serverNow=Date.now();if(hostSimulation&&allPlayersLocal){for(const peer of room.members)send(peer,{type:'room',room:data.model,serverNow,serverWorkMs:peer===member&&typeof msg.echo==='number'?performance.now()-workStartedAt:undefined,serverStagesMs:peer===member&&typeof msg.echo==='number'?stageMs:undefined,echo:peer.lastPulseEcho});}else send(member,{type:'room',room:data.model,serverNow,serverWorkMs:typeof msg.echo==='number'?performance.now()-workStartedAt:undefined,serverStagesMs:typeof msg.echo==='number'?stageMs:undefined,echo:typeof msg.echo==='number'&&Number.isFinite(msg.echo)?msg.echo:undefined});const polls:Promise<void>[]=[];if(now-member.lastEventPollAt>=2500){member.lastEventPollAt=now;polls.push(deliverEvents(member,db,room.model.code));}if(now-member.lastSignalPollAt>=1500){member.lastSignalPollAt=now;polls.push(deliverSignals(member,db,room.model.code));}await Promise.all(polls);}
   }finally{
