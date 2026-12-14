@@ -28,7 +28,7 @@ jobs:
         env:
           GITHUB_PAGES: 'true'
           VITE_ONLINE_ENABLED: ${{ vars.VITE_ONLINE_ENABLED || 'false' }}
-          VITE_RACE_SERVER_URL: ${{ vars.VITE_RACE_SERVER_URL || '' }}
+          VITE_RACE_SERVER_URL: wss://midnight-viaduct-room.ztmx7kbmg6.workers.dev/race
       - run: node scripts/pages-maintenance.mjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

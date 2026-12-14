@@ -154,7 +154,7 @@ GitHub Pages にシングルプレイ版を公開します。`main` への push 
 
 ローカルNode.jsサーバーは開発用にルーム内のSDP/ICEシグナリング中継を備えます（本番Worker/D1の保存・配送特性は再現しません）。低FPSでWebRTCを含む試験は `VITE_RACE_SERVER_URL=ws://127.0.0.1:5173/race npm run dev` で起動してから `TEST_URL=http://127.0.0.1:5173 TEST_RAF_THROTTLE_MS=80 TEST_REQUIRE_CADENCE=1 npm run test:webrtc` を実行します。WebRTCを使わずPhysics Worker入力だけを検査するときは `TEST_ALLOW_NO_RTC=1` を追加します。
 
-GitHub PagesのActions変数は `VITE_ONLINE_ENABLED=true` と `VITE_RACE_SERVER_URL` に上記WebSocket URLを設定します。設定後に「Deploy to GitHub Pages」を再実行します。サイトのWorkerソースは `.openai/hosting.json` と `src/worker/index.ts` を参照してください。
+GitHub Pagesの本番レース通信先は `.github/workflows/pages.yml` で `wss://midnight-viaduct-room.ztmx7kbmg6.workers.dev/race` に固定しています。常設Workerは `wrangler.online.toml` と `src/worker/index.ts`、APAC配置のD1 `midnight-viaduct-fast` を使用します。D1は読み取りレプリカを有効化し、Workerの `/health` が `d1Read.region`・`primary`・`durationMs` を返します。デプロイ後は `https://midnight-viaduct-room.ztmx7kbmg6.workers.dev/health` を確認してください。ChatGPT Sites版の旧Workerは `.openai/hosting.json` で別管理しています。
 
 ### 一時オンラインURL
 

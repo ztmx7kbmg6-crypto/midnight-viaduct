@@ -36,8 +36,11 @@ export default {async fetch(request:Request,env:Env,ctx?:ExecutionContext):Promi
   if(url.pathname==='/health'){
     await ensureSchema(env.DB);
     await reapRooms(env.DB);
-    const row=await env.DB.prepare('SELECT COUNT(*) AS count FROM mv_rooms').first<{count:number}>();
-    return Response.json({ok:true,rooms:row?.count??0,transport:'websocket',state:'d1'});
+    const readStartedAt=performance.now();
+    const readRoute=env.DB.withSession?'first-unconstrained':'primary';
+    const reader=env.DB.withSession?.('first-unconstrained')??env.DB;
+    const result=await reader.prepare('SELECT COUNT(*) AS count FROM mv_rooms').all<{count:number}>();
+    return Response.json({ok:true,rooms:result.results[0]?.count??0,transport:'websocket',state:'d1',d1Read:{route:readRoute,region:result.meta?.served_by_region??null,primary:result.meta?.served_by_primary??null,durationMs:Math.round((performance.now()-readStartedAt)*10)/10}});
   }
   if(url.pathname!=='/race')return new Response('Midnight Viaduct online room server',{status:200,headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}});
   await ensureSchema(env.DB);

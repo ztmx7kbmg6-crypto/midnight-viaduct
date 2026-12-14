@@ -1,0 +1,10 @@
+name = "midnight-viaduct-room"
+main = "src/worker/index.ts"
+compatibility_date = "2026-12-14"
+workers_dev = true
+preview_urls = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "midnight-viaduct-fast"
+database_id = "f760edb9-280d-45a2-a7e3-b40864ec2979"
