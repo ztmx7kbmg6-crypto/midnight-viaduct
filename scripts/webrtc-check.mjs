@@ -57,13 +57,8 @@ try{
   if(!allowNoRtc)await Promise.all(pages.map(page=>page.waitForFunction(()=>window.__rtc?.states.includes('open'),null,{polling:100,timeout:25000})));
   if(forcedReconnect){
     assert.ok(!allowNoRtc,'forced RTC reconnect requires WebRTC');
-    await Promise.all(pages.map(page=>page.evaluate(()=>{
-      const pc=window.__rtc.connections[0];if(!pc)throw new Error('no initial peer connection');
-      let prototype=Object.getPrototypeOf(pc),descriptor;while(prototype&&!descriptor){descriptor=Object.getOwnPropertyDescriptor(prototype,'connectionState');prototype=Object.getPrototypeOf(prototype);}
-      if(!descriptor?.get)throw new Error('connectionState getter unavailable');
-      Object.defineProperty(pc,'connectionState',{configurable:true,get:()=> 'failed'});pc.dispatchEvent(new Event('connectionstatechange'));
-    })));
-    await Promise.all(pages.map(page=>page.waitForFunction(()=>window.__rtc.connections.length>=2&&window.__rtc.states.filter(state=>state==='open').length>=2,null,{polling:100,timeout:25000})));
+    await Promise.all(pages.map(page=>page.evaluate(()=>{const pc=window.__rtc.connections[0];if(!pc)throw new Error('no initial peer connection');pc.close();pc.dispatchEvent(new Event('connectionstatechange'));})));
+    await Promise.all(pages.map(page=>page.waitForFunction(()=>window.__rtc.connections.length>=2&&window.__rtc.states.includes('closed')&&window.__rtc.states.filter(state=>state==='open').length>=2,null,{polling:100,timeout:25000})));
   }
   await host.locator('#start-room').click();
   await Promise.all(pages.map(page=>page.waitForFunction(()=>document.body.classList.contains('driving'),null,{polling:100,timeout:15000})));
