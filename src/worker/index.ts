@@ -236,6 +236,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
    const now=Date.now();if(member.pulsePending||now-member.lastSyncAt<90)return;member.lastSyncAt=now;member.pulsePending=true;
   try{
    const workStartedAt=performance.now();
+   const stageMs={inputFlush:0,frameRead:0,roomWrite:0};
    const cached=room.data;
    const phase=cached.model.phase;
    const lifecycle=['preparing','syncing','arming'].includes(phase);
@@ -244,13 +245,19 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
    const shouldAdvance=lifecycle||startDue||hostSimulation;
    let data:Stored|null=cached;
    if(hostSimulation){
+     let stageStartedAt=performance.now();
      await flushInputWrites(cached.model.code);
+     stageMs.inputFlush=performance.now()-stageStartedAt;
+     stageStartedAt=performance.now();
      const frames=await readInputFrames(db,cached.model.code);
+     stageMs.frameRead=performance.now()-stageStartedAt;
      const next=structuredClone(cached);
      advance(next,now,frames,true);
      if(next.model.tick!==cached.model.tick||next.model.phase!==cached.model.phase||next.model.players.some((player,index)=>player.ack!==cached.model.players[index]?.ack)){
+       stageStartedAt=performance.now();
        if(await commitStored(db,cached,next)){next.revision=cached.revision+1;data=next;}
        else data=await mutate(db,cached.model.code,d=>advance(d,now,frames,d.model.host===member.id));
+       stageMs.roomWrite=performance.now()-stageStartedAt;
      }
    }else if(shouldAdvance){
      data=await mutate(db,cached.model.code,d=>advance(d,now,{},d.model.host===member.id));
@@ -258,7 +265,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
      // Guest snapshots may be behind the room cache in another Worker isolate.
      data=await readStored(db,cached.model.code);
    }
-   if(data){room.data=data;room.model=data.model;send(member,{type:'room',room:data.model,serverNow:Date.now(),serverWorkMs:typeof msg.echo==='number'?performance.now()-workStartedAt:undefined,echo:typeof msg.echo==='number'&&Number.isFinite(msg.echo)?msg.echo:undefined});await deliverEvents(member,db,room.model.code);if(now-member.lastSignalPollAt>=100){member.lastSignalPollAt=now;await deliverSignals(member,db,room.model.code);}}
+   if(data){room.data=data;room.model=data.model;send(member,{type:'room',room:data.model,serverNow:Date.now(),serverWorkMs:typeof msg.echo==='number'?performance.now()-workStartedAt:undefined,serverStagesMs:typeof msg.echo==='number'?stageMs:undefined,echo:typeof msg.echo==='number'&&Number.isFinite(msg.echo)?msg.echo:undefined});await deliverEvents(member,db,room.model.code);if(now-member.lastSignalPollAt>=100){member.lastSignalPollAt=now;await deliverSignals(member,db,room.model.code);}}
   }finally{member.pulsePending=false;}return;
  }
  const latest=await readStored(db,room.model.code);if(!latest)return fail(member,'ルームが終了しました。');
