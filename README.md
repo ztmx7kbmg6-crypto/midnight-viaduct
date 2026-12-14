@@ -134,14 +134,14 @@ GitHub Pages にシングルプレイ版を公開します。`main` への push 
 
 ### 常設オンライン版
 
-オンライン対戦はCloudflare Sites WorkerとD1を使用し、1ルーム最大5人で動作します。Workerはルーム、入力、接触、順位、結果の唯一の権威です。WebRTC DataChannelは接続できたピアの姿勢描画だけを補助し、順不同・再送なしの36バイト姿勢を20Hzで送ります。SDP/ICEだけをWorker/D1で中継し、姿勢自体を直接送信します。シグナリング行は最大100ms間隔で回収し、定常時のD1読み出しを抑えます。ネットワークpulse、姿勢送信、RTT probeは描画フレームとは独立した16ms timerで実行し、物理予測は固定tickで描画側のaccumulatorにより更新します。相手車はジッタ適応バッファで補間し、欠落時の外挿は75msまでです。DataChannel ping/pongとWorker pulse応答時間（Worker/D1処理を含む）は直近10サンプルの低位20パーセンタイルで比較し、単発のスケジューリング遅延を抑えます。タブが非表示・フォーカス外、P2P測定が3.5秒以上古い、またはP2Pが1.2倍より遅い場合は従来WebSocketスナップショットで描画します。ICEの選択候補ペア統計も補助測定に使います。ICE失敗、WebRTC非対応、TURN必須のNATではWebSocketへ自動フォールバックします。接続確認は `curl -fsS https://midnight-viaduct-online.satinydock256.chatgpt.site/health` で行えます。
+オンライン対戦はCloudflare Sites WorkerとD1を使用し、1ルーム最大5人で動作します。Workerはルーム、入力、接触、順位、結果の唯一の権威です。WebRTC DataChannelは接続できたピアの姿勢描画だけを補助し、順不同・再送なしの36バイト姿勢を20Hzで送ります。SDP/ICEだけをWorker/D1で中継し、姿勢自体を直接送信します。シグナリング行は最大100ms間隔で回収し、定常時のD1読み出しを抑えます。ネットワークpulse、姿勢送信、RTT probeは描画フレームとは独立した16ms timerでスケジュールします。物理予測は固定tickで描画側のaccumulatorにより更新します。長い同期レンダリングでメインスレッド自体が止まるとtimerも遅れるため、最低画質・低FPS端末での実効周期は継続測定が必要です。相手車はジッタ適応バッファで補間し、欠落時の外挿は75msまでです。DataChannel ping/pongとWorker pulse応答時間（Worker/D1処理を含む）は直近10サンプルの低位20パーセンタイルで比較し、単発のスケジューリング遅延を抑えます。タブが非表示・フォーカス外、P2P測定が3.5秒以上古い、またはP2Pが1.2倍より遅い場合は従来WebSocketスナップショットで描画します。ICEの選択候補ペア統計も補助測定に使います。ICE失敗、WebRTC非対応、TURN必須のNATではWebSocketへ自動フォールバックします。接続確認は `curl -fsS https://midnight-viaduct-online.satinydock256.chatgpt.site/health` で行えます。
 
 既定ではSTUNによる直接接続を試します。TURNが必要な環境ではビルド時に `VITE_RTC_ICE_SERVERS` を `[{"urls":"turn:turn.example.net:3478","username":"...","credential":"..."}]` のJSON配列として設定してください。TURN資格情報を公開Webアプリに固定埋め込みすると第三者に利用されるため、本番では短時間有効な認証情報を発行する仕組みを用意してください。遠距離ではP2PのRTTがWorker経由より悪化する場合があるので、常に実測値の良い表示経路を選びます。物理状態や衝突をクライアント送信値で確定することはありません。
 
 **公開ゲーム:** https://ztmx7kbmg6-crypto.github.io/midnight-viaduct/<br>
 **オンラインサーバー:** `wss://midnight-viaduct-online.satinydock256.chatgpt.site/race`
 
-公開Workerとの2ブラウザ通信診断は `npm run test:webrtc` で実行できます。描画を80ms間隔へ落としてネットワーク周期の独立性も確認する場合は `TEST_RAF_THROTTLE_MS=80 npm run test:webrtc` を使います。Pagesの許可Originから実行してください。診断値はアプリ応答時間であり、別回線・実機GPUの性能測定とは区別します。
+公開Workerとの2ブラウザ通信診断は `npm run test:webrtc` で実行できます。描画を80ms間隔へ落としてネットワーク周期を診断する場合は `TEST_RAF_THROTTLE_MS=80 npm run test:webrtc` を使います。近20Hz周期を必須にする場合は `TEST_REQUIRE_CADENCE=1` も付けます。Pagesの許可Originから実行してください。診断値はアプリ応答時間であり、別回線・実機GPUの性能測定とは区別します。
 
 GitHub PagesのActions変数は `VITE_ONLINE_ENABLED=true` と `VITE_RACE_SERVER_URL` に上記WebSocket URLを設定します。設定後に「Deploy to GitHub Pages」を再実行します。サイトのWorkerソースは `.openai/hosting.json` と `src/worker/index.ts` を参照してください。
 
