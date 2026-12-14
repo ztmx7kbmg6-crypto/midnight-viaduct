@@ -84,8 +84,12 @@ export class DrivingAudio {
     try{resumed=ctx.state==='running'?Promise.resolve():ctx.resume();}
     catch(error){resumed=Promise.reject(error);}
     this.loading??=this.loadEngines();
-    const promise=Promise.all([resumed,this.loading]).then(()=>{
+    // Start the synth bed as soon as the context resumes; remote engine samples
+    // decode in parallel and must not hold the master bus at zero on mobile.
+    const audible=resumed.then(()=>{
       if(generation===this.generation&&this.enabled)this.master!.gain.setTargetAtTime(.82,ctx.currentTime,.12);
+    });
+    const promise=Promise.all([audible,this.loading]).then(()=>{
       return this.enabled;
     }).catch(error=>{
       if(generation===this.generation){this.enabled=false;this.generation++;this.master?.gain.setTargetAtTime(0,ctx.currentTime,.04);}

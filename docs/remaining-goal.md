@@ -28,7 +28,7 @@
 - 車→AT/MT→コース→時間帯の選択順と遅延レンダラー読み込み。車は静止画像ではなく、実際の異なるGLBモデルを真横から表示する。GLB読込後の空表示を修正し、ローカルPlaywright画面で選択車モデルの描画を確認。
 - レース開始操作は初期化中にロックし、「開始中…」と表示する。
 - メニューと走行のBGM、複数レイヤーのエンジン／ターボ音に加え、CC0の実車排気音をスロットル入力時のトランジェント音として追加。ブラウザの自動再生制限により音声はユーザー操作後に再生。
-- 2026-12-14モバイル音声起動修正: PC Chromeでは鳴る一方モバイルで無音との報告を受け、AudioContextの生成・resumeを最初のpointer/key gesture内で同期的に呼ぶ。再生を目的とする`navigator.audioSession.type='playback'`を対応ブラウザで設定し、未対応時は標準出力経路へfallback。初期UI/状態はON、初回サウンドボタン押下でOFF、再押下でON。以前の「ボタン上でunlock→そのままtoggleして即OFF」の競合を除去。`npm run test:audio`でON/OFF遷移、destination手前のRMS 0.0251→muted 0.00046、playbackセッション設定を確認。PC ChromeのWeb Audioグラフ試験であり、実機スピーカー経路の聴感は未確認。
+- 2026-12-14モバイル音声起動修正: PC Chromeでは鳴る一方モバイルで無音との報告を受け、AudioContextの生成・resumeを最初のpointer/key gesture内で同期的に呼ぶ。再生を目的とする`navigator.audioSession.type='playback'`を対応ブラウザで設定し、未対応時は標準出力経路へfallback。初期UI/状態はON、初回サウンドボタン押下でOFF、再押下でON。以前の「ボタン上でunlock→そのままtoggleして即OFF」の競合を除去。AudioContextのresume直後に合成BGMを出し、リモート音源の取得・decodeを待って無音になる時間をなくす。`npm run test:audio`でON/OFF遷移、destination手前のRMS約0.024→muted約0.00055、playbackセッション設定を確認。PC ChromeのWeb Audioグラフ試験であり、実機スピーカー経路の聴感は未確認。
 - 20コース、曲率に応じた速度制約と車両運動、AI交通。ユニット試験21件が通過。
 - 常設Worker: https://midnight-viaduct-online.satinydock256.chatgpt.site/health （2026-12-14 health応答 `ok:true`、WebSocket、D1）。公開Web: https://ztmx7kbmg6-crypto.github.io/midnight-viaduct/ 。
 
