@@ -28,7 +28,7 @@ try{
     await page.locator('#setup-launch').tap();
     assert.equal((await compactVehicle).status(),200,`${device.name}: minimum G500 LOD should load`);
     const gas=page.locator('#touch [data-key="gas"]');
-    const left=page.locator('#touch [data-key="left"]');
+    const steering=page.locator('#steering-pad');
     await gas.waitFor({state:'visible'});
     await page.waitForFunction(()=>document.getElementById('count')?.textContent==='',null,{timeout:15000});
     assert.ok(await page.locator('#mirror').isVisible(),`${device.name}: rear-view mirror should be visible`);
@@ -46,17 +46,20 @@ try{
     const touchHold=async(locator,id,duration)=>{
       const box=await locator.boundingBox();
       assert.ok(box,`${device.name}: touch target has a visible box`);
-      const x=box.x+box.width/2,y=box.y+box.height/2;
+      const x=box.x+box.width*(locator===gas?0.5:0.82),y=box.y+box.height/2;
       await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id,radiusX:3,radiusY:3,force:1}]});
-      await page.waitForFunction(selector=>document.querySelector(selector)?.classList.contains('pressed'),locator===gas?'#touch [data-key="gas"]':'#touch [data-key="left"]');
+      await page.waitForFunction(selector=>document.querySelector(selector)?.classList.contains('pressed'),locator===gas?'#touch [data-key="gas"]':'#steering-pad');
       await page.waitForTimeout(duration);
+      const steeringValue=locator===gas?undefined:Number(await locator.getAttribute('aria-valuenow'));
       await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-      await page.waitForFunction(selector=>!document.querySelector(selector)?.classList.contains('pressed'),locator===gas?'#touch [data-key="gas"]':'#touch [data-key="left"]');
+      await page.waitForFunction(selector=>!document.querySelector(selector)?.classList.contains('pressed'),locator===gas?'#touch [data-key="gas"]':'#steering-pad');
+      return steeringValue;
     };
     await touchHold(gas,8,6500);
     const speedKmh=Number(await page.locator('#speed').textContent());
     assert.ok(speedKmh>150,`${device.name}: mobile high-speed input should exceed 150 km/h, measured ${speedKmh}`);
-    await touchHold(left,8,160);
+    const steerDuring=await touchHold(steering,8,160);
+    assert.ok(steerDuring>20,`${device.name}: horizontal steering slider should produce a continuous right input`);
     const frameStats=await page.evaluate(async()=>{
       const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
       for(let i=0;i<12;i++)await frame();

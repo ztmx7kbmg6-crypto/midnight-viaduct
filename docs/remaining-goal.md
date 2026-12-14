@@ -34,6 +34,8 @@
 
 ## 公開・自動検証
 
+- 2026-12-14 ガードレール／操舵の再調整: レール接触時の速度低下を1.1秒ごとに一度だけ3.8m/s（約13.7km/h）へ制限し、連続擦過で毎tick減速しないよう変更。衝突後も進行角・ヨーを維持し、道路内へ0.045〜0.10radだけ軽く戻す。操舵最大角を連続入力として扱い、低速ほど大きく高速ほど滑らかに小さくする曲線へ変更。道路の4〜20m先から曲率半径を見積もり、カーブ方向へ切っている時のみ最大12%補助し、入力ゼロでは自動操舵しない。タッチの左右ボタンを中央ニュートラルの横スライダーへ置換。`npm test` 37/37、`npm run check`、`npm run build`成功。`npm run test:mobile`はphone landscape 195km/h/56fps、tablet landscape 193km/h/36fpsで操舵スライダー入力と横向きUIを通過（SwiftShader模擬環境）。`npm run test:worker-input`でオンライン入力解除を再確認。実端末の手触りは未確認。ブラウザ総合試験は再実行中。
+
 - GitHub公開コミット `fdc2926`。Pages Action 49187734842 成功。常設Sites Worker version 18もデプロイ成功。公開URLでGLB側面表示、夜間路面照射、開始中のdisabled／文言を確認。
 - 追加の排気音レイヤーはSoundzaの “Supercar Engine Rev” CC0素材からプレビュー音源を使用（`public/audio/supercar_exhaust_rev.mp3`）。出典・権利情報をクレジットへ掲載。スロットル立ち上がりでRPM連動のピッチ／フィルタをかけた短い排気トランジェントとして再生。`npm run test:browser` は音声ファイルのHTTP 200読込も含め成功。
 - `npm run build:site` 成功（大きなVendorチャンク警告あり）。今回の姿勢codec／ジッタバッファ追加後は `npm test` 25/25、`npm run check` と `npm run build:site` が成功。

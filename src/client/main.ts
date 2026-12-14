@@ -620,7 +620,7 @@ function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:
   lastPhase=room.phase;
 }
 const keys=new Set<string>(), touch=new Map<number,string>();
-let pendingGearUp=false,pendingGearDown=false,padGearUp=false,padGearDown=false;
+let pendingGearUp=false,pendingGearDown=false,padGearUp=false,padGearDown=false,touchSteer=0;
 const bound=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyX','KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','KeyC','KeyP','Escape','Enter'];
 window.addEventListener('keydown',e=>{
   if(mode==='menu'||roomDialog.open||resultsDialog.open||info.open||!bound.includes(e.code))return;
@@ -643,7 +643,8 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('keyup',e=>{keys.delete(e.code);if(mode==='solo')sendSoloInput();});
 function clearControls(){
-  keys.clear();touch.clear();pendingGearUp=pendingGearDown=false;padGearUp=padGearDown=false;
+  keys.clear();touch.clear();touchSteer=0;pendingGearUp=pendingGearDown=false;padGearUp=padGearDown=false;
+  const pad=el<HTMLElement>('steering-pad');pad.style.setProperty('--steer','0%');pad.setAttribute('aria-valuenow','0');
   document.querySelectorAll('#hud .pressed').forEach(b=>b.classList.remove('pressed'));
   if(mode==='solo')sendSoloInput();
 }
@@ -654,6 +655,20 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){clearContr
 document.addEventListener('selectstart',event=>{if(matchMedia('(pointer:coarse)').matches)event.preventDefault();});
 window.addEventListener('dblclick',event=>{if(matchMedia('(pointer:coarse)').matches)event.preventDefault();},{passive:false});
 window.addEventListener('gesturestart',event=>{if(matchMedia('(pointer:coarse)').matches)event.preventDefault();},{passive:false});
+const steeringPad=el<HTMLElement>('steering-pad');
+function updateTouchSteering(event:PointerEvent){
+  const bounds=steeringPad.getBoundingClientRect();
+  touchSteer=clamp((event.clientX-bounds.left)/bounds.width*2-1,-1,1);
+  steeringPad.style.setProperty('--steer',`${touchSteer*42}%`);
+  steeringPad.setAttribute('aria-valuenow',String(Math.round(touchSteer*100)));
+  if(mode==='solo')sendSoloInput();
+}
+steeringPad.onpointerdown=event=>{event.preventDefault();steeringPad.setPointerCapture(event.pointerId);steeringPad.classList.add('pressed');updateTouchSteering(event);};
+steeringPad.onpointermove=event=>{if(steeringPad.hasPointerCapture(event.pointerId))updateTouchSteering(event);};
+const releaseSteering=()=>{touchSteer=0;steeringPad.classList.remove('pressed');steeringPad.style.setProperty('--steer','0%');steeringPad.setAttribute('aria-valuenow','0');if(mode==='solo')sendSoloInput();};
+steeringPad.onpointerup=releaseSteering;steeringPad.onpointercancel=releaseSteering;steeringPad.onlostpointercapture=releaseSteering;
+steeringPad.onkeydown=event=>{if(event.key==='ArrowLeft'||event.key==='ArrowRight'){event.preventDefault();steeringPad.classList.add('pressed');touchSteer=event.key==='ArrowLeft'?-1:1;steeringPad.style.setProperty('--steer',`${touchSteer*42}%`);steeringPad.setAttribute('aria-valuenow',String(touchSteer*100));if(mode==='solo')sendSoloInput();}};
+steeringPad.onkeyup=event=>{if(event.key==='ArrowLeft'||event.key==='ArrowRight')releaseSteering();};
 for(const button of document.querySelectorAll<HTMLButtonElement>('#touch button,#gear-controls button')){
   const release=(pointerId:number)=>{
     touch.delete(pointerId);
@@ -687,7 +702,7 @@ function readInput():Input{
   pendingGearUp=pendingGearDown=false;padGearUp=upNow;padGearDown=downNow;
   return {gas:Math.max(pedal,pad?.buttons[7]?.value??0),
     brake:Math.max(Number(held('brake','KeyS','ArrowDown')),pad?.buttons[6]?.value??0),
-    steer:Number(held('left','KeyA','ArrowLeft'))-Number(held('right','KeyD','ArrowRight'))||stick,
+    steer:clamp(touchSteer+Number(held('left','KeyA','ArrowLeft'))-Number(held('right','KeyD','ArrowRight'))+stick,-1,1),
     lights:true,
     manual:transmission.value==='manual',gearUp:transmission.value==='manual'&&gearUp,gearDown:transmission.value==='manual'&&gearDown};
 }

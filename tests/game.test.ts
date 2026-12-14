@@ -372,6 +372,27 @@ test('neutral steering preserves world heading and crosses the curved road edge'
   assert.fail('unsteered car should reach a barrier');
 });
 
+test('analog wheel angle is continuous and progressively tighter steering lock is available at low speed',()=>{
+  assert.ok(wheelAngle(.25,20)>0&&wheelAngle(.25,20)<wheelAngle(.5,20));
+  assert.ok(wheelAngle(1,8)>wheelAngle(1,65),'slow corners should have more available steering lock');
+  assert.equal(wheelAngle(0,30),0,'centered steering must remain exactly straight');
+});
+
+test('guardrail contact sheds only one modest speed step and nudges the car away without straightening it',()=>{
+  const track=tracks.get('b')!;
+  const v={...spawn(),speed:40,offset:track.route.width/2-.7,direction:.36,yaw:.30};
+  const initialSpeed=v.speed,initialDirection=v.direction;
+  simulate(v,neutral,track,cars[0],1);
+  const loss=initialSpeed-v.speed;
+  assert.ok(loss>3.7&&loss<4.4,`a rail touch should lose roughly 14 km/h once, got ${loss*3.6} km/h`);
+  assert.ok(v.direction<initialDirection-.04,'the rebound should point gently back toward the road');
+  assert.ok(v.direction>.15,'contact must not force the car to face straight down the road');
+  const afterFirst=v.speed;
+  for(let tick=2;tick<20;tick++)simulate(v,neutral,track,cars[0],tick);
+  assert.ok(afterFirst-v.speed<.6,'continuous rail contact must not drain speed every simulation frame');
+  assert.ok(Math.abs(v.offset)<=track.route.width/2-1);
+});
+
 test('arcade grip carries overspeed hairpins at 144 km/h and flowing bends at 173 km/h on dry and wet roads',()=>{
   const r=40;
   const t=makeTrack({...tracks.get('b')!.route,origin:[0,0],anchors:Array.from({length:65},(_,i)=>{

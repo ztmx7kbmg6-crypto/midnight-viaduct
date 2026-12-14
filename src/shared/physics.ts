@@ -5,7 +5,7 @@ const SHIFT_SPEEDS=[0,53,92,133,179,234,294,380];
 const ARCADE_HANDLING={
   lateralAcceleration:33,wetGrip:.94,driftGripLoss:.1,
   slideBuildRate:9.2,slideRecoveryRate:2.8,driftYawGain:.76,driftYawResponse:3.8,
-  downforceGain:1.25,steeringLockNumerator:14,steeringResponse:.22,
+  downforceGain:1.25,steeringResponse:.22,railImpactLoss:3.8,railCooldown:1.1,
 };
 export const cars = [
   { id:'ray', name:'Aster RZ', type:'RWD · TWIN TURBO', color:0xff641f, top:91, power:8.3, grip:1.04 },
@@ -43,12 +43,12 @@ export const neutral: Input = { gas:0,brake:0,steer:0,lights:true,manual:false,g
 export interface State {
   direction:number; s:number; offset:number; speed:number; slip:number; yaw:number; steer:number; rpm:number; gear:number;
   braking:boolean; lights:boolean; pitch:number; roll:number; heave:number;
-  bounce:number; impact:number; panel:number; damage:number; dents:[number,number,number,number]; heat:number; slide:number; throttle:number; shiftCooldown:number; finish:number;
+  bounce:number; impact:number; railCooldown:number; panel:number; damage:number; dents:[number,number,number,number]; heat:number; slide:number; throttle:number; shiftCooldown:number; finish:number;
 }
 export const clamp = (n:number,min:number,max:number) => Math.max(min,Math.min(max,n));
 export function spawn(slot=0): State {
   return {direction:0,s:25-Math.floor(slot/2)*6,offset:slot%2 ? 2.2 : -2.2,speed:0,slip:0,yaw:0,steer:0,rpm:950,gear:1,
-    braking:false,lights:true,pitch:0,roll:0,heave:0,bounce:0,impact:0,panel:2,damage:0,dents:[0,0,0,0],heat:0,slide:0,throttle:0,shiftCooldown:0,finish:0};
+    braking:false,lights:true,pitch:0,roll:0,heave:0,bounce:0,impact:0,railCooldown:0,panel:2,damage:0,dents:[0,0,0,0],heat:0,slide:0,throttle:0,shiftCooldown:0,finish:0};
 }
 
 export const finishDistance = (track:Track) => track.length - (track.closed ? 0 : 12);
@@ -57,6 +57,7 @@ export function simulate(v:State,input:Input,track:Track,car:Car,tick:number,wet
   const p = track.at(v.s);
   const speedBefore = v.speed;
   const steering = input.steer;
+  v.railCooldown=Math.max(0,v.railCooldown-STEP);
   v.steer += (steering-v.steer) * (steering===0?.36:ARCADE_HANDLING.steeringResponse);
   const gas = v.finish ? Math.min(input.gas,0.25) : input.gas;
   v.shiftCooldown=Math.max(0,v.shiftCooldown-STEP);
@@ -111,7 +112,14 @@ export function simulate(v:State,input:Input,track:Track,car:Car,tick:number,wet
   // disconnected. Wet grip remains a meaningful, but recoverable, reduction.
   const grip=ARCADE_HANDLING.lateralAcceleration*car.grip*downforce*load
     *(wet?ARCADE_HANDLING.wetGrip:1)*(1-ARCADE_HANDLING.driftGripLoss*v.slide);
-  const requested=v.speed*Math.tan(wheelAngle(v.steer,v.speed))/2.67;
+  // Read curvature ahead as road-frame yaw per metre. The small feed-forward
+  // only amplifies an input already pointing into that bend; neutral steering
+  // remains neutral, so the car never follows a curve by itself.
+  const curveStart=track.at(v.s+4).heading,curveEnd=track.at(v.s+20).heading;
+  const curveRadius=1/Math.max(.0001,Math.abs(angleDifference(curveStart,curveEnd))/16);
+  const curveAssist=clamp(3.2/curveRadius,0,.12);
+  const steeringIntoCurve=Math.sign(v.steer)===Math.sign(angleDifference(curveStart,curveEnd))?curveAssist:0;
+  const requested=v.speed*Math.tan(wheelAngle(v.steer*(1+steeringIntoCurve),v.speed))/2.67;
   const limit=grip/Math.max(2,v.speed);
   const rate=limit*Math.tanh(requested/limit);
   const heading=v.direction+rate*STEP;
@@ -132,12 +140,18 @@ export function simulate(v:State,input:Input,track:Track,car:Car,tick:number,wet
   if(Math.abs(v.offset)>edge || Math.abs(v.direction)>1.45){
     const side=Math.sign(Math.abs(v.offset)>edge?v.offset:v.direction);
     const force=clamp(Math.abs(v.slip)/13,0,1);
-    v.impact=Math.max(v.impact,force);
-    dent(v,side<0?0:1,force*.065);
-    v.speed*=Math.max(.16,Math.cos(v.direction)*(.973-.33*force));
+    // A rail scrape should keep momentum. Apply one modest impact loss on
+    // first contact, then let the cooldown prevent per-frame speed draining.
+    if(v.railCooldown<=0){
+      v.impact=Math.max(v.impact,force);
+      dent(v,side<0?0:1,force*.065);
+      v.speed=Math.max(0,v.speed-ARCADE_HANDLING.railImpactLoss);
+      v.railCooldown=ARCADE_HANDLING.railCooldown;
+      const rebound=clamp(.045+force*.055,.045,.10);
+      v.direction-=side*rebound;
+      v.yaw-=side*rebound*.32;
+    }
     v.offset=clamp(v.offset,-edge,edge);
-    v.direction=-side*Math.min(.21,Math.abs(v.direction)*.31);
-    v.yaw=v.direction;
     v.slip=Math.sin(v.direction)*v.speed;
   }
   const progressLimit = finishDistance(track);
@@ -170,10 +184,11 @@ export function pose(v:State,track:Track) {
 }
 
 export function wheelAngle(command:number,speed:number){
-  // Steering lock tapers approximately with speed, rather than speed squared.
-  // The old curve reduced wheel angle to <0.01 rad at highway speeds, so even
-  // full steering could not request a useful corner before the tire limit.
-  return command*Math.min(.58,ARCADE_HANDLING.steeringLockNumerator/(Math.max(0,speed)+8));
+  const speedMps=Math.max(0,speed);
+  // Linear mobile/keyboard input controls wheel angle continuously. Available
+  // lock tapers smoothly at speed to avoid a twitchy high-speed response.
+  const lock=.52*(.22+.78*Math.exp(-speedMps/55));
+  return clamp(command,-1,1)*lock;
 }
 
 const profiles=new WeakMap<Track,Float32Array>();

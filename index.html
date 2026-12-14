@@ -35,7 +35,7 @@
         <div class="map"><canvas id="map" width="208" height="155" aria-label="コースとライバルの現在位置"></canvas><div class="progress"><i id="progress"></i></div></div>
         <div id="count" role="status"></div>
         <div class="dash"><div id="dial" class="dial"><span class="dial-rim"></span><div class="ticks"></div><div id="needle"></div><div class="dash-data"><b id="speed">000</b><small>KM/H</small></div></div><div class="gear"><b id="gear">1</b><small id="transmission-label" aria-label="Automatic transmission" title="Automatic transmission">AT</small><div id="gear-controls" hidden><button data-key="shiftDown" data-pulse aria-label="シフトダウン">−</button><button data-key="shiftUp" data-pulse aria-label="シフトアップ">＋</button></div></div></div>
-        <div id="touch" aria-label="タッチ操作"><div class="touch-steering"><button data-key="left" aria-label="左">◀</button><button data-key="right" aria-label="右">▶</button></div><div class="touch-driving"><button data-key="brake" aria-label="ブレーキ">↓</button><button data-key="gas" aria-label="アクセル">↑</button></div></div>
+        <div id="touch" aria-label="タッチ操作"><div id="steering-pad" role="slider" aria-label="ステアリング" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" tabindex="0"><i></i><b>STEER</b></div><div class="touch-driving"><button data-key="brake" aria-label="ブレーキ">↓</button><button data-key="gas" aria-label="アクセル">↑</button></div></div>
         <div id="keyboard">WASD / 矢印 操作 <i></i> ドリフト AUTO <i></i> Q/E 変速 <i></i> C カメラ</div>
       </div>
       <div id="notice" role="status" hidden></div>
