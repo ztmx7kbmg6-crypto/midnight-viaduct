@@ -40,6 +40,7 @@ try{
     await p.goto(url+'/?quality=low',{waitUntil:'networkidle'});
     await p.click('.route[data-id="b"]');
     await p.click('#online-tab');
+    await p.click('#setup-launch');
     await p.fill('#driver','Witness'+index);
     await p.fill('#code',room.code);
     await p.click('#join');
