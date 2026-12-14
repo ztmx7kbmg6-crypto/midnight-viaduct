@@ -7,14 +7,15 @@ import { STEP, cars, clamp, finishDistance, spawn, steeringInput, stepButtonStee
 import { ARM_TIMEOUT_MS, PREPARE_TIMEOUT_MS, SOLO_START_LEAD_MS, SYNC_TIMEOUT_MS, countdownLabel, epochToPerformanceStart, scheduleRaceStartAt } from '../shared/race-clock.js';
 import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,peerRetryDelayMs,PeerPoseBuffer,RemoteRenderContinuity,RemoteSnapshotBuffer,RttWindow,shouldUsePeerPose} from './netcode.js';
 
-type RemoteRenderDiagnostic={frames:number;activeFrames:number;stalledFrames:number;reverseFrames:number;forwardMeters:number;maxGapMs:number;peerFrames:number;websocketFrames:number;lastAt:number;lastS:number;gaps:number[];peerFallbacks:Record<string,number>};
+type RemoteRenderDiagnostic={frames:number;activeFrames:number;stalledFrames:number;reverseFrames:number;forwardMeters:number;maxGapMs:number;peerFrames:number;websocketFrames:number;lastAt:number;lastS:number;gaps:number[];peerFallbacks:Record<string,number>;posePackets:number;duplicatePoseTicks:number;outOfOrderPoseTicks:number;newestPoseTick:number|null;poseAges:number[]};
 declare global {interface Window {__raceNetDiagnostics?:Record<string,RemoteRenderDiagnostic>}}
 const netDebug=new URLSearchParams(location.search).get('netdebug')==='1';
 function remoteRenderDiagnostic(id:string,stateS=0){
   const diagnostics=window.__raceNetDiagnostics??(window.__raceNetDiagnostics={});
-  return diagnostics[id]??(diagnostics[id]={frames:0,activeFrames:0,stalledFrames:0,reverseFrames:0,forwardMeters:0,maxGapMs:0,peerFrames:0,websocketFrames:0,lastAt:0,lastS:stateS,gaps:[],peerFallbacks:{}});
+  return diagnostics[id]??(diagnostics[id]={frames:0,activeFrames:0,stalledFrames:0,reverseFrames:0,forwardMeters:0,maxGapMs:0,peerFrames:0,websocketFrames:0,lastAt:0,lastS:stateS,gaps:[],peerFallbacks:{},posePackets:0,duplicatePoseTicks:0,outOfOrderPoseTicks:0,newestPoseTick:null,poseAges:[]});
 }
 function recordPeerFallback(id:string,reason:string){if(netDebug){const sample=remoteRenderDiagnostic(id);sample.peerFallbacks[reason]=(sample.peerFallbacks[reason]??0)+1;}}
+function recordPeerPacket(id:string,tick:number){if(netDebug){const sample=remoteRenderDiagnostic(id);sample.posePackets++;if(sample.newestPoseTick!==null){if(tick===sample.newestPoseTick)sample.duplicatePoseTicks++;else if(tick<sample.newestPoseTick)sample.outOfOrderPoseTicks++;}if(sample.newestPoseTick===null||tick>sample.newestPoseTick)sample.newestPoseTick=tick;}}
 
 function el<T extends HTMLElement=HTMLElement>(id:string):T {return document.getElementById(id) as T;}
 let renderer:GameRender|null=null, rendererLoad:Promise<GameRender|null>|undefined;
@@ -219,6 +220,7 @@ function peerState(peer:Driver,_expected:number):State|undefined{
   const link=peerLinks.get(peer.id);if(!link){recordPeerFallback(peer.id,'no-link');return;}
   if(!(link.workerChannel?link.channelOpen:link.channel?.readyState==='open')){recordPeerFallback(peer.id,'channel-not-open');return;}
   const now=performance.now(),poseAge=now-link.poses.freshestAt,p2p=link.rtts.estimate,ws=wsRtts.estimate;
+  if(netDebug){const sample=remoteRenderDiagnostic(peer.id);sample.poseAges.push(poseAge);if(sample.poseAges.length>600)sample.poseAges.shift();}
   // Rendering can coast through brief packet gaps. Collision prediction keeps
   // its separate 260 ms freshness and 180 ms extrapolation limits.
   if(poseAge<0||poseAge>450){recordPeerFallback(peer.id,'pose-stale');return;}
@@ -539,6 +541,7 @@ function ensurePhysicsWorker(){
         link.channelOpen=message.state==='open';if(!link.channelOpen)link.poses.clear();return;
       }
       if(message.type==='peer-pose'&&typeof message.state==='object'&&message.state&&Number.isFinite(message.tick)&&Number.isFinite(message.receivedAt)){
+        recordPeerPacket(link.peerId,message.tick!);
         // Worker and Window performance clocks are separate time origins.
         // Re-stamp on receipt before the main-thread freshness/jitter checks.
         link.poses.push({tick:message.tick!,state:message.state,receivedAt:performance.now()});
