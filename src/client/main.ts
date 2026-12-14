@@ -164,6 +164,13 @@ function pollPeerRtt(now:number){
     }
   }
 }
+// Keep network cadence independent of the render loop so low mobile FPS does not
+// reduce room snapshots, peer poses, or RTT probes to the frame rate.
+window.setInterval(()=>{
+  const now=performance.now();
+  if(room&&socket?.readyState===WebSocket.OPEN&&now-lastNetworkPulse>=50){lastNetworkPulse=now;send({type:'pulse',echo:now});}
+  pollPeerRtt(now);sendPeerPoses(now);
+},16);
 
 function toast(value:string) {
   const badge=el('notice'); badge.textContent=value; badge.hidden=false;
@@ -653,9 +660,6 @@ const menuDriver:Driver={id:'showroom',name:'YOU',car:0,slot:0,ack:0,state:spawn
 function renderFrame(now:number) {
   requestAnimationFrame(renderFrame);
   const dt=clamp((now-lastFrame)/1000,0,.12);lastFrame=now;
-  const pulseInterval=50;
-  if(room&&socket?.readyState===WebSocket.OPEN&&now-lastNetworkPulse>=pulseInterval){lastNetworkPulse=now;send({type:'pulse',echo:now});}
-  pollPeerRtt(now);sendPeerPoses(now);
   let local:Driver|undefined, drivers:Driver[]=[], tick=0;
   if(mode==='menu'){
     menuDriver.car=car;

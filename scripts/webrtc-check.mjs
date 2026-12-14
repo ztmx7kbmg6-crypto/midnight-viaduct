@@ -6,9 +6,10 @@ const executablePath=process.env.CHROME_PATH;
 const browser=await chromium.launch({executablePath,args:['--enable-unsafe-swiftshader']});
 const pages=[];
 async function instrument(page){
-  await page.addInitScript(()=>{
-    window.__rtc={channels:[],connections:[],packets:0,sentPoses:0,frames:0,probes:[],states:[]};
-    const raf=window.requestAnimationFrame.bind(window);window.requestAnimationFrame=callback=>raf(time=>{window.__rtc.frames++;callback(time);});
+  await page.addInitScript(frameThrottle=>{
+    window.__rtc={channels:[],connections:[],packets:0,sentPoses:0,frames:0,wsPulses:0,probes:[],wsPending:{},wsRtts:[],states:[]};
+    const raf=window.requestAnimationFrame.bind(window);window.requestAnimationFrame=callback=>raf(time=>{const run=()=>{window.__rtc.frames++;callback(time);};if(frameThrottle>0)setTimeout(run,frameThrottle);else run();});
+    const NativeSocket=window.WebSocket;window.WebSocket=new Proxy(NativeSocket,{construct(target,args){const socket=Reflect.construct(target,args);const send=socket.send.bind(socket);socket.send=data=>{if(typeof data==='string')try{const packet=JSON.parse(data);if(packet.type==='pulse'){window.__rtc.wsPulses++;if(Number.isFinite(packet.echo)){window.__rtc.wsPending[packet.echo]=performance.now();const keys=Object.keys(window.__rtc.wsPending);if(keys.length>100)delete window.__rtc.wsPending[keys[0]];}}}catch{}return send(data);};socket.addEventListener('message',event=>{if(typeof event.data!=='string')return;try{const packet=JSON.parse(event.data);if(packet.type==='room'&&Number.isFinite(packet.echo)){const sent=window.__rtc.wsPending[packet.echo];if(Number.isFinite(sent)){const rtt=performance.now()-sent;if(rtt>0&&rtt<10000)window.__rtc.wsRtts.push(rtt);delete window.__rtc.wsPending[packet.echo];}}}catch{}});return socket;}});
     const Native=window.RTCPeerConnection;if(!Native)return;
     const watch=(channel)=>{
       window.__rtc.channels.push(channel);
@@ -21,7 +22,7 @@ async function instrument(page){
       const create=pc.createDataChannel.bind(pc);pc.createDataChannel=(...parameters)=>{const channel=create(...parameters);watch(channel);return channel;};
       pc.addEventListener('connectionstatechange',()=>window.__rtc.states.push(pc.connectionState));return pc;
     }});
-  });
+  },Number(process.env.TEST_RAF_THROTTLE_MS??0));
 }
 async function setup(page,name){
   await page.goto(url,{waitUntil:'domcontentloaded',timeout:45000});
@@ -38,7 +39,7 @@ try{
   await Promise.all(pages.map(page=>page.waitForFunction(()=>window.__rtc?.states.includes('open'),null,{polling:100,timeout:25000})));
   await host.locator('#start-room').click();
   await Promise.all(pages.map(page=>page.waitForFunction(()=>document.body.classList.contains('driving'),null,{polling:100,timeout:15000})));
-  await Promise.all(pages.map(page=>page.waitForFunction(()=>document.body.classList.contains('driving')&&document.getElementById('clock')?.textContent!=='00:00.000',null,{polling:100,timeout:20000})));
+  await Promise.all(pages.map(page=>page.waitForFunction(()=>window.__rtc?.sentPoses>=2&&window.__rtc?.packets>0,null,{polling:100,timeout:30000})));
   const packetDeadline=Date.now()+10000;
   while(Date.now()<packetDeadline){const counts=await Promise.all(pages.map(page=>page.evaluate(()=>window.__rtc.packets)));if(counts.every(count=>count>0))break;await new Promise(resolve=>setTimeout(resolve,150));}
   const result=await Promise.all(pages.map(page=>page.evaluate(async()=>{
@@ -47,8 +48,9 @@ try{
       if(!selected)for(const stat of report.values())if(stat.type==='candidate-pair'&&stat.state==='succeeded'&&stat.nominated){selected=stat;break;}
       if(selected){const local=report.get(selected.localCandidateId),remote=report.get(selected.remoteCandidateId),rtt=selected.currentRoundTripTime;route.push({rttMs:Number.isFinite(rtt)&&rtt>0?Math.round(rtt*1000):null,local:local?.candidateType,remote:remote?.candidateType});}
     }
-    const ordered=[...window.__rtc.probes].sort((a,b)=>a-b),lowQuantile=ordered.length?ordered[Math.floor((ordered.length-1)*.2)]:null;
-    return {states:window.__rtc.states,packets:window.__rtc.packets,sentPoses:window.__rtc.sentPoses,frames:window.__rtc.frames,raceCount:document.getElementById('count')?.textContent,visibility:document.visibilityState,probeSamples:ordered.length,probeRttLowQuantileMs:lowQuantile===null?null:Math.round(lowQuantile*10)/10,channelCount:window.__rtc.channels.length,route};
+    const lowQuantile=values=>{const ordered=[...values].sort((a,b)=>a-b);return ordered.length?Math.round(ordered[Math.floor((ordered.length-1)*.2)]*10)/10:null;};
+    const p2pRtt=lowQuantile(window.__rtc.probes),workerRtt=lowQuantile(window.__rtc.wsRtts);
+    return {states:window.__rtc.states,packets:window.__rtc.packets,sentPoses:window.__rtc.sentPoses,frames:window.__rtc.frames,wsPulses:window.__rtc.wsPulses,raceCount:document.getElementById('count')?.textContent,visibility:document.visibilityState,p2pProbeSamples:window.__rtc.probes.length,p2pRttLowQuantileMs:p2pRtt,workerPulseSamples:window.__rtc.wsRtts.length,workerPulseTurnaroundLowQuantileMs:workerRtt,expectedPosePath:p2pRtt===null?'websocket':workerRtt!==null&&p2pRtt>workerRtt*1.2?'websocket':'webrtc',channelCount:window.__rtc.channels.length,route};
   })));
   assert.ok(result.every(row=>row.states.includes('open')&&row.channelCount===1),'P2P DataChannel should be open on both clients');
   console.log(JSON.stringify({ok:true,route:'public Worker signaling + direct WebRTC DataChannel',binaryPoseReceived:result.every(row=>row.packets>0),result}));
