@@ -231,6 +231,17 @@ test('overlapping cars at matching speed resolve separation and record a light s
   assert.ok(a.impact>0&&b.impact>0);
 });
 
+test('repeated parallel side contact cannot create an uncommanded steering snap',()=>{
+  const track=tracks.get('b')!;
+  const drivers=[0,1].map(slot=>({slot,id:String(slot),car:0,name:'Test',ack:0,state:spawn(slot)}));
+  const [a,b]=drivers.map(p=>p.state);
+  a.s=b.s=120;a.offset=0;b.offset=1.2;a.speed=b.speed=52;
+  for(let frame=0;frame<120;frame++)resolveContacts(drivers,track);
+  assert.ok(Math.abs(b.offset-a.offset)>=2.04-1e-9,'collision bodies must no longer interpenetrate');
+  assert.ok(Math.abs(a.direction)<1e-10&&Math.abs(b.direction)<1e-10,'parallel same-speed impact must not turn either car');
+  assert.ok(Math.abs(a.slip)<1e-10&&Math.abs(b.slip)<1e-10,'neutral steering must preserve zero lateral velocity');
+});
+
 test('no agreement randomizes the full grid, tied majorities select a leader',()=>{
   const grid=['a','b','c','d'];
   assert.equal(ballot(['a','b'],grid,()=>.99),'d');

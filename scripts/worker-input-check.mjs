@@ -5,7 +5,7 @@ const endpoint=new URL(process.env.RACE_SERVER_URL??'wss://midnight-viaduct-onli
 const origin=process.env.RACE_ORIGIN??'https://ztmx7kbmg6-crypto.github.io';
 const clients=[];const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 let timers=[],sendHeld,sendRelease,clientError='';
-async function until(predicate,timeout,label){const end=Date.now()+timeout;while(Date.now()<end){if(clientError)throw new Error('Worker rejected input: '+clientError);if(predicate())return;await pause(20);}throw new Error('Timed out: '+label+' '+JSON.stringify(clients.map(c=>({name:c.name,room:c.room?.players?.length,code:c.room?.code}))));}
+async function until(predicate,timeout,label){const end=Date.now()+timeout;while(Date.now()<end){if(clientError)throw new Error('Worker rejected input: '+clientError);if(predicate())return;await pause(20);}throw new Error('Timed out: '+label+' '+JSON.stringify(clients.map(c=>({name:c.name,ack:c.room?.players.find(p=>p.id===c.id)?.ack,state:c.room?.players.find(p=>p.id===c.id)?.state,code:c.room?.code}))));}
 async function connect(name){
   const socket=new WebSocket(endpoint,{origin}),client={socket,name,id:'',room:null,seq:0};clients.push(client);
   socket.on('message',raw=>{const msg=JSON.parse(raw.toString());if(msg.type==='hello')client.id=msg.id;if(msg.room)client.room=msg.room;if(msg.type==='error')clientError=msg.message;});
@@ -32,9 +32,11 @@ try{
   },3000,'held throttle and steering reach the authoritative state');
   clearInterval(sendHeld);
   let neutralSeq=0;
-  sendRelease=setInterval(()=>{input(host,0,0);neutralSeq=host.seq;},50);
-  await pause(350);
-  clearInterval(sendRelease);neutralSeq=host.seq;
+  sendRelease=setInterval(()=>{input(host,0,0);neutralSeq=host.seq;},100);
+  await pause(450);
+  clearInterval(sendRelease);
+  await pause(60);
+  input(host,0,0);neutralSeq=host.seq;
   await until(()=>{
     const driver=host.room?.players.find(p=>p.id===host.id),state=driver?.state;
     return !clientError&&driver&&state&&driver.ack>=neutralSeq&&state.steer<.06&&state.throttle<.08;

@@ -112,7 +112,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
   await writeInput(db,room.model.code,member.id,seq,inputFrom(msg),now);return;
  }
  if(type==='pulse'){
-   const now=Date.now();if(member.pulsePending||now-member.lastSyncAt<90)return;member.lastSyncAt=now;member.pulsePending=true;
+   const now=Date.now();if(member.pulsePending||now-member.lastSyncAt<45)return;member.lastSyncAt=now;member.pulsePending=true;
   try{
    const current=await readStored(db,room.model.code);if(!current)return;
    const data=current.model.host===member.id&&['countdown','race'].includes(current.model.phase)

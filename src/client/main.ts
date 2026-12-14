@@ -380,7 +380,7 @@ function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:
   }
   if(mode==='online') {
     reactions={...room.reactions};
-    for(const p of room.players) {
+    for(const p of [...room.players].sort((a,b)=>Number(a.id===id)-Number(b.id===id))) {
       if(p.id===id){
         inputs=inputs.filter(item=>item.seq>p.ack);
         localPrediction={...p.state};
@@ -388,6 +388,7 @@ function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:
           const step=room.tick-room.start+item.seq-p.ack;
           simulate(localPrediction,item.input,track,cars[p.car],step+1,wet);
           hitTraffic(localPrediction,traffic(track,seed,step,localPrediction.s,8,reactions),track,reactions,step);
+          predictPlayerContact(localPrediction,p,step);
         }
         if(!localDraw||Math.abs(localDraw.s-localPrediction.s)>24||Math.abs(localDraw.offset-localPrediction.offset)>track.route.width*.9)localDraw={...localPrediction};
       }else{
@@ -429,6 +430,9 @@ function clearControls(){
 }
 window.addEventListener('blur',clearControls);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)clearControls();});
+document.addEventListener('selectstart',event=>{if(matchMedia('(pointer:coarse)').matches)event.preventDefault();});
+window.addEventListener('dblclick',event=>{if(matchMedia('(pointer:coarse)').matches)event.preventDefault();},{passive:false});
+window.addEventListener('gesturestart',event=>{if(matchMedia('(pointer:coarse)').matches)event.preventDefault();},{passive:false});
 for(const button of document.querySelectorAll<HTMLButtonElement>('#touch button,#gear-controls button')){
   const release=(pointerId:number)=>{
     touch.delete(pointerId);
@@ -482,6 +486,12 @@ function remoteState(p:Driver,tick:number) {
   const a=states[i-1],b=states[i];
   return interpolate(a.s,b.s,(tick-a.tick)/(b.tick-a.tick));
 }
+function predictPlayerContact(state:State,self:Driver,tick:number){
+  if(mode!=='online'||!room||room.phase!=='race')return;
+  const local={...self,state};
+  const ghosts=room.players.filter(p=>p.id!==self.id).map(p=>({...p,state:{...remoteState(p,tick)}}));
+  if(ghosts.length)resolveContacts([local,...ghosts],track);
+}
 function simulateStep() {
   if(mode==='solo'){
     if(finishOpen)return;
@@ -509,6 +519,7 @@ function simulateStep() {
     const networkNow=performance.now();if(networkNow-lastNetworkInput>=50){lastNetworkInput=networkNow;send({type:'input',seq:frame.seq,...input});}
     simulate(localPrediction,input,track,cars[p.car],room.tick-room.start+inputs.length+1,wet);
     hitTraffic(localPrediction,traffic(track,seed,room.tick-room.start+inputs.length,localPrediction.s,8,reactions),track,reactions,room.tick-room.start+inputs.length);
+    predictPlayerContact(localPrediction,p,room.tick-room.start+inputs.length);
   }
   else if(mode==='online'&&room?.phase==='countdown')send({type:'pulse'});
 }
@@ -542,7 +553,7 @@ const menuDriver:Driver={id:'showroom',name:'YOU',car:0,slot:0,ack:0,state:spawn
 function renderFrame(now:number) {
   requestAnimationFrame(renderFrame);
   const dt=clamp((now-lastFrame)/1000,0,.12);lastFrame=now;
-  const pulseInterval=100;
+  const pulseInterval=50;
   if(room&&socket?.readyState===WebSocket.OPEN&&now-lastNetworkPulse>=pulseInterval){lastNetworkPulse=now;send({type:'pulse'});}
   let local:Driver|undefined, drivers:Driver[]=[], tick=0;
   if(mode==='menu'){
@@ -558,7 +569,7 @@ function renderFrame(now:number) {
       const expected=syncTick+clamp((now-syncTime)/1000*60,0,36);
       tick=(room.phase==='results'?room.tick:expected)-room.start;
       if(localPrediction&&localDraw)localDraw=interpolate(localDraw,localPrediction,1-Math.exp(-dt*8));
-      drivers=room.players.map(p=>({...p,state:p.id===id?localDraw??p.state:remoteState(p,expected-24)}));
+      drivers=room.players.map(p=>({...p,state:p.id===id?localDraw??p.state:remoteState(p,expected-6)}));
       local=drivers.find(p=>p.id===id);
     }
   }

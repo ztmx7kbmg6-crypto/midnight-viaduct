@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 
 const url=process.env.TEST_URL ?? 'http://127.0.0.1:5173';
 const executablePath=process.env.CHROME_PATH;
@@ -98,6 +98,19 @@ try {
   const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});
   watch(mobile);
   await mobile.goto(url+'/?quality=low');
+  const mobileGestures=await mobile.evaluate(()=>({viewport:document.querySelector('meta[name="viewport"]')?.content,touch:getComputedStyle(document.body).touchAction,select:getComputedStyle(document.body).userSelect,webkitSelect:getComputedStyle(document.body).webkitUserSelect}));
+  assert.match(mobileGestures.viewport,/maximum-scale=1/);
+  assert.match(mobileGestures.viewport,/user-scalable=no/);
+  assert.equal(mobileGestures.touch,'manipulation');
+  assert.equal(mobileGestures.select,'none');
+  assert.equal(mobileGestures.webkitSelect,'none');
+  assert.match(await readFile(new URL('../src/client/style.css',import.meta.url),'utf8'),/-webkit-touch-callout:none/);
+  const blockedGestures=await mobile.evaluate(()=>{
+    const doubleTap=new MouseEvent('dblclick',{bubbles:true,cancelable:true});document.body.dispatchEvent(doubleTap);
+    const selection=new Event('selectstart',{bubbles:true,cancelable:true});document.body.dispatchEvent(selection);
+    return {doubleTap:doubleTap.defaultPrevented,selection:selection.defaultPrevented};
+  });
+  assert.deepEqual(blockedGestures,{doubleTap:true,selection:true});
   await mobile.locator('#online-tab').click();
   assert.equal(await mobile.locator('#room-dialog').isVisible(),false,'online mode should show car selection before the room lobby');
   await mobile.locator('#setup-launch').tap();
