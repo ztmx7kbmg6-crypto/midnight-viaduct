@@ -7,6 +7,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { buildLandscape, CityAssets, loadTerrain } from './scene.js';
 import { VisualCar } from './car.js';
+import { setVehicleDetail } from './vehicle-detail.js';
 import { cars, pose, type Driver, type State } from '../shared/physics.js';
 import type { Track } from '../shared/tracks.js';
 
@@ -358,19 +359,7 @@ export class GameRender {
     this.lastWidth=0;
   }
   private applyVehicleDetail(vehicle:VisualCar){
-    vehicle.frame.traverse(o=>{
-      if(!(o instanceof T.Mesh))return;
-      for(const material of Array.isArray(o.material)?o.material:[o.material]){
-        const mat=material as T.MeshStandardMaterial & {userData:Record<string,any>};
-        mat.userData.mvDetailMaps??={normalMap:mat.normalMap,roughnessMap:mat.roughnessMap,metalnessMap:mat.metalnessMap,clearcoatNormalMap:(mat as T.MeshPhysicalMaterial).clearcoatNormalMap};
-        const maps=mat.userData.mvDetailMaps;
-        mat.normalMap=this.minimum?null:maps.normalMap;
-        mat.roughnessMap=this.minimum?null:maps.roughnessMap;
-        mat.metalnessMap=this.minimum?null:maps.metalnessMap;
-        if(mat instanceof T.MeshPhysicalMaterial)mat.clearcoatNormalMap=this.minimum?null:maps.clearcoatNormalMap;
-        mat.needsUpdate=true;
-      }
-    });
+    setVehicleDetail(vehicle.frame,this.minimum);
   }
   use(track:Track){
     if(this.track===track) return;
@@ -429,7 +418,7 @@ export class GameRender {
       if(!v||v.index!==d.car){
         v?.vehicle.dispose();
         const commercial=['blue-rally-hatchback','drift-sedan','modern-muscle-car','rally-sedan'].includes(cars[d.car]?.id);
-        v={vehicle:new VisualCar(d.car,d.slot===-1&&commercial),index:d.car}; this.visual.set(d.id,v); this.scene.add(v.vehicle.object);
+        v={vehicle:new VisualCar(d.car,d.slot===-1&&commercial,vehicle=>this.applyVehicleDetail(vehicle)),index:d.car}; this.visual.set(d.id,v); this.scene.add(v.vehicle.object);
         this.applyVehicleDetail(v.vehicle);
       }
       v.vehicle.object.visible=(menu||d.state.s>=local.state.s-3.5||d.state.s<local.state.s-10)&&!(d.id===local.id&&!menu&&this.cameraMode===2);

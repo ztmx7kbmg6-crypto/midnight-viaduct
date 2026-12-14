@@ -145,8 +145,10 @@ export class VisualCar {
     });
   }
   private retired=false;
+  private onImported?: (vehicle:VisualCar)=>void;
   private imported?:Awaited<ReturnType<typeof vehicle>>;
-  constructor(index:number,commercial=false) {
+  constructor(index:number,commercial=false,onImported?:(vehicle:VisualCar)=>void) {
+    this.onImported=onImported;
     this.object.add(this.frame);
     if(commercial){
       shadowGlow??=gradient('#02030aeb');
@@ -233,6 +235,7 @@ export class VisualCar {
       }
       for(const child of this.frame.children)child.visible=false;
       this.frame.add(model.root);
+      this.onImported?.(this);
     }).catch(error=>console.error(cfg.id,error));
   }
   update(v:State,track:Track,elapsed:number,dt:number) {

@@ -9,6 +9,7 @@ import { finishDistance,finishFrame, ballot, resolveContacts, cars, neutral, sim
 import { makeTrack, tracks, angleDifference } from '../src/shared/tracks.js';
 import * as T from 'three';
 import {normalizeVehicle,scanWheelCenters} from '../src/client/vehicle-transform.js';
+import {setVehicleDetail} from '../src/client/vehicle-detail.js';
 
 test('G500 scan is oriented down-track and normalized to road-car dimensions',()=>{
   const root=new T.Group();
@@ -34,6 +35,21 @@ test('fused scan wheels have four positive-radius axle centers only for unrigged
     assert.ok(wheels[10]<0&&wheels[14]<0,'rear axles trail');
   }
   assert.ok(scanWheelCenters('458').every(n=>n===0),'mesh-rigged cars must not get the scan-wheel shader');
+});
+test('minimum vehicle detail removes imported material maps and restores them when quality rises',()=>{
+  const root=new T.Group(),maps=[new T.Texture(),new T.Texture(),new T.Texture(),new T.Texture()];
+  const material=new T.MeshPhysicalMaterial({normalMap:maps[0],roughnessMap:maps[1],metalnessMap:maps[2],clearcoatNormalMap:maps[3]});
+  root.add(new T.Mesh(new T.BoxGeometry(),material));
+  setVehicleDetail(root,true);
+  assert.equal(material.normalMap,null);
+  assert.equal(material.roughnessMap,null);
+  assert.equal(material.metalnessMap,null);
+  assert.equal(material.clearcoatNormalMap,null);
+  setVehicleDetail(root,false);
+  assert.equal(material.normalMap,maps[0]);
+  assert.equal(material.roughnessMap,maps[1]);
+  assert.equal(material.metalnessMap,maps[2]);
+  assert.equal(material.clearcoatNormalMap,maps[3]);
 });
 
 test('all twenty tracks have finite samples and an AI driver can finish',()=>{
