@@ -3,6 +3,7 @@ import { cars, type Car } from '../shared/physics.js';
 
 /** Low-bandwidth sample based drivetrain with a locally synthesized music bed. */
 export type EngineProfile='inline4'|'v6'|'v8'|'v12'|'electric';
+type AudioSessionNavigator=Navigator&{audioSession?:{type:string}};
 export function engineProfile(car:Car):EngineProfile{
   const type=`${car.name} ${car.type}`;
   if(/\bEV\b/i.test(type))return'electric';
@@ -37,10 +38,16 @@ export class DrivingAudio {
   private lastRev=0;
   private lastExhaustTime=0;
   private loading?:Promise<void>;
-  enabled=false;
+  private activation?:{generation:number;promise:Promise<boolean>};
+  private generation=0;
+  enabled=true;
 
-  private async init(){
-    if(this.context)return;
+  private init(){
+    if(this.context)return this.context;
+    try{
+      const session=(navigator as AudioSessionNavigator).audioSession;
+      if(session)session.type='playback';
+    }catch{/* Use the browser's default media playback route when AudioSession is unavailable. */}
     const ctx=this.context=new AudioContext({latencyHint:'interactive'});
     const master=this.master=ctx.createGain();master.gain.value=0;master.connect(ctx.destination);
     const engine=this.engineBus=ctx.createGain();engine.gain.value=1;engine.connect(master);
@@ -64,21 +71,49 @@ export class DrivingAudio {
       const root=progression[this.musicStep++%progression.length],ratios=[1,1.5,2,2.52];
       this.musicNodes.forEach((osc,i)=>osc.frequency.setTargetAtTime(root*ratios[i],ctx.currentTime,.45));
     },2200);
+    return ctx;
   }
 
-  async enable(){
-    await this.init();
-    await this.context!.resume();
-    if(!this.loading)this.loading=this.loadEngines();
-    await this.loading;
+  private activate(){
+    const generation=this.generation;
+    if(this.activation?.generation===generation)return this.activation.promise;
+    const ctx=this.init();
+    // Call resume synchronously in the original pointer/key activation. Mobile
+    // Safari can discard autoplay permission if an await happens first.
+    let resumed:Promise<void>;
+    try{resumed=ctx.state==='running'?Promise.resolve():ctx.resume();}
+    catch(error){resumed=Promise.reject(error);}
+    this.loading??=this.loadEngines();
+    const promise=Promise.all([resumed,this.loading]).then(()=>{
+      if(generation===this.generation&&this.enabled)this.master!.gain.setTargetAtTime(.82,ctx.currentTime,.12);
+      return this.enabled;
+    }).catch(error=>{
+      if(generation===this.generation){this.enabled=false;this.generation++;this.master?.gain.setTargetAtTime(0,ctx.currentTime,.04);}
+      throw error;
+    });
+    this.activation={generation,promise};
+    void promise.finally(()=>{if(this.activation?.promise===promise)this.activation=undefined;}).catch(()=>{});
+    return promise;
+  }
+
+  enable(){
     this.enabled=true;
-    this.master!.gain.setTargetAtTime(.72,this.context!.currentTime,.16);
-    return true;
+    this.generation++;
+    return this.activate();
   }
 
-  async toggle(){
-    if(this.enabled){this.enabled=false;this.master?.gain.setTargetAtTime(0,this.context!.currentTime,.08);return false;}
-    await this.enable();return true;
+  unlock(){
+    if(!this.enabled)return Promise.resolve(false);
+    return this.activate();
+  }
+
+  toggle(){
+    if(this.enabled){
+      this.enabled=false;this.generation++;
+      if(this.context&&this.master)this.master.gain.setTargetAtTime(0,this.context.currentTime,.06);
+      return Promise.resolve(false);
+    }
+    return this.enable();
   }
 
   private async loadEngines(){

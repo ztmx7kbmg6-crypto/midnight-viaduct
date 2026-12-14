@@ -28,6 +28,7 @@
 - 車→AT/MT→コース→時間帯の選択順と遅延レンダラー読み込み。車は静止画像ではなく、実際の異なるGLBモデルを真横から表示する。GLB読込後の空表示を修正し、ローカルPlaywright画面で選択車モデルの描画を確認。
 - レース開始操作は初期化中にロックし、「開始中…」と表示する。
 - メニューと走行のBGM、複数レイヤーのエンジン／ターボ音に加え、CC0の実車排気音をスロットル入力時のトランジェント音として追加。ブラウザの自動再生制限により音声はユーザー操作後に再生。
+- 2026-12-14モバイル音声起動修正: PC Chromeでは鳴る一方モバイルで無音との報告を受け、AudioContextの生成・resumeを最初のpointer/key gesture内で同期的に呼ぶ。再生を目的とする`navigator.audioSession.type='playback'`を対応ブラウザで設定し、未対応時は標準出力経路へfallback。初期UI/状態はON、初回サウンドボタン押下でOFF、再押下でON。以前の「ボタン上でunlock→そのままtoggleして即OFF」の競合を除去。`npm run test:audio`でON/OFF遷移、destination手前のRMS 0.0251→muted 0.00046、playbackセッション設定を確認。PC ChromeのWeb Audioグラフ試験であり、実機スピーカー経路の聴感は未確認。
 - 20コース、曲率に応じた速度制約と車両運動、AI交通。ユニット試験21件が通過。
 - 常設Worker: https://midnight-viaduct-online.satinydock256.chatgpt.site/health （2026-12-14 health応答 `ok:true`、WebSocket、D1）。公開Web: https://ztmx7kbmg6-crypto.github.io/midnight-viaduct/ 。
 
@@ -66,7 +67,7 @@
 2. **スマホ・タブレット実機の性能受け入れ** — 横向き・高速時のFPS、フレーム時間、発熱、視認性。iPhone 17eとiPad Pro 11-inch (M5)のiOS 27.2 Simulator Safariではショールームを確認したが、物理端末のGPU・熱・長時間走行を検証していない。Playwright/SwiftShaderやMacデスクトップ測定を実機の証拠として扱わない。
 3. **低FPSでの姿勢同期** — Physics Workerの入力・予測は検証済み。描画スレッドが重い時のDataChannel送信とミラー/描画を実機で評価し、P2P姿勢が滞る場合はWorkerから直接送れる標準対応を調査する。入力解除、衝突補正、ルーム退出/再戦を公開E2Eで再受け入れする。
 4. **実回線のP2P遅延測定** — 同一Macではhost候補直結を確認済み。LAN間、遠距離、携帯回線でRTT選択とジッタ緩衝、WebSocketフォールバックを計測。TURNは資格情報を安全に供給できるまで未設定。
-5. **排気／マフラー音の聴感受け入れ** — 公開ビルドで音源読込と排気トランジェント開始をブラウザで確認済み。実端末で音量・エンジンとのミックスを聴感確認する。
+5. **排気／マフラー音の聴感受け入れ** — 公開ビルドで音源読込と排気トランジェント開始をブラウザで確認済み。Web Audio起動・ミュート回帰はPC Chromeで確認。iOS/Android実機のスピーカー経路、音量、エンジンとのミックスは聴感確認する。
 
 ## 完了条件
 
