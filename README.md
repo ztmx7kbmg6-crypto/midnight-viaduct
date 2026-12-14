@@ -81,7 +81,7 @@ Browser / Three.js WebGL 2
 │   │   ├── render.ts          SSR・ブルーム・速度ブラー・パーティクル
 │   │   ├── scene.ts           路面・高架・建物・地形・チャンク管理
 │   │   ├── car.ts             車体・車輪・ライト・排気エフェクト
-│   │   ├── audio.ts           CC BYエンジンループ・オリジナルBGM・風音
+│   │   ├── audio.ts           車種別CC BYエンジン音・オリジナルBGM・風音
 │   │   └── style.css          ロビーとレースの見た目
 │   ├── shared/
 │   │   ├── tracks.ts          20レイアウト・距離サンプリング
@@ -95,7 +95,7 @@ Browser / Three.js WebGL 2
 │   ├── terrain.mjs            標高タイルの取得・ゲーム向け地形生成
 │   └── browser-smoke.mjs      本番サーバーに対する操作検証
 ├── public/city/               変換済みDraco GLB 503件・出典
-├── public/audio/              エンジンループのOgg Vorbis音源
+├── public/audio/              V6/V8/V12/EV等のエンジンループと排気音
 ├── public/terrain/            箱根といろは坂の背景メッシュ用格子
 ├── tests/game.test.ts         物理・完走・5人接続・6人目の拒否
 └── Dockerfile / compose.yaml / Caddyfile
