@@ -380,6 +380,8 @@ test('arcade grip carries overspeed hairpins at 144 km/h and flowing bends at 17
   assert.ok(trial(40,32,true)>39.5,'wet grip should preserve the same tight-corner confidence');
   assert.ok(trial(48,40)>47,'173 km/h should carry a 40 m-radius bend without lifting');
   assert.ok(trial(48,40,true)>47,'wet grip should preserve high-speed cornering confidence');
+  assert.ok(trial(64,45)>61,'230 km/h should carry a broad 45 m-radius bend without an abrupt lift');
+  assert.ok(trial(64,45,true)>61,'wet grip should preserve confidence through a broad high-speed bend');
 });
 
 test('a traffic timetable is shared across render distances and responds to rear and side impacts',()=>{

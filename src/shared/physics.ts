@@ -3,8 +3,9 @@ import { angleDifference, type Track } from './tracks.js';
 export const STEP = 1/60;
 const SHIFT_SPEEDS=[0,53,92,133,179,234,294,380];
 const ARCADE_HANDLING={
-  lateralAcceleration:27.5,wetGrip:.9,driftGripLoss:.12,
-  slideBuildRate:8.5,slideRecoveryRate:2.6,driftYawGain:.72,driftYawResponse:3.6,
+  lateralAcceleration:33,wetGrip:.94,driftGripLoss:.1,
+  slideBuildRate:9.2,slideRecoveryRate:2.8,driftYawGain:.76,driftYawResponse:3.8,
+  downforceGain:1.25,steeringLockNumerator:14,steeringResponse:.22,
 };
 export const cars = [
   { id:'ray', name:'Aster RZ', type:'RWD · TWIN TURBO', color:0xff641f, top:91, power:8.3, grip:1.04 },
@@ -56,7 +57,7 @@ export function simulate(v:State,input:Input,track:Track,car:Car,tick:number,wet
   const p = track.at(v.s);
   const speedBefore = v.speed;
   const steering = input.steer;
-  v.steer += (steering-v.steer) * (steering===0?.32:.155);
+  v.steer += (steering-v.steer) * (steering===0?.36:ARCADE_HANDLING.steeringResponse);
   const gas = v.finish ? Math.min(input.gas,0.25) : input.gas;
   v.shiftCooldown=Math.max(0,v.shiftCooldown-STEP);
   if(input.manual){
@@ -99,7 +100,7 @@ export function simulate(v:State,input:Input,track:Track,car:Car,tick:number,wet
 
   // Arcade high-speed aero adds cornering room progressively so a small
   // overspeed can still be saved with steering and a sustained drift.
-  const downforce = 1 + 0.95*Math.pow(v.speed/40,2);
+  const downforce = 1 + ARCADE_HANDLING.downforceGain*Math.pow(v.speed/40,2);
   const load = 1 + clamp(v.pitch,-0.1,0.1)*0.6 - Math.abs(v.roll)*0.3;
   // Velocity is expressed in the moving road frame. Subtract its exact rotation:
   // without steering the world-space direction remains unchanged.
@@ -172,7 +173,7 @@ export function wheelAngle(command:number,speed:number){
   // Steering lock tapers approximately with speed, rather than speed squared.
   // The old curve reduced wheel angle to <0.01 rad at highway speeds, so even
   // full steering could not request a useful corner before the tire limit.
-  return command*Math.min(.56,12/(Math.max(0,speed)+8));
+  return command*Math.min(.58,ARCADE_HANDLING.steeringLockNumerator/(Math.max(0,speed)+8));
 }
 
 const profiles=new WeakMap<Track,Float32Array>();
