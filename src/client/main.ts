@@ -4,7 +4,7 @@ import type { GameRender } from './render.js';
 import { DrivingAudio } from './audio.js';
 import { angleDifference, routes, tracks, type Track } from '../shared/tracks.js';
 import { finishFrame,resolveContacts, STEP, cars, clamp, aiInput, finishDistance, simulate, spawn, type Driver, type Input, type RoomState, type Reactions, type State } from '../shared/physics.js';
-import {decodePeerPose,encodePeerPose,PeerPoseBuffer} from './netcode.js';
+import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,PeerPoseBuffer} from './netcode.js';
 
 function el<T extends HTMLElement=HTMLElement>(id:string):T {return document.getElementById(id) as T;}
 let renderer:GameRender|null=null, rendererLoad:Promise<GameRender|null>|undefined;
@@ -71,9 +71,9 @@ let inputs:Array<{seq:number;input:Input}>=[];
 const history=new Map<string,{tick:number;s:State}[]>();
 let syncTime=0, syncTick=0, finishOpen=false, lastPhase='lobby';
 let lights=true, lastFrame=performance.now(), accumulator=0, uiClock=0, lastNetworkPulse=0, lastNetworkInput=0;
-type PeerLink={pc:RTCPeerConnection;channel?:RTCDataChannel;poses:PeerPoseBuffer;rtt:number;lastStats:number;signalQueue:Promise<void>};
+type PeerLink={pc:RTCPeerConnection;channel?:RTCDataChannel;poses:PeerPoseBuffer;rtt:number;rttAt:number;lastProbeSent:number;lastStats:number;signalQueue:Promise<void>};
 const peerLinks=new Map<string,PeerLink>();
-let wsRtt=Infinity,lastPeerSend=0;
+let wsRtt=Infinity,wsRttAt=0,lastPeerSend=0;
 const rtcIceServers:RTCIceServer[]=(()=>{try{const configured=import.meta.env.VITE_RTC_ICE_SERVERS;if(configured)return JSON.parse(configured) as RTCIceServer[];}catch{/* Use public STUN fallback. */}return [{urls:'stun:stun.l.google.com:19302'}];})();
 function closePeer(id:string){const link=peerLinks.get(id);if(!link)return;link.channel?.close();link.pc.close();link.poses.clear();peerLinks.delete(id);}
 function sendSignal(to:string,payload:unknown){send({type:'rtc-signal',to,payload});}
@@ -81,7 +81,7 @@ function rtcLink(peerId:string):PeerLink{
   if(typeof RTCPeerConnection==='undefined')throw new Error('WebRTC is unavailable');
   const existing=peerLinks.get(peerId);if(existing)return existing;
   const pc=new RTCPeerConnection({iceServers:rtcIceServers,bundlePolicy:'max-bundle'});
-  const link:PeerLink={pc,poses:new PeerPoseBuffer(),rtt:Infinity,lastStats:0,signalQueue:Promise.resolve()};peerLinks.set(peerId,link);
+  const link:PeerLink={pc,poses:new PeerPoseBuffer(),rtt:Infinity,rttAt:0,lastProbeSent:0,lastStats:0,signalQueue:Promise.resolve()};peerLinks.set(peerId,link);
   pc.onicecandidate=e=>{if(e.candidate)sendSignal(peerId,{candidate:e.candidate.toJSON()});};
   pc.ondatachannel=e=>attachPeerChannel(link,e.channel);
   pc.onconnectionstatechange=()=>{if(['failed','closed'].includes(pc.connectionState)){
@@ -102,6 +102,12 @@ function attachPeerChannel(link:PeerLink,channel:RTCDataChannel){
   link.channel=channel;channel.binaryType='arraybuffer';channel.bufferedAmountLowThreshold=2048;
   channel.onmessage=e=>{
     if(!(e.data instanceof ArrayBuffer)||!room)return;
+    const probe=decodeRttProbe(e.data);
+    if(probe){
+      if(!probe.pong)try{channel.send(encodeRttProbe(probe.sentAt,true));}catch{/* The unordered pose channel may close at any time. */}
+      else if(probe.sentAt===link.lastProbeSent){const measured=performance.now()-probe.sentAt;if(measured>0&&measured<10000){link.rtt=measured;link.rttAt=performance.now();}}
+      return;
+    }
     const peer=room.players.find(p=>p.id!==id&&peerLinks.get(p.id)===link);if(!peer)return;
     const pose=decodePeerPose(e.data,peer.state,performance.now());if(pose)link.poses.push(pose);
   };
@@ -130,7 +136,9 @@ async function receiveSignal(from:string,payload:unknown){
 }
 function peerState(peer:Driver,expected:number):State|undefined{
   const link=peerLinks.get(peer.id);if(!link?.channel||link.channel.readyState!=='open'||performance.now()-link.poses.freshestAt>260)return;
-  if(Number.isFinite(link.rtt)&&Number.isFinite(wsRtt)&&link.rtt>wsRtt*1.2)return;
+  const now=performance.now(),p2pFresh=now-link.rttAt<3500,wsFresh=now-wsRttAt<2500;
+  if(!p2pFresh)return;
+  if(wsFresh&&link.rtt>wsRtt*1.2)return;
   const state=link.poses.sample(expected);if(!state||state.s< -10||state.s>track.length+10||Math.abs(state.offset)>track.route.width*1.5||state.speed>150)return;
   return state;
 }
@@ -141,8 +149,16 @@ function sendPeerPoses(now:number){
   for(const link of peerLinks.values())if(link.channel?.readyState==='open'&&link.channel.bufferedAmount<4096)link.channel.send(packet);
 }
 function pollPeerRtt(now:number){
-  for(const link of peerLinks.values())if(link.channel?.readyState==='open'&&now-link.lastStats>700){
-    link.lastStats=now;void link.pc.getStats().then(report=>{for(const stat of report.values())if(stat.type==='candidate-pair'&&stat.state==='succeeded'&&typeof stat.currentRoundTripTime==='number'){link.rtt=stat.currentRoundTripTime*1000;break;}}).catch(()=>{});
+  for(const link of peerLinks.values())if(link.channel?.readyState==='open'){
+    if(now-link.lastProbeSent>=1000){link.lastProbeSent=now;try{link.channel.send(encodeRttProbe(now));}catch{/* Pose interpolation falls back to WebSocket if this channel closes. */}}
+    if(now-link.lastStats>2000){
+      link.lastStats=now;void link.pc.getStats().then(report=>{
+        let pair:RTCStats|undefined;
+        for(const stat of report.values())if(stat.type==='transport'&&'selectedCandidatePairId'in stat&&typeof stat.selectedCandidatePairId==='string')pair=report.get(stat.selectedCandidatePairId);
+        if(!pair)for(const stat of report.values())if(stat.type==='candidate-pair'&&stat.state==='succeeded'&&('selected'in stat&&stat.selected===true||'nominated'in stat&&stat.nominated===true)){pair=stat;break;}
+        if(pair&&'currentRoundTripTime'in pair&&typeof pair.currentRoundTripTime==='number'&&Number.isFinite(pair.currentRoundTripTime)&&now-link.rttAt>2500){link.rtt=pair.currentRoundTripTime*1000;link.rttAt=performance.now();}
+      }).catch(()=>{});
+    }
   }
 }
 
@@ -425,7 +441,7 @@ function updateLobby(){
 function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:string;message?:string;emote?:boolean;from?:string;payload?:unknown;echo?:number}){
   if(msg.type==='hello') id=msg.id!;
   if(msg.type==='rtc-signal'&&msg.from)void receiveSignal(msg.from,msg.payload);
-  if(typeof msg.echo==='number'&&Number.isFinite(msg.echo))wsRtt=clamp(performance.now()-msg.echo,1,10000);
+  if(typeof msg.echo==='number'&&Number.isFinite(msg.echo)){wsRtt=clamp(performance.now()-msg.echo,1,10000);wsRttAt=performance.now();}
   if(msg.type==='error'){
     el('room-error').textContent=msg.message!;
     waitingForRoomStart=false;window.clearTimeout(roomStartTimer);

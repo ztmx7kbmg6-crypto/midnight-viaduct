@@ -4,7 +4,18 @@ import type {State} from '../shared/physics.js';
 /** Compact, fixed-size P2P pose. P2P poses are cosmetic hints; the Worker remains authoritative. */
 const BYTES=36;
 const SCALE=100;
+const PROBE_MAGIC=0xa7;
 export interface PeerPose {tick:number;state:State;receivedAt:number}
+export interface RttProbe {sentAt:number;pong:boolean}
+export function encodeRttProbe(sentAt:number,pong=false):ArrayBuffer{
+  const buffer=new ArrayBuffer(10),view=new DataView(buffer);
+  view.setUint8(0,PROBE_MAGIC);view.setUint8(1,pong?1:0);view.setFloat64(2,sentAt,true);return buffer;
+}
+export function decodeRttProbe(data:ArrayBuffer):RttProbe|null{
+  if(data.byteLength!==10)return null;const view=new DataView(data);
+  if(view.getUint8(0)!==PROBE_MAGIC||view.getUint8(1)>1)return null;
+  const sentAt=view.getFloat64(2,true);return Number.isFinite(sentAt)?{sentAt,pong:view.getUint8(1)===1}:null;
+}
 export function encodePeerPose(tick:number,state:State):ArrayBuffer{
   const buffer=new ArrayBuffer(BYTES),view=new DataView(buffer);
   view.setUint32(0,tick>>>0,true);

@@ -7,12 +7,12 @@ const browser=await chromium.launch({executablePath,args:['--enable-unsafe-swift
 const pages=[];
 async function instrument(page){
   await page.addInitScript(()=>{
-    window.__rtc={channels:[],connections:[],packets:0,states:[]};
+    window.__rtc={channels:[],connections:[],packets:0,probes:[],states:[]};
     const Native=window.RTCPeerConnection;if(!Native)return;
     const watch=(channel)=>{
       window.__rtc.channels.push(channel);
       channel.addEventListener('open',()=>window.__rtc.states.push('open'));
-      channel.addEventListener('message',event=>{if(event.data instanceof ArrayBuffer&&event.data.byteLength===36)window.__rtc.packets++;});
+      channel.addEventListener('message',event=>{if(!(event.data instanceof ArrayBuffer))return;if(event.data.byteLength===36)window.__rtc.packets++;if(event.data.byteLength===10){const view=new DataView(event.data);if(view.getUint8(0)===0xa7&&view.getUint8(1)===1){const rtt=performance.now()-view.getFloat64(2,true);if(Number.isFinite(rtt)&&rtt>0&&rtt<10000)window.__rtc.probes.push(rtt);}}});
     };
     window.RTCPeerConnection=new Proxy(Native,{construct(target,args){
       const pc=Reflect.construct(target,args);window.__rtc.connections.push(pc);pc.addEventListener('datachannel',event=>watch(event.channel));
@@ -38,13 +38,14 @@ try{
   await Promise.all(pages.map(page=>page.waitForFunction(()=>document.body.classList.contains('driving'),null,{polling:100,timeout:15000})));
   try{await Promise.all(pages.map(page=>page.waitForFunction(()=>window.__rtc.packets>=1,null,{polling:100,timeout:25000})));}
   catch(error){const diagnostics=await Promise.all(pages.map(page=>page.evaluate(()=>({rtc:{states:window.__rtc.states,packets:window.__rtc.packets,channels:window.__rtc.channels.map(channel=>channel.readyState)},driving:document.body.classList.contains('driving'),phase:document.getElementById('count')?.textContent,players:document.querySelectorAll('#players li').length}))));throw new Error('No binary peer poses received: '+JSON.stringify(diagnostics)+'; '+error);}
+  await Promise.all(pages.map(page=>page.waitForFunction(()=>window.__rtc.probes.length>0,null,{polling:100,timeout:15000})));
   const result=await Promise.all(pages.map(page=>page.evaluate(async()=>{
     const route=[];for(const pc of window.__rtc.connections){const report=await pc.getStats();let selected;
       for(const stat of report.values())if(stat.type==='transport'&&stat.selectedCandidatePairId)selected=report.get(stat.selectedCandidatePairId);
       if(!selected)for(const stat of report.values())if(stat.type==='candidate-pair'&&stat.state==='succeeded'&&stat.nominated){selected=stat;break;}
       if(selected){const local=report.get(selected.localCandidateId),remote=report.get(selected.remoteCandidateId);route.push({rttMs:Number.isFinite(selected.currentRoundTripTime)?Math.round(selected.currentRoundTripTime*1000):null,local:local?.candidateType,remote:remote?.candidateType});}
     }
-    return {states:window.__rtc.states,packets:window.__rtc.packets,channelCount:window.__rtc.channels.length,route};
+    return {states:window.__rtc.states,packets:window.__rtc.packets,probeRttMs:window.__rtc.probes.map(value=>Math.round(value*10)/10),channelCount:window.__rtc.channels.length,route};
   })));
   assert.ok(result.every(row=>row.packets>0));console.log(JSON.stringify({ok:true,route:'public Worker signaling + direct WebRTC DataChannel',result}));
 }finally{for(const page of pages)await page.close();await browser.close();}

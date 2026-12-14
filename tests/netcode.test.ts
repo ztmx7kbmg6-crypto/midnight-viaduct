@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {decodePeerPose,encodePeerPose,PeerPoseBuffer} from '../src/client/netcode.js';
+import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,PeerPoseBuffer} from '../src/client/netcode.js';
 import {spawn} from '../src/shared/physics.js';
 
 test('peer pose uses a 36-byte binary packet and round-trips driving state',()=>{
@@ -25,4 +25,13 @@ test('peer pose buffer reorders snapshots, absorbs jitter and extrapolates packe
   const extrapolated=buffer.sample(40);
   assert.ok(extrapolated);assert.ok(extrapolated.s<=6+30*.075+1e-6,'loss extrapolation is capped at 75ms');
   assert.ok(buffer.freshestAt>=1200);
+});
+
+test('RTT probe frames echo a monotonic timestamp without being mistaken for a pose',()=>{
+  const ping=encodeRttProbe(12345.678),decoded=decodeRttProbe(ping);
+  assert.equal(ping.byteLength,10);assert.deepEqual(decoded,{sentAt:12345.678,pong:false});
+  const pong=decodeRttProbe(encodeRttProbe(12345.678,true));
+  assert.deepEqual(pong,{sentAt:12345.678,pong:true});
+  const malformed=ping.slice(0);new DataView(malformed).setUint8(0,0);
+  assert.equal(decodeRttProbe(malformed),null);assert.equal(decodeRttProbe(new ArrayBuffer(36)),null);
 });
