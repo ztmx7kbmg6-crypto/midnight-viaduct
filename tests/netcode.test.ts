@@ -36,6 +36,16 @@ test('peer pose buffer reorders snapshots, absorbs jitter and extrapolates packe
   assert.ok(buffer.freshestAt>=1200);
 });
 
+test('peer pose freshness follows the latest arrival even when packet ticks are reordered',()=>{
+  const buffer=new PeerPoseBuffer(),base=spawn();
+  buffer.push({tick:100,state:{...base,s:10},receivedAt:1000});
+  buffer.push({tick:102,state:{...base,s:12},receivedAt:1040});
+  buffer.push({tick:101,state:{...base,s:11},receivedAt:1070});
+  assert.equal(buffer.freshestAt,1070,'freshness follows receive time while the interpolation timeline stays sorted by sender tick');
+  buffer.push({tick:103,state:{...base,s:13},receivedAt:1060});
+  assert.equal(buffer.freshestAt,1070,'a delayed timestamp cannot move freshness backwards');
+});
+
 test('live peer interpolation follows local arrival time when sender ticks have a different epoch',()=>{
   const buffer=new PeerPoseBuffer(),base=spawn();
   const push=(tick:number,at:number,s:number)=>buffer.push({tick,receivedAt:at,state:{...base,s,speed:30,direction:0,offset:0}});
