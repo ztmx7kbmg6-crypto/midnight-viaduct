@@ -378,11 +378,18 @@ test('analog wheel angle is continuous and progressively tighter steering lock i
   assert.equal(wheelAngle(0,30),0,'centered steering must remain exactly straight');
 });
 
-test('steering right on touch, keyboard, and gamepad points to screen right',()=>{
-  assert.equal(steeringInput(.8,false,false,0),-.8);
-  assert.equal(steeringInput(0,false,true,0),-1);
-  assert.equal(steeringInput(0,true,false,0),1);
-  assert.equal(steeringInput(0,false,false,-.6),-.6);
+test('progressive steering gives precise center control and keeps right-side direction consistent',()=>{
+  const quarter=Math.abs(steeringInput(.25,false,false,0));
+  const half=Math.abs(steeringInput(.5,false,false,0));
+  const threeQuarter=Math.abs(steeringInput(.75,false,false,0));
+  assert.ok(quarter<.15,'a small slider movement should produce a small steering response');
+  assert.ok(half>.3&&half<.4,'the center half of the slider should allow fine correction');
+  assert.ok(quarter<half&&half<threeQuarter,'steering should increase progressively with slider travel');
+  assert.ok(Math.abs(steeringInput(.8,false,false,0))<.8,'the sensitivity is lower through the working range');
+  assert.ok(steeringInput(0,false,true,0)<0,'keyboard right should steer toward screen right');
+  assert.ok(steeringInput(0,true,false,0)>0,'keyboard left should steer toward screen left');
+  assert.ok(steeringInput(0,false,false,-.6)<0,'gamepad right should steer toward screen right');
+  assert.ok(Math.abs(steeringInput(0,false,true,0))<=.92,'digital steering is slightly calmer at full input');
 });
 
 test('guardrail contact sheds only one modest speed step and nudges the car away without straightening it',()=>{
