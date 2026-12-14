@@ -70,7 +70,7 @@ let localPrediction:State|undefined, localDraw:State|undefined, seq=0;
 let inputs:Array<{seq:number;input:Input}>=[];
 const history=new Map<string,{tick:number;s:State}[]>();
 let syncTime=0, syncTick=0, finishOpen=false, lastPhase='lobby';
-let lights=true, lastFrame=performance.now(), lastPhysics=performance.now(), accumulator=0, uiClock=0, lastNetworkPulse=0, lastNetworkInput=0;
+let lights=true, lastFrame=performance.now(), accumulator=0, uiClock=0, lastNetworkPulse=0, lastNetworkInput=0;
 type PeerLink={pc:RTCPeerConnection;channel?:RTCDataChannel;poses:PeerPoseBuffer;rtts:RttWindow;rttAt:number;lastProbeSent:number;lastStats:number;signalQueue:Promise<void>};
 const peerLinks=new Map<string,PeerLink>();
 const wsRtts=new RttWindow();let wsRttAt=0,lastPeerSend=0;
@@ -667,6 +667,8 @@ function renderFrame(now:number) {
     menuDriver.state.offset=-1.04;menuDriver.state.yaw=-.056;
     local=menuDriver;drivers=[local];
   }else{
+    accumulator+=dt;
+    for(;accumulator>=STEP;accumulator-=STEP)simulateStep();
     if(mode==='solo'){drivers=soloDrivers;local=soloDrivers[0];tick=soloTick;}
     if(mode==='online'&&room){
       const expected=syncTick+clamp((now-syncTime)/1000*60,0,36);
@@ -682,11 +684,4 @@ function renderFrame(now:number) {
   const roadUsers=mode==='menu'?drivers:drivers.concat(traffic(track,seed,tick,local.state.s,265,reactions));
   renderer?.draw(roadUsers,local,mode==='menu',now,dt);
 }
-// Fixed-step simulation and local input sampling continue even when rendering
-// runs below 60 FPS. Cap catch-up work to prevent a spiral after a long stall.
-window.setInterval(()=>{
-  const now=performance.now();accumulator+=clamp((now-lastPhysics)/1000,0,.12);lastPhysics=now;
-  let steps=0;while(accumulator>=STEP&&steps<8){accumulator-=STEP;simulateStep();steps++;}
-  if(steps===8&&accumulator>=STEP)accumulator=0;
-},8);
 requestAnimationFrame(renderFrame);
