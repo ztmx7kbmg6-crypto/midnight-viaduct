@@ -72,7 +72,7 @@ let soloTick=0, soloDrivers:Driver[]=[],soloWorker:Worker|undefined,soloInputSig
 let id='', transport:Worker|undefined, transportOpen=false, connecting:Promise<void>|undefined, room:RoomState|undefined;
 let serverClockOffset=0,hasServerClock=false,onlinePreparedFor=0,onlinePrepareInFlight=0,lastReadySentAt=0;
 let countdownDisplayStartAt=0;
-let lastDisplayReadySentFor=0;
+let lastDisplayReadySentFor=0,lastDisplayReadySentAt=0;
 let localPrediction:State|undefined, localDraw:State|undefined, predictionSeq=0;
 const history=new Map<string,{tick:number;s:State}[]>();
 let syncTime=0, syncTick=0, finishOpen=false, lastPhase='lobby';
@@ -588,6 +588,18 @@ function armCountdownDisplay(startAt:number,clockNow:number){
   // display-ready acknowledgement.
   void count.offsetHeight;
 }
+function sendDisplayReadyIfReady(){
+  if(!room||room.phase!=='arming'||!room.startAt||!room.prepareDeadlineAt||!transportOpen||mode!=='online')return;
+  const self=room.players.find(player=>player.id===id);
+  if(self?.displayReady){lastDisplayReadySentFor=room.startAt;lastDisplayReadySentAt=0;return;}
+  if(onlinePreparedFor!==room.prepareDeadlineAt||onlinePrepareInFlight===room.prepareDeadlineAt)return;
+  if(lastDisplayReadySentFor!==room.startAt){
+    lastDisplayReadySentFor=room.startAt;lastDisplayReadySentAt=0;
+    armCountdownDisplay(room.startAt,Date.now()+serverClockOffset);
+  }
+  if(performance.now()-lastDisplayReadySentAt<400)return;
+  lastDisplayReadySentAt=performance.now();send({type:'display-ready',startAt:room.startAt});
+}
 function updateLobby(){
   el('lobby-form').hidden=Boolean(room);el('lobby-room').hidden=!room;el('radio').hidden=!room;
   if(!room){el('chat-log').replaceChildren();return;}
@@ -666,10 +678,7 @@ function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:
       const key=room.prepareDeadlineAt??room.start;
       el('startup-status').hidden=false;
       el('startup-status').querySelector('span')!.textContent=room.phase==='preparing'?'全車の端末準備を確認しています…':room.phase==='syncing'?'全車の通信を同期しています…':'全車の画面表示を同期しています…';
-      if(room.phase==='arming'&&room.startAt&&lastDisplayReadySentFor!==room.startAt){
-        armCountdownDisplay(room.startAt,Date.now()+serverClockOffset);
-        lastDisplayReadySentFor=room.startAt;send({type:'display-ready',startAt:room.startAt});
-      }
+      sendDisplayReadyIfReady();
       if(onlinePreparedFor!==key&&onlinePrepareInFlight!==key){
         onlinePrepareInFlight=key;
         void ensureRenderer().then(result=>{
@@ -679,6 +688,7 @@ function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:
           ensurePhysicsWorker();onlinePreparedFor=key;
           lastReadySentAt=0;
           sendRoomHandshake();
+          sendDisplayReadyIfReady();
         });
       }else if(onlinePreparedFor===key)sendRoomHandshake();
     }else if(room.phase==='countdown'||room.phase==='race'){
