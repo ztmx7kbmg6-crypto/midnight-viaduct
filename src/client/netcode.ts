@@ -186,6 +186,7 @@ export class PeerPoseBuffer{
   private interval=3;
   private arrivalInterval=50;
   private jitter=0;
+  private sampleInfo:{targetTick:number;lowerTick:number;upperTick:number;fraction:number;mode:'oldest'|'interpolate'|'extrapolate'}|undefined;
   push(pose:PeerPose){
     if(this.poses.some(p=>p.tick===pose.tick))return;
     this.lastArrival=Math.max(this.lastArrival,pose.receivedAt);
@@ -199,6 +200,7 @@ export class PeerPoseBuffer{
   }
   get bufferTicks(){return this.interval;}
   get latestState(){return this.poses.at(-1)?.state;}
+  get latestSampleInfo(){return this.sampleInfo;}
   // Poses are sorted by sender tick for interpolation, but an unordered data
   // channel can deliver an older tick after a newer one. Freshness is about
   // the newest arrival, not the timestamp attached to the highest tick.
@@ -212,15 +214,16 @@ export class PeerPoseBuffer{
     // Growing the jitter buffer must never rewind a pose already shown.
     const target=this.lastSampleTick=Math.max(this.lastSampleTick,tick-this.interval);
     let i=this.poses.findIndex(p=>p.tick>=target);
-    if(i===0)return this.remember(this.poses[0].state);
+    if(i===0){const oldest=this.poses[0];this.sampleInfo={targetTick:target,lowerTick:oldest.tick,upperTick:oldest.tick,fraction:0,mode:'oldest'};return this.remember(oldest.state);}
     if(i<0){
       const last=this.poses.at(-1)!;
+      this.sampleInfo={targetTick:target,lowerTick:last.tick,upperTick:last.tick,fraction:0,mode:'extrapolate'};
       const dt=clamp((target-last.tick)/60,0,maxExtrapolationSeconds),heading=last.state.direction;
       const s=clamp(last.state.s+Math.cos(heading)*last.state.speed*dt,0,maxS);
       const offset=clamp(last.state.offset+Math.sin(heading)*last.state.speed*dt,-maxOffset,maxOffset);
       return this.remember({...last.state,s,offset});
     }
-    const a=this.poses[i-1],b=this.poses[i],f=clamp((target-a.tick)/Math.max(1,b.tick-a.tick),0,1);
+    const a=this.poses[i-1],b=this.poses[i],f=clamp((target-a.tick)/Math.max(1,b.tick-a.tick),0,1);this.sampleInfo={targetTick:target,lowerTick:a.tick,upperTick:b.tick,fraction:f,mode:'interpolate'};
     const out={...b.state};
     for(const key of ['s','offset','yaw','direction','speed','slip','steer','rpm','roll','pitch','slide','impact','throttle'] as const)out[key]=a.state[key]+(b.state[key]-a.state[key])*f;
     out.dents=[...b.state.dents];return this.remember(out);
@@ -232,5 +235,5 @@ export class PeerPoseBuffer{
     const elapsed=clamp((now-latest.receivedAt)/1000,0,maxExtrapolationSeconds);
     return this.sample(latest.tick+elapsed*60,maxExtrapolationSeconds,maxOffset,maxS);
   }
-  clear(){this.poses=[];this.lastArrival=0;this.lastAcceptedArrival=0;this.lastAcceptedTick=-Infinity;this.lastSampleTick=-Infinity;this.lastSample=undefined;this.interval=3;this.arrivalInterval=50;this.jitter=0;}
+  clear(){this.poses=[];this.lastArrival=0;this.lastAcceptedArrival=0;this.lastAcceptedTick=-Infinity;this.lastSampleTick=-Infinity;this.lastSample=undefined;this.sampleInfo=undefined;this.interval=3;this.arrivalInterval=50;this.jitter=0;}
 }
