@@ -4,8 +4,9 @@ import {chromium} from 'playwright';
 const baseUrl=process.env.TEST_URL??'https://ztmx7kbmg6-crypto.github.io/midnight-viaduct/';
 const testUrl=new URL(baseUrl);if(Number(process.env.TEST_RAF_THROTTLE_MS??0)>=70)testUrl.searchParams.set('quality','low');testUrl.searchParams.set('netdebug','1');const url=testUrl.href;
 const executablePath=process.env.CHROME_PATH;
-const browser=await chromium.launch({executablePath,args:['--enable-unsafe-swiftshader']});
+const browser=await chromium.launch({executablePath,args:process.env.TEST_USE_HARDWARE_GPU==='1'?[]:['--enable-unsafe-swiftshader']});
 const pages=[];
+const clientCount=Math.max(2,Math.min(5,Math.trunc(Number(process.env.TEST_CLIENT_COUNT??2))||2));
 const viewport=Number(process.env.TEST_RAF_THROTTLE_MS??0)>=70?{width:844,height:390}:{width:1280,height:800};
 const startTimeout=Number(process.env.TEST_START_TIMEOUT_MS??65000);
 async function instrument(page){
@@ -57,9 +58,11 @@ try{
   const host=await browser.newPage({viewport});pages.push(host);await instrument(host);await setup(host,'RTC Host');
   await host.locator('#create').click();await host.waitForFunction(()=>document.getElementById('room-code').textContent.length===6,{timeout:15000});
   const code=await host.locator('#room-code').innerText();
-  const guest=await browser.newPage({viewport});pages.push(guest);await instrument(guest);await setup(guest,'RTC Guest');
-  await guest.locator('#code').fill(code);await guest.locator('#join').click();
-  await Promise.all(pages.map(page=>page.waitForFunction(()=>document.querySelectorAll('#players li').length===2,null,{polling:100,timeout:15000})));
+  for(let index=1;index<clientCount;index++){
+    const guest=await browser.newPage({viewport});pages.push(guest);await instrument(guest);await setup(guest,`RTC Guest ${index}`);
+    await guest.locator('#code').fill(code);await guest.locator('#join').click();
+  }
+  await Promise.all(pages.map(page=>page.waitForFunction(count=>document.querySelectorAll('#players li').length===count,clientCount,{polling:100,timeout:15000})));
   const forcedReconnect=process.env.TEST_FORCE_RTC_RECONNECT==='1';
   const allowNoRtc=process.env.TEST_ALLOW_NO_RTC==='1'||process.env.TEST_DISABLE_RTC==='1';
   if(!allowNoRtc)await Promise.all(pages.map(page=>page.waitForFunction(()=>window.__rtc?.states.includes('open'),null,{polling:100,timeout:25000})));
@@ -134,5 +137,9 @@ try{
   const lowFps=Number(process.env.TEST_RAF_THROTTLE_MS??0)>=70?{renderWasThrottled:result.every(row=>row.frames<55),workerHeartbeatContinued:result.every(row=>row.wsPulses>0),inputNear20Hz:result.every(row=>row.workerInputRateHz!==null&&row.workerInputRateHz>=15),peerPoseNear20Hz:result.every(row=>row.poseSendRateHz>=15&&row.poseReceiveRateHz>=15)}:undefined;
   if(process.env.TEST_REQUIRE_PEER_CONTACT==='1')assert.ok(result.some(row=>row.peerContactPredictions>0),'fresh peer contact prediction not observed: '+JSON.stringify(result));
   if(process.env.TEST_REQUIRE_CADENCE==='1')assert.ok(lowFps?.renderWasThrottled&&lowFps.workerHeartbeatContinued&&lowFps.inputNear20Hz&&(allowNoRtc||lowFps.peerPoseNear20Hz),'low-fps input/pose cadence target failed: '+JSON.stringify({lowFps,result}));
-  console.log(JSON.stringify({ok:allowNoRtc?result.every(row=>row.wsInputs>0):result.every(row=>row.states.includes('open')&&row.packets>0),route:allowNoRtc?'local authoritative WebSocket + Physics Worker':'public Worker signaling + direct WebRTC DataChannel',binaryPoseReceived:result.every(row=>row.packets>0),lowFps,result}));
+  const ok=allowNoRtc?result.every(row=>row.wsInputs>0):result.every(row=>row.states.includes('open')&&row.packets>0);
+  const route=allowNoRtc?'local authoritative WebSocket + Physics Worker':'public Worker signaling + direct WebRTC DataChannel';
+  const report={ok,route,clientCount,binaryPoseReceived:result.every(row=>row.packets>0),lowFps,result};
+  if(process.env.TEST_COMPACT==='1')report.result=result.map(row=>({frames:row.frames,channelCount:row.channelCount,poseSendRateHz:row.poseSendRateHz,poseReceiveRateHz:row.poseReceiveRateHz,p2pRttLowQuantileMs:row.p2pRttLowQuantileMs,workerPulseTurnaroundLowQuantileMs:row.workerPulseTurnaroundLowQuantileMs,remoteSnapshotCount:row.remoteSnapshotCount,remoteSnapshotGapP90Ms:row.remoteSnapshotGapP90Ms,remoteTravelMeters:row.remoteTravelMeters,serverDiagnostics:row.serverDiagnostics,renderDiagnostics:row.renderDiagnostics.map(d=>({frames:d.frames,activeFrames:d.activeFrames,stalledFrames:d.stalledFrames,nearZeroMovementFrames:d.nearZeroMovementFrames,nearZeroWhileLatestAdvancing:d.nearZeroWhileLatestAdvancing,nearZeroRunMaxMs:d.nearZeroRunMaxMs,peerFrames:d.peerFrames,websocketFrames:d.websocketFrames,peerBufferP90Ms:d.peerBufferP90Ms,websocketBufferP90Ms:d.websocketBufferP90Ms,maxGapMs:d.maxGapMs}))}));
+  console.log(JSON.stringify(report));
 }catch(error){const diagnostic=await Promise.all(pages.map(page=>page.evaluate(()=>({url:location.href,bodyClass:document.body.className,roomCode:document.getElementById('room-code')?.textContent,roomError:document.getElementById('room-error')?.textContent,startup:document.getElementById('startup-status')?.innerText,players:document.querySelectorAll('#players li').length,notice:document.getElementById('notice')?.textContent,states:window.__rtc?.states,displayReadyCommands:window.__rtc?.displayReadyCommands,errors:window.__rtc?.errors,roomPhases:window.__rtc?.roomPhases?.slice(-12),roomTrace:window.__rtc?.roomTrace,frames:window.__rtc?.frames,wsPulses:window.__rtc?.wsPulses,sentPoses:window.__rtc?.sentPoses,workerSentTotal:window.__rtc?.workerSentTotal,packets:window.__rtc?.packets,workerReceivedTotal:window.__rtc?.workerReceivedTotal})).catch(()=>({pageClosed:true}))));console.error(JSON.stringify({diagnostic}));throw error;}finally{for(const page of pages)await page.close();await browser.close();}
