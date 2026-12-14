@@ -8,7 +8,7 @@ type Socket=WebSocket&{accept():void};
 type StoredInput={seq:number;input:Input;at:number};
 type Stored={model:RoomState;lastTickAt:number;ended:number;inputs:Record<string,StoredInput>;armingGraceUsed?:boolean;revision:number};
 type Room={model:RoomState;members:Set<Member>;data:Stored;lastPersistAt:number;lastFrameReadAt:number;inputFrames:Record<string,InputFrame[]>};
-type Member={socket:Socket;id:string;room?:Room;messageAt:number;lastSeq:number;lastSyncAt:number;lastInputAt:number;lastInputPersistAt:number;lastRoomReadAt:number;lastEventId:number;lastEventPollAt:number;signalCursor:number;lastSignalPollAt:number;lastPulseEcho?:number;pulsePending:boolean;closed:boolean;disconnect?:()=>void};
+type Member={socket:Socket;id:string;room?:Room;messageAt:number;lastSeq:number;lastSyncAt:number;lastInputAt:number;lastInputPersistAt:number;lastRoomReadAt:number;lastEventId:number;lastEventPollAt:number;signalCursor:number;lastSignalPollAt:number;lastPulseEcho?:number;queuedPulse?:Record<string,unknown>;pulsePending:boolean;closed:boolean;disconnect?:()=>void};
 interface D1Result {success:boolean;meta:{changes:number};results?:unknown[]}
 interface D1Statement {bind(...values:unknown[]):D1Statement;first<T=Record<string,unknown>>():Promise<T|null>;all<T=Record<string,unknown>>():Promise<{results:T[]}>;run():Promise<D1Result>}
 interface D1Database {prepare(sql:string):D1Statement}
@@ -255,7 +255,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
   await db.prepare('DELETE FROM mv_room_signals WHERE created_at<?').bind(now-120_000).run();return;
  }
  if(type==='pulse'){
-   const now=Date.now();if(member.pulsePending||now-member.lastSyncAt<90)return;member.lastSyncAt=now;member.pulsePending=true;
+   const now=Date.now();if(member.pulsePending){member.queuedPulse=msg;return;}if(now-member.lastSyncAt<90)return;member.lastSyncAt=now;member.pulsePending=true;
   if(typeof msg.echo==='number'&&Number.isFinite(msg.echo))member.lastPulseEcho=msg.echo;
   try{
    const workStartedAt=performance.now();
@@ -311,7 +311,11 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
      if(now-member.lastRoomReadAt>=DISTRIBUTED_ROOM_POLL_MS){member.lastRoomReadAt=now;data=await readStored(db,cached.model.code);}
    }
    if(data){room.data=data;room.model=data.model;const serverNow=Date.now();if(hostSimulation&&allPlayersLocal){for(const peer of room.members)send(peer,{type:'room',room:data.model,serverNow,serverWorkMs:peer===member&&typeof msg.echo==='number'?performance.now()-workStartedAt:undefined,serverStagesMs:peer===member&&typeof msg.echo==='number'?stageMs:undefined,echo:peer.lastPulseEcho});}else send(member,{type:'room',room:data.model,serverNow,serverWorkMs:typeof msg.echo==='number'?performance.now()-workStartedAt:undefined,serverStagesMs:typeof msg.echo==='number'?stageMs:undefined,echo:typeof msg.echo==='number'&&Number.isFinite(msg.echo)?msg.echo:undefined});const polls:Promise<void>[]=[];if(now-member.lastEventPollAt>=2500){member.lastEventPollAt=now;polls.push(deliverEvents(member,db,room.model.code));}if(now-member.lastSignalPollAt>=1500){member.lastSignalPollAt=now;polls.push(deliverSignals(member,db,room.model.code));}await Promise.all(polls);}
-  }finally{member.pulsePending=false;}return;
+  }finally{
+   member.pulsePending=false;
+   const queued=member.queuedPulse;member.queuedPulse=undefined;
+   if(queued&&!member.closed)queueMicrotask(()=>void handle(member,queued,db).catch(error=>{console.error('queued room pulse failed',error instanceof Error?error.message:String(error));fail(member,'ルーム同期に失敗しました。再接続してください。');}));
+  }return;
  }
  const latest=await readStored(db,room.model.code);if(!latest)return fail(member,'ルームが終了しました。');
  room.data=latest;room.model=latest.model;
