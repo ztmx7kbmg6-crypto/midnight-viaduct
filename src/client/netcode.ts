@@ -156,6 +156,7 @@ export class RemoteRenderContinuity{
   private state:State|undefined;
   private source='';
   private transitioning=false;
+  get isTransitioning(){return this.transitioning;}
   update(next:State,source:string,elapsedSeconds:number):State{
     if(this.state&&this.source!==source)this.transitioning=true;
     let out=next;
