@@ -5,7 +5,7 @@ import { DrivingAudio } from './audio.js';
 import { angleDifference, routes, tracks, type Track } from '../shared/tracks.js';
 import { STEP, cars, clamp, finishDistance, spawn, steeringInput, stepButtonSteering, type Driver, type Input, type RoomState, type Reactions, type State } from '../shared/physics.js';
 import { ARM_TIMEOUT_MS, PREPARE_TIMEOUT_MS, SOLO_START_LEAD_MS, SYNC_TIMEOUT_MS, countdownLabel, epochToPerformanceStart, scheduleRaceStartAt } from '../shared/race-clock.js';
-import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,extrapolateRoadState,PeerPoseBuffer,RttWindow,shouldUsePeerPose} from './netcode.js';
+import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,PeerPoseBuffer,RemoteRenderContinuity,RemoteSnapshotBuffer,RttWindow,shouldUsePeerPose} from './netcode.js';
 
 function el<T extends HTMLElement=HTMLElement>(id:string):T {return document.getElementById(id) as T;}
 let renderer:GameRender|null=null, rendererLoad:Promise<GameRender|null>|undefined;
@@ -74,7 +74,8 @@ let serverClockOffset=0,hasServerClock=false,onlinePreparedFor=0,onlinePrepareIn
 let countdownDisplayStartAt=0;
 let lastDisplayReadySentFor=0,lastDisplayReadySentAt=0;
 let localPrediction:State|undefined, localDraw:State|undefined, predictionSeq=0;
-const history=new Map<string,{tick:number;s:State}[]>();
+const history=new Map<string,RemoteSnapshotBuffer>();
+const remoteContinuity=new Map<string,RemoteRenderContinuity>();
 let syncTime=0, syncTick=0, finishOpen=false, lastPhase='lobby';
 let lights=true, lastFrame=performance.now(), simulationFrame=performance.now(), simulationAccumulator=0, uiClock=0, onlineInputSignature='';
 let physicsWorker:Worker|undefined;
@@ -641,7 +642,7 @@ function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:
   if(!msg.room) return;
   const previousPhase=room?.phase;
   const newRaceStart=!!room&&msg.room.start!==room.start&&['countdown','race'].includes(msg.room.phase);
-  if(newRaceStart)for(const link of peerLinks.values()){link.poses.clear();link.rtts.clear();link.rttAt=0;}
+  if(newRaceStart){history.clear();for(const continuity of remoteContinuity.values())continuity.clear();for(const link of peerLinks.values()){link.poses.clear();link.rtts.clear();link.rttAt=0;}}
   const receivedAt=performance.now();
   if(typeof msg.clientClockAtReceive==='number'&&Number.isFinite(msg.clientClockAtReceive)&&typeof msg.serverClockAtReceive==='number'&&Number.isFinite(msg.serverClockAtReceive)){
     const serverAtNow=msg.serverClockAtReceive+Math.max(0,Date.now()-msg.clientClockAtReceive);
@@ -672,7 +673,7 @@ function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:
     day.value=room.day?'day':'night';day.dispatchEvent(new Event('change'));
     releaseGaragePreview();el('startup-status').hidden=false;el('startup-status').querySelector('span')!.textContent='オンラインレースを準備しています…';
     hideResults();roomDialog.close();setTrack(tracks.get(room.track)!);setMode('online');weather(!!room.wet,room.seed??0);
-    history.clear();predictionSeq=0;localPrediction=undefined;localDraw=undefined;lights=true;simulationAccumulator=0;
+    history.clear();for(const continuity of remoteContinuity.values())continuity.clear();predictionSeq=0;localPrediction=undefined;localDraw=undefined;lights=true;simulationAccumulator=0;
   }
   if(mode==='online') {
     ensurePhysicsWorker();
@@ -706,12 +707,8 @@ function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:
       if(p.id===id){
         if(!physicsWorker){localPrediction={...p.state};if(!localDraw)localDraw={...p.state};}
       }else{
-        const timeline=history.get(p.id)??[];
-        const latest=timeline.at(-1);
-        if(latest&&room.tick<latest.tick)continue;
-        if(latest?.tick===room.tick)timeline.pop();
-        timeline.push({tick:room.tick,s:p.state});if(timeline.length>24)timeline.shift();
-        history.set(p.id,timeline);
+        let timeline=history.get(p.id);if(!timeline){timeline=new RemoteSnapshotBuffer();history.set(p.id,timeline);}
+        timeline.push({tick:room.tick,state:p.state,receivedAt:performance.now()});
       }
     }
     if(room.phase==='results')showResults(room.players);
@@ -857,21 +854,13 @@ function interpolate(a:State,b:State,t:number):State {
   return out;
 }
 function remoteState(p:Driver,tick:number) {
-  const states=history.get(p.id);
-  if(!states?.length)return p.state;
-  const recent=states.slice(-5);
-  const gaps=recent.slice(1).map((sample,index)=>sample.tick-recent[index].tick).filter(gap=>gap>0).sort((a,b)=>a-b);
-  const cadence=gaps.length?gaps[Math.floor(gaps.length/2)]:6;
-  const target=tick-clamp(Math.ceil(cadence*1.15),6,24);
-  const i=states.findIndex(x=>x.tick>=target);
-  if(i===0)return states[0].s;
-  if(i<0){
-    const last=states.at(-1)!;
-    const dt=(target-last.tick)*STEP;
-    return extrapolateRoadState(last.s,dt,1.5,track.closed?Infinity:track.length-2,track.route.width/2-1);
-  }
-  const a=states[i-1],b=states[i];
-  return interpolate(a.s,b.s,(tick-a.tick)/(b.tick-a.tick));
+  const state=history.get(p.id)?.sample(tick,1.5,track.route.width/2-1,track.closed?Infinity:track.length-2);
+  return state??p.state;
+}
+function remoteVisualState(p:Driver,tick:number,dt:number){
+  const peer=peerState(p,tick),source=peer?'peer':'websocket',candidate=peer??remoteState(p,tick);
+  let continuity=remoteContinuity.get(p.id);if(!continuity){continuity=new RemoteRenderContinuity();remoteContinuity.set(p.id,continuity);}
+  return continuity.update(candidate,source,dt);
 }
 function advanceSimulation(now=performance.now()){
   const elapsed=clamp((now-simulationFrame)/1000,0,.1);simulationFrame=now;
@@ -944,7 +933,7 @@ function renderFrame(now:number) {
       const expected=syncTick+clamp((now-syncTime)/1000*60,0,36);
       tick=(room.phase==='results'?room.tick:expected)-room.start;
       if(localPrediction&&localDraw)localDraw=interpolate(localDraw,localPrediction,1-Math.exp(-dt*8));
-      drivers=room.players.map(p=>({...p,state:p.id===id?localDraw??p.state:peerState(p,expected)??remoteState(p,expected)}));
+      drivers=room.players.map(p=>({...p,state:p.id===id?localDraw??p.state:remoteVisualState(p,expected,dt)}));
       local=drivers.find(p=>p.id===id);
     }
   }

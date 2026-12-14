@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,extrapolateRoadState,PeerPoseBuffer,RttWindow,shouldUsePeerPose} from '../src/client/netcode.js';
+import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,extrapolateRoadState,PeerPoseBuffer,RemoteRenderContinuity,RemoteSnapshotBuffer,RttWindow,shouldUsePeerPose} from '../src/client/netcode.js';
 import {spawn,type State} from '../src/shared/physics.js';
 
 test('peer pose uses a 36-byte binary packet and round-trips driving state',()=>{
@@ -84,6 +84,40 @@ test('WebSocket fallback predicts road-relative motion through long snapshot gap
   assert.ok(Math.abs(predicted.s-(100+Math.cos(.2)*45))<1e-9,'prediction follows the road coordinate and caps time at 1.5 seconds');
   assert.ok(Math.abs(predicted.offset-3)<1e-9,'lateral prediction is bounded by the road edge');
   assert.equal(extrapolateRoadState(state,.5,1.5,100,3).s,100,'prediction stops at the finish line');
+});
+
+test('authoritative room snapshot buffer smooths jitter, absorbs loss and prevents backward snaps',()=>{
+  const buffer=new RemoteSnapshotBuffer(),base=spawn();
+  const delays=[18,71,33,112,9,54,87,24],packets:Array<{tick:number;arrival:number}>=[];
+  for(let tick=0;tick<360;tick+=6){if(tick===42||tick===126||tick===240)continue;packets.push({tick,arrival:tick*1000/60+delays[(tick/6)%delays.length]});}
+  packets.sort((a,b)=>a.arrival-b.arrival);
+  let cursor=0,previous=-Infinity,largestFrameStep=0,lastState:State|undefined;
+  for(let wall=0;wall<=6500;wall+=1000/60){
+    while(cursor<packets.length&&packets[cursor].arrival<=wall){const {tick,arrival}=packets[cursor++];buffer.push({tick,receivedAt:arrival,state:{...base,s:tick*.5,offset:Math.sin(tick/25),direction:0,speed:30,yaw:tick*.001}});}
+    const sample=buffer.sample(wall*60/1000,.5,10,1000);if(!sample)continue;
+    assert.ok(sample.s>=previous-1e-8,'authoritative correction moved a visible car backwards');
+    if(lastState)largestFrameStep=Math.max(largestFrameStep,sample.s-lastState.s);
+    previous=sample.s;lastState=sample;
+  }
+  assert.ok(lastState);assert.ok(largestFrameStep<1.4,`jitter/loss caused a large per-frame jump (${largestFrameStep.toFixed(2)} m)`);
+  assert.ok(buffer.bufferTicks>=3&&buffer.bufferTicks<=24);
+  const before=buffer.sample(500,.5,10,1000);assert.ok(before);
+  const future=buffer.sample(900,.5,10,1000);assert.ok(future);assert.ok(future.s-before.s<=30*.5+1e-6,'fallback prediction is bounded to half a second');
+  buffer.clear();assert.equal(buffer.sample(900),undefined);
+});
+
+test('switching RTC and WebSocket render sources cannot teleport or move a car backward',()=>{
+  const continuity=new RemoteRenderContinuity(),base=spawn();
+  const direct={...base,s:1000,offset:0,direction:0,speed:30};
+  assert.equal(continuity.update(direct,'peer',1/60).s,1000);
+  let shown=continuity.update({...direct,s:980,offset:-4},'websocket',1/60);
+  assert.ok(shown.s>=1000&&shown.s<1001,`stale fallback moved or teleported the car (${shown.s})`);
+  for(let frame=0;frame<24;frame++){
+    shown=continuity.update({...direct,s:1080+frame*.5,offset:4},'websocket',1/60);
+    assert.ok(shown.s>=1000,'path catch-up must not reverse travel');
+    assert.ok(shown.s<1002+frame*.5,`path catch-up teleported the car on frame ${frame}`);
+  }
+  continuity.clear();assert.equal(continuity.update({...base,s:25},'websocket',1/60).s,25);
 });
 
 test('RTT probe frames echo a monotonic timestamp without being mistaken for a pose',()=>{

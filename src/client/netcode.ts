@@ -75,6 +75,79 @@ export function extrapolateRoadState(state:State,seconds:number,maxSeconds=1.5,m
   return {...state,s:Math.min(maxS,state.s+along),offset:clamp(state.offset+lateral,-maxOffset,maxOffset)};
 }
 
+/** Arrival-aware fallback timeline for authoritative WebSocket room snapshots. */
+export class RemoteSnapshotBuffer{
+  private snapshots:Array<{tick:number;state:State;receivedAt:number}>=[];
+  private lastArrival=0;
+  private lastSampleTick=-Infinity;
+  private lastOutputTick=-Infinity;
+  private lastSample:State|undefined;
+  private interval=6;
+  private arrivalInterval=100;
+  private jitter=0;
+  push(snapshot:{tick:number;state:State;receivedAt:number}){
+    const existing=this.snapshots.findIndex(item=>item.tick===snapshot.tick);
+    if(existing>=0){this.snapshots[existing]=snapshot;return;}
+    if(this.lastArrival&&snapshot.receivedAt>this.lastArrival){
+      const delta=snapshot.receivedAt-this.lastArrival;
+      if(delta<2000){this.arrivalInterval+=(delta-this.arrivalInterval)*.16;this.jitter+=(Math.abs(delta-this.arrivalInterval)-this.jitter)*.14;
+        const desired=clamp((this.arrivalInterval+this.jitter*1.5)/(1000/60),3,24);this.interval+=clamp(desired-this.interval,-.35,.8);}
+      this.lastArrival=snapshot.receivedAt;
+    }else if(!this.lastArrival)this.lastArrival=snapshot.receivedAt;
+    this.snapshots.push(snapshot);this.snapshots.sort((a,b)=>a.tick-b.tick);
+    if(this.snapshots.length>36)this.snapshots.splice(0,this.snapshots.length-28);
+  }
+  get bufferTicks(){return this.interval;}
+  get freshestAt(){return this.snapshots.at(-1)?.receivedAt??0;}
+  private remember(state:State,targetTick:number){
+    if(!this.lastSample){this.lastSample=state;this.lastOutputTick=targetTick;return state;}
+    let s=state.s;
+    if(Math.cos(state.direction)>=0){
+      const elapsedTicks=Math.max(0,targetTick-this.lastOutputTick),maxAdvance=(Math.max(state.speed,this.lastSample.speed)+3)*elapsedTicks/60;
+      s=clamp(s,this.lastSample.s,this.lastSample.s+maxAdvance);
+    }
+    const out=s===state.s?state:{...state,s};
+    this.lastSample=out;this.lastOutputTick=targetTick;return out;
+  }
+  sample(tick:number,maxExtrapolationSeconds=1.5,maxOffset=Infinity,maxS=Infinity):State|undefined{
+    if(!this.snapshots.length)return;
+    const target=this.lastSampleTick=Math.max(this.lastSampleTick,tick-this.interval);
+    const i=this.snapshots.findIndex(item=>item.tick>=target);
+    if(i===0)return this.remember(this.snapshots[0].state,target);
+    if(i<0){const last=this.snapshots.at(-1)!,dt=clamp((target-last.tick)/(1000/60),0,maxExtrapolationSeconds);
+      return this.remember(extrapolateRoadState(last.state,dt,maxExtrapolationSeconds,maxS,maxOffset),target);}
+    const a=this.snapshots[i-1],b=this.snapshots[i],f=clamp((target-a.tick)/Math.max(1,b.tick-a.tick),0,1),out={...b.state};
+    for(const key of ['s','offset','direction','speed','slip','steer','rpm','roll','pitch','heave','bounce','impact','railCooldown','panel','damage','heat','slide','throttle','shiftCooldown','finish'] as const)out[key]=a.state[key]+(b.state[key]-a.state[key])*f;
+    const angle=(from:number,to:number)=>{const d=((to-from+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI;return from+d*f;};
+    out.yaw=angle(a.state.yaw,b.state.yaw);out.dents=[...b.state.dents];
+    return this.remember(out,target);
+  }
+  clear(){this.snapshots=[];this.lastArrival=0;this.lastSampleTick=-Infinity;this.lastOutputTick=-Infinity;this.lastSample=undefined;this.interval=6;this.arrivalInterval=100;this.jitter=0;}
+}
+
+/** Avoid a visible snap when a peer changes between direct RTC and server snapshots. */
+export class RemoteRenderContinuity{
+  private state:State|undefined;
+  private source='';
+  private transitioning=false;
+  update(next:State,source:string,elapsedSeconds:number):State{
+    if(this.state&&this.source!==source)this.transitioning=true;
+    let out=next;
+    if(this.state&&this.transitioning){
+      const dt=clamp(elapsedSeconds,0,.12),alpha=1-Math.exp(-dt*8),from=this.state;
+      out={...next};
+      for(const key of ['s','offset','direction','speed','slip','steer','rpm','roll','pitch','heave','bounce','impact','railCooldown','panel','damage','heat','slide','throttle','shiftCooldown','finish'] as const)out[key]=from[key]+(next[key]-from[key])*alpha;
+      const delta=((next.yaw-from.yaw+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI;out.yaw=from.yaw+delta*alpha;
+      out.dents=[...next.dents];
+      if(Math.cos(from.direction)>=0)out.s=clamp(out.s,from.s,from.s+(Math.max(from.speed,next.speed)+3)*dt);
+      const aligned=Math.abs(next.s-out.s)<1&&Math.abs(next.offset-out.offset)<.5;
+      if(aligned)this.transitioning=false;
+    }
+    this.source=source;this.state=out;return out;
+  }
+  clear(){this.state=undefined;this.source='';this.transitioning=false;}
+}
+
 /** Arrival-jitter-aware timeline; tolerates loss/reordering and never trusts stale P2P poses. */
 export class PeerPoseBuffer{
   private poses:PeerPose[]=[];
