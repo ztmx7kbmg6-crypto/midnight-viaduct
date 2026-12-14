@@ -5,7 +5,7 @@ import { DrivingAudio } from './audio.js';
 import { angleDifference, routes, tracks, type Track } from '../shared/tracks.js';
 import { STEP, cars, clamp, finishDistance, spawn, steeringInput, stepButtonSteering, type Driver, type Input, type RoomState, type Reactions, type State } from '../shared/physics.js';
 import { ARM_TIMEOUT_MS, PREPARE_TIMEOUT_MS, SOLO_START_LEAD_MS, SYNC_TIMEOUT_MS, countdownLabel, epochToPerformanceStart, scheduleRaceStartAt } from '../shared/race-clock.js';
-import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,peerRetryDelayMs,PeerPoseBuffer,RemoteRenderContinuity,RemoteSnapshotBuffer,RttWindow,shouldUsePeerPose} from './netcode.js';
+import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,PEER_POSE_SEND_INTERVAL_MS,peerRetryDelayMs,PeerPoseBuffer,RemoteRenderContinuity,RemoteSnapshotBuffer,RttWindow,shouldUsePeerPose} from './netcode.js';
 
 type RemoteRenderDiagnostic={frames:number;activeFrames:number;stalledFrames:number;reverseFrames:number;forwardMeters:number;maxGapMs:number;peerFrames:number;websocketFrames:number;lastAt:number;lastS:number;gaps:number[];websocketBufferTicks:number[];peerFallbacks:Record<string,number>;posePackets:number;duplicatePoseTicks:number;outOfOrderPoseTicks:number;newestPoseTick:number|null;poseAges:number[]};
 declare global {interface Window {__raceNetDiagnostics?:Record<string,RemoteRenderDiagnostic>}}
@@ -231,7 +231,7 @@ function peerState(peer:Driver,_expected:number):State|undefined{
   return state;
 }
 function sendPeerPoses(now:number){
-  if(mode!=='online'||!room||!localPrediction||room.phase!=='race'||now-lastPeerSend<33)return;
+  if(mode!=='online'||!room||!localPrediction||room.phase!=='race'||now-lastPeerSend<PEER_POSE_SEND_INTERVAL_MS)return;
   lastPeerSend=now;const ack=room.players.find(player=>player.id===id)?.ack??0;
   const tick=Math.max(0,Math.floor(room.tick-room.start+Math.max(0,predictionSeq-ack)));
   const packet=encodePeerPose(tick,localPrediction);

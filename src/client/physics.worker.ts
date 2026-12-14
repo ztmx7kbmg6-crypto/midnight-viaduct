@@ -1,7 +1,7 @@
 import {hitTraffic,traffic} from '../shared/traffic.js';
 import {cars,clamp,simulate,type Input,type RoomState,type Reactions,type State} from '../shared/physics.js';
 import {tracks,type Track} from '../shared/tracks.js';
-import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe} from './netcode.js';
+import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,PEER_POSE_SEND_INTERVAL_MS} from './netcode.js';
 import {predictPeerContacts,type LivePeerState} from './prediction.js';
 
 type Command=
@@ -94,7 +94,7 @@ function sendPeerNetwork(now:number){
     const lastProbe=peerProbeAt.get(peerId)??0;
     if(now-lastProbe>=1000){peerProbeAt.set(peerId,now);try{channel.send(encodeRttProbe(now));}catch{/* closing */}}
   }
-  if((room?.phase==='race'||(room?.phase==='countdown'&&now>=raceStartAtPerf))&&state&&now-lastPeerPose>=33){
+  if((room?.phase==='race'||(room?.phase==='countdown'&&now>=raceStartAtPerf))&&state&&now-lastPeerPose>=PEER_POSE_SEND_INTERVAL_MS){
     lastPeerPose=now;
     const ack=room.players.find(player=>player.id===playerId)?.ack??0;
     const tick=Math.max(0,Math.floor(room.tick-room.start+Math.max(0,sequence-ack)));
