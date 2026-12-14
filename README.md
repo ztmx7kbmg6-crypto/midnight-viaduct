@@ -210,7 +210,7 @@ TEST_URL=http://127.0.0.1:5185 npm run test:browser
 
 公開Workerの完走・接触・リザルト・再戦を通すには `npm run test:worker` を実行します。既定では公開サーバーを使用し、2台の仮想ドライバーで約数分走行します。接続先を変える場合は `RACE_SERVER_URL` と `RACE_ORIGIN` を設定します。
 
-公開WebRTC経路はChromeを使って `npm run test:webrtc` で検査できます。公開ページから2ブラウザでルームを作り、Workerシグナリング、DataChannel接続、バイナリ姿勢受信を確認します。ICE経路・RTTも出力します。回線の揺らぎを再現する場合は `TEST_RTC_DELAY_MS=100 TEST_RTC_JITTER_MS=60 TEST_RTC_LOSS_RATE=0.15 npm run test:webrtc` のように指定します。試験専用フックがPhysics Worker内の姿勢パケットだけを遅延・ジッター・損失させ、適用数を出力します。ICE再接続を検査するときは `TEST_FORCE_RTC_RECONNECT=1 npm run test:webrtc` を使います。試験中に両PeerConnectionを閉じて失敗通知を起こし、再作成された接続のDataChannelが開くことを確認してから走行します。WebSocketフォールバックは `TEST_DISABLE_RTC=1 npm run test:webrtc` で確認できます。実測値はLAN／端末／回線で変わり、同一端末の結果を遠距離の性能保証として扱わないでください。
+公開WebRTC経路はChromeを使って `npm run test:webrtc` で検査できます。公開ページから2ブラウザでルームを作り、Workerシグナリング、DataChannel接続、バイナリ姿勢受信を確認します。ICE経路・RTTも出力します。回線の揺らぎを再現する場合は `TEST_RTC_DELAY_MS=100 TEST_RTC_JITTER_MS=60 TEST_RTC_LOSS_RATE=0.15 npm run test:webrtc` のように指定します。試験専用フックがPhysics Worker内の姿勢パケットだけを遅延・ジッター・損失させ、適用数を出力します。`TEST_RTC_BLACKOUT_MS=1200 npm run test:webrtc` はDataChannelと接続状態を保ったまま両端の姿勢送信だけを指定時間止め、WebSocket生存と姿勢再開を検証します。これはアプリ内の送信遮断で、実回線のUDPブラックホール試験ではありません。ICE再接続を検査するときは `TEST_FORCE_RTC_RECONNECT=1 npm run test:webrtc` を使います。試験中に両PeerConnectionを閉じて失敗通知を起こし、再作成された接続のDataChannelが開くことを確認してから走行します。WebSocketフォールバックは `TEST_DISABLE_RTC=1 npm run test:webrtc` で確認できます。実測値はLAN／端末／回線で変わり、同一端末の結果を遠距離の性能保証として扱わないでください。
 
 ### 追加の素材と描画設定
 
