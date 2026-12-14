@@ -3,6 +3,7 @@ import {cars,clamp,simulate,type Input,type RoomState,type Reactions,type State}
 import {tracks,type Track} from '../shared/tracks.js';
 import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,PEER_POSE_SEND_INTERVAL_MS} from './netcode.js';
 import {predictPeerContacts,type LivePeerState} from './prediction.js';
+import {VisualCorrection} from '../shared/visual-correction.js';
 
 type Command=
   |{type:'network-port';port:MessagePort}
@@ -25,6 +26,7 @@ let room:RoomState|undefined;
 let playerId='';
 let track:Track|undefined;
 let state:State|undefined;
+const visualCorrection=new VisualCorrection();
 let input:Input={gas:0,brake:0,steer:0,lights:true,manual:false,gearUp:false,gearDown:false};
 let reactions:Reactions={};
 let wet=false,seed=0,sequence=0,roomStart=-1;
@@ -40,13 +42,14 @@ function postState(now:number){
   if(!state||now-lastPublished<40)return;
   lastPublished=now;
   const tick=room?Math.max(0,room.tick-room.start+pending.length):0;
-  scope.postMessage({type:'state',state,seq:sequence,tick} satisfies Event);
+  scope.postMessage({type:'state',state:visualCorrection.apply(state,now),seq:sequence,tick} satisfies Event);
 }
 function installRoom(next:RoomState,id:string,startAtPerf?:number){
   const selfPlayer=next.players.find(player=>player.id===id);
   if(!selfPlayer)return;
+  const previousState=state,wasRacing=room?.phase==='race';
   const newRace=roomStart!==next.start&&(next.phase==='countdown'||next.phase==='race');
-  if(newRace){roomStart=next.start;raceStartAtPerf=startAtPerf??performance.now();sequence=0;pending=[];peerStates.clear();peerRtts.clear();lastPeerContactReport=0;input={gas:0,brake:0,steer:0,lights:true,manual:false,gearUp:false,gearDown:false};}
+  if(newRace){roomStart=next.start;raceStartAtPerf=startAtPerf??performance.now();sequence=0;pending=[];peerStates.clear();peerRtts.clear();lastPeerContactReport=0;visualCorrection.reset();input={gas:0,brake:0,steer:0,lights:true,manual:false,gearUp:false,gearDown:false};}
   playerId=id;room=next;track=tracks.get(next.track);wet=!!next.wet;seed=next.seed??0;reactions={...next.reactions};
   pending=pending.filter(frame=>frame.seq>selfPlayer.ack);
   sequence=Math.max(sequence,selfPlayer.ack);
@@ -58,6 +61,8 @@ function installRoom(next:RoomState,id:string,startAtPerf?:number){
     simulate(predictedState,frame.input,track,cars[selfPlayer.car],step+1,wet);
     hitTraffic(predictedState,traffic(track,seed,step,predictedState.s,8,reactions),track,reactions,step);
   }
+  if(!newRace&&wasRacing&&next.phase==='race'&&previousState&&state&&!continueLocalCountdownRace)visualCorrection.reconcile(previousState,state,performance.now());
+  else if(next.phase!=='race')visualCorrection.reset();
 }
 function attachPeerChannel(peerId:string,channel:RTCDataChannel){
   peerChannels.get(peerId)?.close();peerChannels.set(peerId,channel);channel.binaryType='arraybuffer';
@@ -96,10 +101,9 @@ function sendPeerNetwork(now:number){
   }
   if((room?.phase==='race'||(room?.phase==='countdown'&&now>=raceStartAtPerf))&&state&&now-lastPeerPose>=PEER_POSE_SEND_INTERVAL_MS){
     lastPeerPose=now;
-    // P2P interpolation needs a stable per-sender order. Server room ticks
-    // and input acknowledgements arrive on different clocks and can make a
-    // derived tick jump backward even while local simulation advances.
-    const packet=encodePeerPose(sequence>>>0,state);
+    // P2P interpolation needs stable per-sender order; the displayed pose also
+    // eases small authoritative reconciliation errors between room snapshots.
+    const packet=encodePeerPose(sequence>>>0,visualCorrection.apply(state,now));
     for(const channel of peerChannels.values())if(channel.readyState==='open'&&channel.bufferedAmount<4096){
       try{channel.send(packet);peerPoseSent++;}catch{/* close events clear stale channels */}
     }
@@ -145,6 +149,6 @@ scope.onmessage=(event:MessageEvent<Command>)=>{
   if(command.type==='close-peer'){peerChannels.get(command.peerId)?.close();peerChannels.delete(command.peerId);peerProbeAt.delete(command.peerId);peerStates.delete(command.peerId);peerRtts.delete(command.peerId);return;}
   if(command.type==='controls'){input={...command.input};return;}
   if(command.type==='room'){installRoom(command.room,command.id,command.raceStartAtPerf);return;}
-  if(command.type==='stop'){for(const channel of peerChannels.values())channel.close();peerChannels.clear();peerProbeAt.clear();peerStates.clear();peerRtts.clear();room=undefined;state=undefined;pending=[];accumulator=0;return;}
+  if(command.type==='stop'){for(const channel of peerChannels.values())channel.close();peerChannels.clear();peerProbeAt.clear();peerStates.clear();peerRtts.clear();visualCorrection.reset();room=undefined;state=undefined;pending=[];accumulator=0;return;}
 };
 globalThis.setInterval(()=>{const now=performance.now();step(now);sendPeerNetwork(now);},8);
