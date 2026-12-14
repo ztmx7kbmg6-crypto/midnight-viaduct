@@ -189,5 +189,12 @@ export class PeerPoseBuffer{
     for(const key of ['s','offset','yaw','direction','speed','slip','steer','rpm','roll','pitch','slide','impact','throttle'] as const)out[key]=a.state[key]+(b.state[key]-a.state[key])*f;
     out.dents=[...b.state.dents];return this.remember(out);
   }
+  sampleLive(now:number,maxExtrapolationSeconds=.18,maxOffset=Infinity,maxS=Infinity):State|undefined{
+    const latest=this.poses.at(-1);if(!latest)return;
+    // Sender and receiver race clocks can drift. Advance the newest peer tick
+    // using its local arrival time instead of sampling against room.syncTick.
+    const elapsed=clamp((now-latest.receivedAt)/1000,0,maxExtrapolationSeconds);
+    return this.sample(latest.tick+elapsed*60,maxExtrapolationSeconds,maxOffset,maxS);
+  }
   clear(){this.poses=[];this.lastArrival=0;this.lastSampleTick=-Infinity;this.lastSample=undefined;this.interval=3;this.arrivalInterval=50;this.jitter=0;}
 }

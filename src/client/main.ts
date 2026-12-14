@@ -215,7 +215,7 @@ async function receiveSignal(from:string,payload:unknown){
   }catch{/* ICE can fail behind a restrictive NAT; WebSocket remains active. */}});
   await link.signalQueue;
 }
-function peerState(peer:Driver,expected:number):State|undefined{
+function peerState(peer:Driver,_expected:number):State|undefined{
   const link=peerLinks.get(peer.id);if(!link){recordPeerFallback(peer.id,'no-link');return;}
   if(!(link.workerChannel?link.channelOpen:link.channel?.readyState==='open')){recordPeerFallback(peer.id,'channel-not-open');return;}
   const now=performance.now(),poseAge=now-link.poses.freshestAt,p2p=link.rtts.estimate,ws=wsRtts.estimate;
@@ -223,7 +223,7 @@ function peerState(peer:Driver,expected:number):State|undefined{
   // its separate 260 ms freshness and 180 ms extrapolation limits.
   if(poseAge<0||poseAge>450){recordPeerFallback(peer.id,'pose-stale');return;}
   if(!shouldUsePeerPose(poseAge,p2p,now-link.rttAt,ws,now-wsRttAt,450)){recordPeerFallback(peer.id,'rtt-demoted');return;}
-  const state=link.poses.sample(expected,.35,track.route.width/2+2,track.closed?Infinity:track.length+10);
+  const state=link.poses.sampleLive(now,.35,track.route.width/2+2,track.closed?Infinity:track.length+10);
   if(!state){recordPeerFallback(peer.id,'sample-empty');return;}
   if(state.s< -10||state.s>track.length+10||Math.abs(state.offset)>track.route.width*1.5||state.speed>150){recordPeerFallback(peer.id,'state-out-of-bounds');return;}
   return state;

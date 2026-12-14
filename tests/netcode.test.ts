@@ -36,6 +36,15 @@ test('peer pose buffer reorders snapshots, absorbs jitter and extrapolates packe
   assert.ok(buffer.freshestAt>=1200);
 });
 
+test('live peer interpolation follows local arrival time when sender ticks have a different epoch',()=>{
+  const buffer=new PeerPoseBuffer(),base=spawn();
+  const push=(tick:number,at:number,s:number)=>buffer.push({tick,receivedAt:at,state:{...base,s,speed:30,direction:0,offset:0}});
+  push(9000,1000,0);push(9002,1033,1);push(9004,1067,2);
+  const rendered=buffer.sampleLive(1100,.18);
+  assert.ok(rendered);
+  assert.ok(rendered.s>1&&rendered.s<2,'sampling stays near the live peer timeline rather than falling back to the unrelated room tick epoch');
+});
+
 test('peer pose interpolation stays continuous with jitter, 15% loss and reordered delivery',()=>{
   const buffer=new PeerPoseBuffer(),base=spawn();
   const delays=[8,52,17,93,11,36,64,20];
