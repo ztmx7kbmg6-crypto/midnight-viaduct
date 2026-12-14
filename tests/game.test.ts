@@ -225,10 +225,33 @@ test('overlapping cars at matching speed resolve separation and record a light s
   a.offset=0;
   b.offset=1.3;
   a.speed=b.speed=35;
-  resolveContacts(drivers,track);
+  let maxLateralStep=0;
+  for(let frame=0;frame<12;frame++){
+    const before=Math.abs(b.offset-a.offset);
+    resolveContacts(drivers,track);
+    maxLateralStep=Math.max(maxLateralStep,Math.abs(Math.abs(b.offset-a.offset)-before));
+  }
   assert.ok(Math.abs(b.offset-a.offset)>=2.04-1e-9,'cars are separated to their collision width');
+  assert.ok(maxLateralStep<=.32+1e-9,'body separation must spread lateral correction over several simulation ticks');
   assert.ok(a.dents[1]>0&&b.dents[0]>0,'overlap leaves a light mark even with near-zero closing speed');
   assert.ok(a.impact>0&&b.impact>0);
+});
+
+test('hard online side impacts cap lateral separation and uncommanded yaw per tick',()=>{
+  const track=tracks.get('b')!;
+  const drivers=[0,1].map(slot=>({slot,id:String(slot),car:0,name:'Test',ack:0,state:spawn(slot)}));
+  const [a,b]=drivers.map(p=>p.state);
+  a.s=b.s=180;a.offset=0;b.offset=.15;a.speed=b.speed=52;a.slip=30;b.slip=-30;
+  let maxPositionStep=0,maxYawStep=0;
+  for(let frame=0;frame<16;frame++){
+    const offsetA=a.offset,offsetB=b.offset,yawA=a.direction,yawB=b.direction;
+    resolveContacts(drivers,track);
+    maxPositionStep=Math.max(maxPositionStep,Math.abs(a.offset-offsetA),Math.abs(b.offset-offsetB));
+    maxYawStep=Math.max(maxYawStep,Math.abs(a.direction-yawA),Math.abs(b.direction-yawB));
+  }
+  assert.ok(maxPositionStep<=.16+1e-9,'each car moves at most 16 cm per collision tick');
+  assert.ok(maxYawStep<=.045+1e-9,'the contact cannot snap steering direction');
+  assert.ok(Math.abs(b.offset-a.offset)>=2.04-1e-9,'overlap still resolves without tunneling');
 });
 
 test('repeated parallel side contact cannot create an uncommanded steering snap',()=>{
@@ -318,8 +341,14 @@ test('a traffic timetable is shared across render distances and responds to rear
   hitTraffic(v,local,t);
   assert.ok(v.speed<75&&v.speed>=8&&v.impact>0&&v.dents[3]>0,'rear impact should reduce speed without draining all momentum');
   const side={...spawn(),s,offset:car.state.offset+.9,slip:-4,speed:30};
-  hitTraffic(side,local,t);
+  let maxLateralStep=0;
+  for(let frame=0;frame<8;frame++){
+    const before=side.offset;
+    hitTraffic(side,local,t);
+    maxLateralStep=Math.max(maxLateralStep,Math.abs(side.offset-before));
+  }
   assert.ok(Math.abs(side.offset-car.state.offset)>=2.03&&side.dents[0]>0);
+  assert.ok(maxLateralStep<=.20+1e-9,'traffic impacts must separate gradually, not teleport the racer sideways');
 });
 
 test('traffic is displaced on both axes, brakes, recovers its lane and retains panel damage',()=>{
@@ -399,6 +428,7 @@ test('a same-speed traffic scrape synchronizes light damage without inventing a 
   const v={...spawn(),offset:b.offset+.9,s:b.s,speed:b.speed,slip:b.slip};
   hitTraffic(v,[target],t,hits,tick);
   assert.ok(v.dents[0]>0&&hits[target.id].dents[1]>0);
+  assert.ok(Math.abs(v.offset-(b.offset+.9))<=.32+1e-9,'traffic contact must not teleport the racer sideways');
   assert.ok(v.impact>0&&hits[target.id].force<.11,'scrape must stay below the braking-impact threshold');
   const resolved=traffic(t,seed,tick+1,b.s,440,hits).find(d=>d.id===target.id)!;
   assert.ok(resolved.state.dents[1]>0);

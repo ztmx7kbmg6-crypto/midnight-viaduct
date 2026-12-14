@@ -228,20 +228,22 @@ export function resolveContacts(players:Driver[],track:Track){
     const direction=Math.sign(side?dx:ds)||1;
     const impulse=Math.max(0,direction*(side?a.slip-b.slip:a.speed-b.speed))*.61;
     const separation=direction*(side?lateral:longitudinal)*.5;
+    const correction=clamp(separation,side?-.16:-.75,side?.16:.75);
     // Tick quantization can leave cars interpenetrating even when their relative
     // velocity is near zero. Keep the momentum response velocity-based, but let
     // the body panels register a small scrape from the actual overlap.
     const scrape=(Math.max(a.speed,b.speed)>8)?Math.min(1.5,(side?lateral:longitudinal)*.7):0;
     const contactImpulse=Math.max(impulse,scrape);
     if(side){
-      a.offset=clamp(a.offset-separation,-edge,edge);
-      b.offset=clamp(b.offset+separation,-edge,edge);
-      a.direction-=direction*impulse/Math.max(a.speed,12);
-      b.direction+=direction*impulse/Math.max(b.speed,12);
+      a.offset=clamp(a.offset-correction,-edge,edge);
+      b.offset=clamp(b.offset+correction,-edge,edge);
+      const yawImpulse=Math.min(.045,impulse/Math.max(a.speed,b.speed,12));
+      a.direction-=direction*yawImpulse;
+      b.direction+=direction*yawImpulse;
       for(const v of [a,b]){v.slip=v.speed*Math.sin(v.direction);v.yaw=v.direction;}
     }else{
-      a.s-=separation;
-      b.s+=separation;
+      a.s-=correction;
+      b.s+=correction;
       a.speed=Math.max(0,a.speed-direction*impulse);
       b.speed=Math.max(0,b.speed+direction*impulse);
     }

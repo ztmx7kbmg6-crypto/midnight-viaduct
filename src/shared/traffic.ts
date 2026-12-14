@@ -121,13 +121,15 @@ export function hitTraffic(v:State,others:Driver[],track:Track,hits?:Reactions,t
     const edge=track.route.width*.5-1;
     const push=lateral&&hits&&impactForce>=.08?clamp(b.offset-sign*side*.85,-edge,edge)-b.offset:0;
     if(lateral){
-      v.offset=clamp(b.offset+push+sign*2.04,-edge,edge);
+      const target=clamp(b.offset+push+sign*2.04,-edge,edge);
+      v.offset=clamp(v.offset+clamp(target-v.offset,-.20,.20),-edge,edge);
       if(closing>0){
-        v.direction=sign*Math.min(.14,closing*.014);
+        v.direction=clamp(v.direction+sign*Math.min(.05,closing*.005),-1.45,1.45);
         v.speed*=1-.06*force;
       }
     }else{
-      v.s=b.s+sign*4.54;
+      const target=b.s+sign*4.54;
+      v.s+=clamp(target-v.s,-.8,.8);
       if(closing>0){
         if(sign<0){
           const momentum=b.speed+closing*.42;
