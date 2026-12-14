@@ -2,10 +2,12 @@ import {hitTraffic,traffic} from '../shared/traffic.js';
 import {cars,clamp,simulate,type Input,type RoomState,type Reactions,type State} from '../shared/physics.js';
 import {tracks,type Track} from '../shared/tracks.js';
 import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe} from './netcode.js';
+import {predictPeerContacts,type LivePeerState} from './prediction.js';
 
 type Command=
   |{type:'network-port';port:MessagePort}
   |{type:'peer-channel';peerId:string;channel:RTCDataChannel}
+  |{type:'peer-pose';peerId:string;tick:number;state:State}
   |{type:'close-peer';peerId:string}
   |{type:'controls';input:Input}
   |{type:'room';id:string;room:RoomState;raceStartAtPerf?:number}
@@ -31,6 +33,7 @@ let accumulator=0,lastFrame=performance.now(),lastNetworkInput=0,lastPublished=0
 const peerChannels=new Map<string,RTCDataChannel>();
 const peerProbeAt=new Map<string,number>();
 let lastPeerPose=0,lastPeerMetrics=0,peerPoseSent=0,peerPoseReceived=0;
+const peerStates=new Map<string,LivePeerState&{tick:number}>(),peerRtts=new Map<string,number>();
 function postState(now:number){
   if(!state||now-lastPublished<40)return;
   lastPublished=now;
@@ -41,7 +44,7 @@ function installRoom(next:RoomState,id:string,startAtPerf?:number){
   const selfPlayer=next.players.find(player=>player.id===id);
   if(!selfPlayer)return;
   const newRace=roomStart!==next.start&&(next.phase==='countdown'||next.phase==='race');
-  if(newRace){roomStart=next.start;raceStartAtPerf=startAtPerf??performance.now();sequence=0;pending=[];input={gas:0,brake:0,steer:0,lights:true,manual:false,gearUp:false,gearDown:false};}
+  if(newRace){roomStart=next.start;raceStartAtPerf=startAtPerf??performance.now();sequence=0;pending=[];peerStates.clear();peerRtts.clear();input={gas:0,brake:0,steer:0,lights:true,manual:false,gearUp:false,gearDown:false};}
   playerId=id;room=next;track=tracks.get(next.track);wet=!!next.wet;seed=next.seed??0;reactions={...next.reactions};
   pending=pending.filter(frame=>frame.seq>selfPlayer.ack);
   sequence=Math.max(sequence,selfPlayer.ack);
@@ -59,7 +62,7 @@ function attachPeerChannel(peerId:string,channel:RTCDataChannel){
   channel.onopen=()=>scope.postMessage({type:'peer-channel-state',peerId,state:'open'});
   channel.onclose=()=>{
     if(peerChannels.get(peerId)===channel)peerChannels.delete(peerId);
-    peerProbeAt.delete(peerId);scope.postMessage({type:'peer-channel-state',peerId,state:'closed'});
+    peerProbeAt.delete(peerId);peerStates.delete(peerId);peerRtts.delete(peerId);scope.postMessage({type:'peer-channel-state',peerId,state:'closed'});
   };
   channel.onerror=()=>scope.postMessage({type:'peer-channel-state',peerId,state:'closed'});
   channel.onmessage=event=>{
@@ -69,13 +72,17 @@ function attachPeerChannel(peerId:string,channel:RTCDataChannel){
       if(!probe.pong){try{channel.send(encodeRttProbe(probe.sentAt,true));}catch{/* closing */}}
       else if(peerProbeAt.get(peerId)===probe.sentAt){
         const rtt=performance.now()-probe.sentAt;
-        if(rtt>0&&rtt<10000)scope.postMessage({type:'peer-rtt',peerId,rtt,receivedAt:performance.now()});
+        if(rtt>0&&rtt<10000){peerRtts.set(peerId,rtt);scope.postMessage({type:'peer-rtt',peerId,rtt,receivedAt:performance.now()});}
       }
       return;
     }
     const peer=room?.players.find(player=>player.id===peerId);if(!peer)return;
     const pose=decodePeerPose(event.data,peer.state,performance.now());
-    if(pose){peerPoseReceived++;scope.postMessage({type:'peer-pose',peerId,...pose});}
+    if(pose){
+      const previous=peerStates.get(peerId);
+      if(!previous||pose.tick>=previous.tick)peerStates.set(peerId,{tick:pose.tick,state:pose.state,receivedAt:pose.receivedAt,rttMs:peerRtts.get(peerId)??0});
+      peerPoseReceived++;scope.postMessage({type:'peer-pose',peerId,...pose});
+    }
   };
   if(channel.readyState==='open')scope.postMessage({type:'peer-channel-state',peerId,state:'open'});
 }
@@ -111,6 +118,8 @@ function step(now:number){
     const tick=room.tick-room.start+pending.length;
     simulate(state,frame.input,track,cars[selfPlayer.car],tick+1,wet);
     hitTraffic(state,traffic(track,seed,tick,state.s,8,reactions),track,reactions,tick);
+    const stepAt=now-Math.max(0,accumulator-1/60)*1000;
+    predictPeerContacts(room.players,playerId,state,peerStates,stepAt,track);
     accumulator-=1/60;count++;
     if(now-lastNetworkInput>=50)networkFrame=frame;
   }
@@ -121,9 +130,15 @@ scope.onmessage=(event:MessageEvent<Command>)=>{
   const command=event.data;
   if(command.type==='network-port'){network=command.port;network.start();return;}
   if(command.type==='peer-channel'){attachPeerChannel(command.peerId,command.channel);return;}
-  if(command.type==='close-peer'){peerChannels.get(command.peerId)?.close();peerChannels.delete(command.peerId);peerProbeAt.delete(command.peerId);return;}
+  if(command.type==='peer-pose'){
+    const previous=peerStates.get(command.peerId);
+    if(room?.players.some(player=>player.id===command.peerId)&&(!previous||command.tick>=previous.tick))
+      peerStates.set(command.peerId,{tick:command.tick,state:command.state,receivedAt:performance.now(),rttMs:peerRtts.get(command.peerId)??0});
+    return;
+  }
+  if(command.type==='close-peer'){peerChannels.get(command.peerId)?.close();peerChannels.delete(command.peerId);peerProbeAt.delete(command.peerId);peerStates.delete(command.peerId);peerRtts.delete(command.peerId);return;}
   if(command.type==='controls'){input={...command.input};return;}
   if(command.type==='room'){installRoom(command.room,command.id,command.raceStartAtPerf);return;}
-  if(command.type==='stop'){for(const channel of peerChannels.values())channel.close();peerChannels.clear();peerProbeAt.clear();room=undefined;state=undefined;pending=[];accumulator=0;return;}
+  if(command.type==='stop'){for(const channel of peerChannels.values())channel.close();peerChannels.clear();peerProbeAt.clear();peerStates.clear();peerRtts.clear();room=undefined;state=undefined;pending=[];accumulator=0;return;}
 };
 globalThis.setInterval(()=>{const now=performance.now();step(now);sendPeerNetwork(now);},8);

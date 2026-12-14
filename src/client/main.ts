@@ -496,7 +496,9 @@ function ensurePhysicsWorker(){
         link.channelOpen=message.state==='open';if(!link.channelOpen)link.poses.clear();return;
       }
       if(message.type==='peer-pose'&&typeof message.state==='object'&&message.state&&Number.isFinite(message.tick)&&Number.isFinite(message.receivedAt)){
-        link.poses.push({tick:message.tick!,state:message.state,receivedAt:message.receivedAt!});return;
+        link.poses.push({tick:message.tick!,state:message.state,receivedAt:message.receivedAt!});
+        if(!link.workerChannel)physicsWorker?.postMessage({type:'peer-pose',peerId:link.peerId,tick:message.tick!,state:message.state});
+        return;
       }
       if(message.type==='peer-rtt'&&Number.isFinite(message.rtt)){
         link.rtts.add(message.rtt!);link.rttAt=message.receivedAt??performance.now();return;
