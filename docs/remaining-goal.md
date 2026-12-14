@@ -40,6 +40,9 @@
 - 2026-12-14 Worker v23を公開デプロイ済み（Sites version 23）。`/health` は `ok:true`、transport `websocket`、state `d1`。D1シグナリング行の回収間隔を最大100msにして読み出し頻度を抑えた。
 - 2026-12-14、commit `4110c32` のPages build/deploy成功、公開E2EでWebRTC DataChannel openとbinary姿勢受信。標準2人試験のPhysics Worker入力は14.9/16.4Hz。844×390・MINIMUM・80ms人工描画遅延の公開2人試験では描画2〜4回、Worker入力17.5/16.7Hz、P2P pose送信4/12回・受信12/3回。P2P pingとWorker RTTの低位値は約0.5〜1.4秒に揺れ、少なくとも一方はWebSocket姿勢表示へフォールバック。heartbeatカウンタの増加は確認したが、この診断では正確なheartbeat周期を評価しない。ソフトウェアSwiftShaderと同一Mac上の2クライアントによる負荷試験で、物理/入力は描画周期から改善した一方、ページが詰まる間のRTC送信は残課題。これらのRTT値は実回線のレイテンシとして扱わない。
 - 公開Worker v23の入力解除E2Eで操舵約0、スロットル0.0000278。2人の対人接触E2Eも通過し、無操舵のゲストへ損傷を同期、最大横位置差分0.383m。シグナリング負荷変更後も権威接触と入力解除を確認。
+- 2026-12-14の公開Worker最新完走受け入れ: `npm run test:worker`で常設WebSocketに2人接続。C1-2で接触と損傷同期、1人だけの完走確定、両者が一致する最終状態/順位、投票後再戦と損傷リセットを確認。Winner `Acceptance guest`、finish tick 17441、room `D926D4`、socket error 0。
+- 2026-12-14、`scripts/traffic-check.mjs`がオンライン前設定UIを飛ばしていたため`#setup-launch`を追加。`npm run test:traffic`後、2クライアント双方が同一tickの一般車衝突・反応・損傷を受信した。
+- DEM監査: いろは上りの全体p90差84.7mは主に長い山中トンネル内の路面と地表DEMの差。トンネルと600m範囲を除くとp90 1.08m/p95 2.44m/max10.49m。箱根全体p90 24mで、大きい差の多くはOSM橋区間とその前後に集中する。地表DEMだけでは橋の道床高を検証できないため、トンネル/橋の差を即座にコース誤りとは扱わない。
 
 ## WebRTCと回線品質の実機確認
 
