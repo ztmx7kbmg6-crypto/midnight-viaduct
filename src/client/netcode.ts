@@ -94,7 +94,9 @@ export class RemoteSnapshotBuffer{
     if(this.lastArrival&&snapshot.receivedAt>this.lastArrival){
       const delta=snapshot.receivedAt-this.lastArrival;
       if(delta<2000){this.arrivalInterval+=(delta-this.arrivalInterval)*.16;this.jitter+=(Math.abs(delta-this.arrivalInterval)-this.jitter)*.14;
-        const desired=clamp((this.arrivalInterval+this.jitter*1.5)/(1000/60),3,24);this.interval+=clamp(desired-this.interval,-.35,.8);}
+        // Keep the WebSocket fallback responsive on high-jitter links while
+        // retaining enough history to interpolate the common 100–200 ms gaps.
+        const desired=clamp((this.arrivalInterval+this.jitter*1.5)/(1000/60),3,12);this.interval+=clamp(desired-this.interval,-.35,.8);}
       this.lastArrival=snapshot.receivedAt;
     }else if(!this.lastArrival)this.lastArrival=snapshot.receivedAt;
     this.snapshots.push(snapshot);this.snapshots.sort((a,b)=>a.tick-b.tick);
