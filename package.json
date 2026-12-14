@@ -17,6 +17,7 @@
     "test:countdown": "node scripts/countdown-browser-check.mjs",
     "test:audio": "node scripts/audio-check.mjs",
     "test:worker": "node --import tsx scripts/worker-acceptance.mjs",
+    "test:worker-countdown": "node --import tsx scripts/worker-countdown-check.mjs",
     "test:worker-input": "node scripts/worker-input-check.mjs",
     "test:worker-latency": "node --import tsx scripts/worker-delayed-input-check.mjs",
     "test:catalog": "node scripts/catalog-check.mjs",
