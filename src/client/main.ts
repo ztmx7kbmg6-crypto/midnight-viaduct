@@ -1,9 +1,9 @@
-import {traffic,hitTraffic,expireTraffic} from '../shared/traffic.js';
 import './style.css';
+import {traffic} from '../shared/traffic.js';
 import type { GameRender } from './render.js';
 import { DrivingAudio } from './audio.js';
 import { angleDifference, routes, tracks, type Track } from '../shared/tracks.js';
-import { finishFrame,resolveContacts, STEP, cars, clamp, aiInput, finishDistance, simulate, spawn, type Driver, type Input, type RoomState, type Reactions, type State } from '../shared/physics.js';
+import { STEP, cars, clamp, finishDistance, spawn, type Driver, type Input, type RoomState, type Reactions, type State } from '../shared/physics.js';
 import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,PeerPoseBuffer,RttWindow} from './netcode.js';
 
 function el<T extends HTMLElement=HTMLElement>(id:string):T {return document.getElementById(id) as T;}
@@ -64,7 +64,7 @@ function weather(rain:boolean,key:number){
   renderer?.setWeather(wet);
   el('weather').textContent=wet?'曇り  /  WET':'晴れ  /  DRY';
 }
-let soloTick=0, soloDrivers:Driver[]=[];
+let soloTick=0, soloDrivers:Driver[]=[],soloWorker:Worker|undefined,soloInputSignature='';
 let id='', transport:Worker|undefined, transportOpen=false, connecting:Promise<void>|undefined, room:RoomState|undefined;
 let localPrediction:State|undefined, localDraw:State|undefined, predictionSeq=0;
 const history=new Map<string,{tick:number;s:State}[]>();
@@ -263,7 +263,9 @@ courseVote.onchange=timeVote.onchange=()=>send({type:'vote',track:courseVote.val
 applyTransmission();setTrack(track);setCar(3);
 function setMode(next:typeof mode) {
   mode=next; const driving=mode!=='menu';
+  if(next!=='solo'&&soloWorker){soloWorker.terminate();soloWorker=undefined;}
   simulationFrame=performance.now();simulationAccumulator=0;onlineInputSignature='';
+  soloInputSignature='';
   if(next!=='online')stopPhysicsWorker();
   if(driving)el('hud').append(quality);
   else el('sound').before(quality);
@@ -304,7 +306,10 @@ el('again').onclick=()=>{
   else {setMode('menu');showLobby();}
 };
 const quality=el<HTMLSelectElement>('quality');
-quality.value=new URLSearchParams(location.search).get('quality')==='low'||matchMedia('(pointer:coarse)').matches?'performance':'high';
+const requestedQuality=new URLSearchParams(location.search).get('quality');
+quality.value=requestedQuality==='low'?'performance':
+  requestedQuality&&['ultra','high','performance','minimum'].includes(requestedQuality)?requestedQuality:
+  matchMedia('(pointer:coarse)').matches?'performance':'high';
 quality.onchange=()=>renderer?.setQuality(quality.value);
 el('sound').onclick=async()=>{
   try {
@@ -342,6 +347,13 @@ async function startSoloWhenReady(){
     ...['Rei','Kai','Mio','Ren'].map((name,i)=>({id:'bot-'+i,name,car:(car+i+1)%cars.length,slot:i+1,ack:0,state:spawn(i+1)}))];
   weather(Math.random()<.35,1+Math.floor(Math.random()*1e8));
   setMode('solo');
+  const worker=new Worker(new URL('./solo.worker.ts',import.meta.url),{type:'module'});soloWorker=worker;
+  worker.onmessage=(event:MessageEvent<{tick:number;drivers:Driver[];reactions:Reactions;finished:boolean}>)=>{
+    if(soloWorker!==worker||mode!=='solo')return;
+    soloTick=event.data.tick;soloDrivers=event.data.drivers;reactions=event.data.reactions;
+    if(event.data.finished){worker.terminate();soloWorker=undefined;showResults(soloDrivers);}
+  };
+  worker.postMessage({type:'start',track:track.route.id,car,wet,seed});
 }
 async function exitRace() {
   if(room && mode==='online') send({type:'leave'});
@@ -555,6 +567,7 @@ const bound=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyX','KeyW','KeyA'
 window.addEventListener('keydown',e=>{
   if(mode==='menu'||roomDialog.open||resultsDialog.open||info.open||!bound.includes(e.code))return;
   e.preventDefault();keys.add(e.code);
+  if(mode==='solo')sendSoloInput();
   if(e.repeat)return;
   if(transmission.value==='manual'&&e.code==='KeyE')pendingGearUp=true;
   if(transmission.value==='manual'&&e.code==='KeyQ')pendingGearDown=true;
@@ -570,10 +583,11 @@ window.addEventListener('keydown',e=>{
     showLobby(); el<HTMLInputElement>('chat-input').focus();keys.clear();
   }
 });
-window.addEventListener('keyup',e=>keys.delete(e.code));
+window.addEventListener('keyup',e=>{keys.delete(e.code);if(mode==='solo')sendSoloInput();});
 function clearControls(){
   keys.clear();touch.clear();pendingGearUp=pendingGearDown=false;padGearUp=padGearDown=false;
   document.querySelectorAll('#hud .pressed').forEach(b=>b.classList.remove('pressed'));
+  if(mode==='solo')sendSoloInput();
 }
 function resetNetworkMeasurements(){wsRtts.clear();wsRttAt=0;for(const link of peerLinks.values()){link.rtts.clear();link.rttAt=0;link.lastProbeSent=0;link.poses.clear();}}
 window.addEventListener('blur',()=>{clearControls();resetNetworkMeasurements();});
@@ -586,15 +600,18 @@ for(const button of document.querySelectorAll<HTMLButtonElement>('#touch button,
   const release=(pointerId:number)=>{
     touch.delete(pointerId);
     button.classList.toggle('pressed',button.hasAttribute('data-pulse')?false:[...touch.values()].includes(button.dataset.key!));
+    if(mode==='solo')sendSoloInput();
   };
   button.onpointerdown=e=>{
     e.preventDefault();button.setPointerCapture(e.pointerId);button.classList.add('pressed');
     if(button.hasAttribute('data-pulse')){
       if(transmission.value==='manual'&&button.dataset.key==='shiftUp')pendingGearUp=true;
       if(transmission.value==='manual'&&button.dataset.key==='shiftDown')pendingGearDown=true;
+      if(mode==='solo')sendSoloInput();
       return;
     }
     touch.set(e.pointerId,button.dataset.key!);
+    if(mode==='solo')sendSoloInput();
   };
   button.onpointerup=e=>release(e.pointerId);
   button.onpointercancel=e=>release(e.pointerId);
@@ -616,6 +633,12 @@ function readInput():Input{
     lights:true,
     manual:transmission.value==='manual',gearUp:transmission.value==='manual'&&gearUp,gearDown:transmission.value==='manual'&&gearDown};
 }
+function sendSoloInput(){
+  if(mode!=='solo'||!soloWorker)return;
+  const input=readInput(),signature=JSON.stringify(input);
+  if(signature===soloInputSignature)return;
+  soloInputSignature=signature;soloWorker.postMessage({type:'input',input});
+}
 function interpolate(a:State,b:State,t:number):State {
   const out={...b};
   for(const k of ['s','direction','offset','speed','slip','steer','rpm','roll','pitch','heave','bounce','impact','shiftCooldown'] as const)out[k]=a[k]+(b[k]-a[k])*t;
@@ -635,26 +658,6 @@ function remoteState(p:Driver,tick:number) {
   const a=states[i-1],b=states[i];
   return interpolate(a.s,b.s,(tick-a.tick)/(b.tick-a.tick));
 }
-function simulateStep() {
-  if(mode==='solo'){
-    if(finishOpen)return;
-    soloTick++;
-    if(soloTick<0)return;
-    expireTraffic(reactions,soloTick);
-    const previous=soloDrivers.map(p=>p.state.s);
-    for(const [i,p] of soloDrivers.entries()){
-      const nearby=traffic(track,seed,soloTick,p.state.s,Math.max(14,p.state.speed*1.45),reactions);
-      let lane=i%2?1.65:-1.65;
-      const obstacle=nearby.filter(q=>q.state.s>p.state.s-6&&q.state.speed<p.state.speed+3).sort((a,b)=>a.state.s-b.state.s)[0];
-      if(obstacle)lane=-Math.sign(obstacle.state.offset)*2;
-      const cmd=i===0?readInput():aiInput(p.state,track,lane,81+i*2.4,wet);
-      simulate(p.state,cmd,track,cars[p.car],soloTick+1,wet);
-      hitTraffic(p.state,nearby,track,reactions,soloTick);
-    }
-    if(!soloDrivers.some(p=>p.state.finish))resolveContacts(soloDrivers,track);
-    if(finishFrame(soloDrivers,previous,track,soloTick+1)||soloTick>60*60*15)showResults(soloDrivers);
-  }
-}
 function advanceSimulation(now=performance.now()){
   const elapsed=clamp((now-simulationFrame)/1000,0,.1);simulationFrame=now;
   if(mode==='online'){
@@ -665,10 +668,12 @@ function advanceSimulation(now=performance.now()){
     }
     return;
   }
+  if(mode==='solo'){
+    sendSoloInput();
+    return;
+  }
   if(mode==='menu'||document.visibilityState==='hidden'){simulationAccumulator=0;return;}
-  simulationAccumulator=Math.min(simulationAccumulator+elapsed,STEP*8);
-  let steps=0;
-  while(simulationAccumulator>=STEP&&steps<6){simulateStep();simulationAccumulator-=STEP;steps++;}
+  simulationAccumulator=0;
 }
 // Solo simulation and online control sampling stay outside requestAnimationFrame.
 window.setInterval(()=>advanceSimulation(),8);

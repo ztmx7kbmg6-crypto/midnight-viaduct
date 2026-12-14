@@ -19,9 +19,9 @@ try{
     page.on('pageerror',error=>errors.push(error.message));
     page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
     page.on('response',response=>{if(response.status()>=400)errors.push(`${response.status()} ${response.url()}`);});
-    await page.goto(url+'/?quality=low',{waitUntil:'networkidle'});
+    await page.goto(url+'/?quality=minimum',{waitUntil:'networkidle'});
     await page.locator('[data-car="2"]').click();
-    await page.locator('.route[data-id="b-2"]').click();
+    await page.locator('.route[data-id="b"]').click();
     await page.locator('#setup-launch').tap();
     const gas=page.locator('#touch [data-key="gas"]');
     const left=page.locator('#touch [data-key="left"]');
@@ -48,10 +48,10 @@ try{
       await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
       await page.waitForFunction(selector=>!document.querySelector(selector)?.classList.contains('pressed'),locator===gas?'#touch [data-key="gas"]':'#touch [data-key="left"]');
     };
-    await touchHold(gas,8,10500);
-    await touchHold(left,8,160);
+    await touchHold(gas,8,3500);
     const speedKmh=Number(await page.locator('#speed').textContent());
     assert.ok(speedKmh>150,`${device.name}: mobile high-speed input should exceed 150 km/h, measured ${speedKmh}`);
+    await touchHold(left,8,160);
     const frameStats=await page.evaluate(async()=>{
       const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
       for(let i=0;i<12;i++)await frame();
