@@ -1,5 +1,6 @@
 import { traffic, hitTraffic, expireTraffic } from '../shared/traffic.js';
 import { ballot, finishFrame, resolveContacts, cars, clamp, neutral, simulate, spawn, STEP, type Driver, type Input, type RoomState } from '../shared/physics.js';
+import { inputAtSequence, inputIsFresh, type InputFrame } from '../shared/input-timeline.js';
 import { tracks } from '../shared/tracks.js';
 
 type Socket=WebSocket&{accept():void};
@@ -62,6 +63,8 @@ async function ensureSchema(db:D1Database){
   schemaReady??=Promise.all([
     db.prepare('CREATE TABLE IF NOT EXISTS mv_rooms (code TEXT PRIMARY KEY, revision INTEGER NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL)').run(),
     db.prepare('CREATE TABLE IF NOT EXISTS mv_room_inputs (code TEXT NOT NULL, player_id TEXT NOT NULL, seq INTEGER NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(code,player_id))').run(),
+    db.prepare('CREATE TABLE IF NOT EXISTS mv_room_input_frames (code TEXT NOT NULL, player_id TEXT NOT NULL, seq INTEGER NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(code,player_id,seq))').run(),
+    db.prepare('CREATE INDEX IF NOT EXISTS mv_room_input_frames_room ON mv_room_input_frames(code,player_id,seq)').run(),
     db.prepare('CREATE TABLE IF NOT EXISTS mv_room_events (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, emote INTEGER NOT NULL, created_at INTEGER NOT NULL)').run(),
     db.prepare('CREATE TABLE IF NOT EXISTS mv_room_signals (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, sender TEXT NOT NULL, target TEXT NOT NULL, payload TEXT NOT NULL, created_at INTEGER NOT NULL)').run(),
     db.prepare('CREATE TABLE IF NOT EXISTS mv_turn_rate (client_hash TEXT NOT NULL, window INTEGER NOT NULL, count INTEGER NOT NULL, PRIMARY KEY(client_hash,window))').run(),
@@ -109,7 +112,7 @@ async function turnIceServers(request:Request,env:Env):Promise<Response>{
 }
 async function reapRooms(db:D1Database){
   const now=Date.now();if(now-lastRoomCleanup<600_000)return;lastRoomCleanup=now;
-  try{const cutoff=now-7_200_000;await db.prepare('DELETE FROM mv_room_inputs WHERE code IN (SELECT code FROM mv_rooms WHERE updated_at < ?)').bind(cutoff).run();await db.prepare('DELETE FROM mv_room_events WHERE code IN (SELECT code FROM mv_rooms WHERE updated_at < ?)').bind(cutoff).run();await db.prepare('DELETE FROM mv_room_signals WHERE created_at < ?').bind(now-120_000).run();await db.prepare('DELETE FROM mv_rooms WHERE updated_at < ?').bind(cutoff).run();}
+  try{const cutoff=now-7_200_000;await db.prepare('DELETE FROM mv_room_inputs WHERE code IN (SELECT code FROM mv_rooms WHERE updated_at < ?)').bind(cutoff).run();await db.prepare('DELETE FROM mv_room_input_frames WHERE code IN (SELECT code FROM mv_rooms WHERE updated_at < ?)').bind(cutoff).run();await db.prepare('DELETE FROM mv_room_events WHERE code IN (SELECT code FROM mv_rooms WHERE updated_at < ?)').bind(cutoff).run();await db.prepare('DELETE FROM mv_room_signals WHERE created_at < ?').bind(now-120_000).run();await db.prepare('DELETE FROM mv_rooms WHERE updated_at < ?').bind(cutoff).run();}
   catch(error){lastRoomCleanup=0;throw error;}
 }
 async function serializeRoom<T>(code:string,work:()=>Promise<T>):Promise<T>{
@@ -124,8 +127,16 @@ function clean(value:unknown,max:number){return typeof value==='string'?Array.fr
 function randomCode(){const bytes=crypto.getRandomValues(new Uint8Array(3));return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();}
 function inputFrom(p:Record<string,unknown>):Input{const n=(k:string,min:number,max:number)=>typeof p[k]==='number'&&Number.isFinite(p[k])?clamp(p[k] as number,min,max):0;return{gas:n('gas',0,1),brake:n('brake',0,1),steer:n('steer',-1,1),lights:p.lights!==false,manual:p.manual===true,gearUp:p.gearUp===true,gearDown:p.gearDown===true};}
 async function readStored(db:D1Database,code:string):Promise<Stored|null>{const row=await db.prepare('SELECT revision,data FROM mv_rooms WHERE code=?').bind(code).first<{revision:number;data:string}>();if(!row)return null;try{return {...JSON.parse(row.data) as Stored,revision:row.revision};}catch{return null;}}
-async function writeInput(db:D1Database,code:string,id:string,seq:number,input:Input,at:number){await db.prepare('INSERT INTO mv_room_inputs(code,player_id,seq,data,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(code,player_id) DO UPDATE SET seq=excluded.seq,data=excluded.data,updated_at=excluded.updated_at WHERE excluded.seq > mv_room_inputs.seq').bind(code,id,seq,JSON.stringify(input),at).run();}
-async function readInputs(db:D1Database,code:string):Promise<Record<string,StoredInput>>{const rows=await db.prepare('SELECT player_id,seq,data,updated_at FROM mv_room_inputs WHERE code=?').bind(code).all<{player_id:string;seq:number;data:string;updated_at:number}>();const inputs:Record<string,StoredInput>={};for(const row of rows.results){try{inputs[row.player_id]={seq:row.seq,input:JSON.parse(row.data) as Input,at:row.updated_at};}catch{/* Ignore a malformed abandoned input row. */}}return inputs;}
+async function writeInputFrame(db:D1Database,code:string,id:string,seq:number,input:Input,at:number){
+  await db.prepare('INSERT INTO mv_room_input_frames(code,player_id,seq,data,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(code,player_id,seq) DO NOTHING').bind(code,id,seq,JSON.stringify(input),at).run();
+  if(seq%120<4)await db.prepare('DELETE FROM mv_room_input_frames WHERE code=? AND player_id=? AND seq<?').bind(code,id,Math.max(0,seq-360)).run();
+}
+async function readInputFrames(db:D1Database,code:string):Promise<Record<string,InputFrame[]>>{
+  const rows=await db.prepare('SELECT player_id,seq,data,updated_at FROM mv_room_input_frames WHERE code=? ORDER BY player_id,seq').bind(code).all<{player_id:string;seq:number;data:string;updated_at:number}>();
+  const frames:Record<string,InputFrame[]>={};
+  for(const row of rows.results){try{(frames[row.player_id]??=[]).push({seq:row.seq,input:JSON.parse(row.data) as Input,at:row.updated_at});}catch{/* Ignore malformed input samples without poisoning room simulation. */}}
+  return frames;
+}
 async function deliverEvents(member:Member,db:D1Database,code:string){const rows=await db.prepare('SELECT id,name,text,emote FROM mv_room_events WHERE code=? AND id>? ORDER BY id LIMIT 25').bind(code,member.lastEventId).all<{id:number;name:string;text:string;emote:number}>();for(const row of rows.results){send(member,{type:'chat',name:row.name,text:row.text,emote:row.emote===1});member.lastEventId=row.id;}}
 async function deliverSignals(member:Member,db:D1Database,code:string){const rows=await db.prepare('SELECT id,sender,payload FROM mv_room_signals WHERE code=? AND target=? AND id>? ORDER BY id LIMIT 16').bind(code,member.id,member.signalCursor).all<{id:number;sender:string;payload:string}>();for(const row of rows.results){member.signalCursor=Math.max(member.signalCursor,row.id);try{send(member,{type:'rtc-signal',from:row.sender,payload:JSON.parse(row.payload)});}catch{/* Ignore an expired or malformed signaling record. */}}}
 async function createStored(db:D1Database,data:Stored):Promise<boolean>{const result=await db.prepare('INSERT OR IGNORE INTO mv_rooms(code,revision,data,updated_at) VALUES(?,?,?,?)').bind(data.model.code,1,JSON.stringify({...data,revision:undefined}),Date.now()).run();return result.meta.changes===1;}
@@ -135,7 +146,7 @@ async function mutate(db:D1Database,code:string,fn:(data:Stored)=>boolean|void):
   throw new Error('D1 room revision contention');
 }
 function bindRoom(member:Member,data:Stored,db:D1Database){let room=localRooms.get(data.model.code);if(!room){room={model:data.model,members:new Set(),data};localRooms.set(data.model.code,room);}else{room.model=data.model;room.data=data;}room.members.add(member);member.room=room;return room;}
-async function leave(member:Member,db:D1Database){const room=member.room;if(!room)return;member.room=undefined;room.members.delete(member);const data=await mutate(db,room.model.code,stored=>{stored.model.players=stored.model.players.filter(p=>p.id!==member.id);delete stored.inputs[member.id];if(stored.model.host===member.id&&stored.model.players.length)stored.model.host=stored.model.players[0].id;});await db.prepare('DELETE FROM mv_room_inputs WHERE code=? AND player_id=?').bind(room.model.code,member.id).run();if(!data||!data.model.players.length){await db.prepare('DELETE FROM mv_room_inputs WHERE code=?').bind(room.model.code).run();await db.prepare('DELETE FROM mv_room_events WHERE code=?').bind(room.model.code).run();await db.prepare('DELETE FROM mv_rooms WHERE code=?').bind(room.model.code).run();localRooms.delete(room.model.code);return;}room.model=data.model;room.data=data;sendRoom(room);}
+async function leave(member:Member,db:D1Database){const room=member.room;if(!room)return;member.room=undefined;room.members.delete(member);const data=await mutate(db,room.model.code,stored=>{stored.model.players=stored.model.players.filter(p=>p.id!==member.id);delete stored.inputs[member.id];if(stored.model.host===member.id&&stored.model.players.length)stored.model.host=stored.model.players[0].id;});await db.prepare('DELETE FROM mv_room_inputs WHERE code=? AND player_id=?').bind(room.model.code,member.id).run();await db.prepare('DELETE FROM mv_room_input_frames WHERE code=? AND player_id=?').bind(room.model.code,member.id).run();if(!data||!data.model.players.length){await db.prepare('DELETE FROM mv_room_inputs WHERE code=?').bind(room.model.code).run();await db.prepare('DELETE FROM mv_room_input_frames WHERE code=?').bind(room.model.code).run();await db.prepare('DELETE FROM mv_room_events WHERE code=?').bind(room.model.code).run();await db.prepare('DELETE FROM mv_rooms WHERE code=?').bind(room.model.code).run();localRooms.delete(room.model.code);return;}room.model=data.model;room.data=data;sendRoom(room);}
 function fail(member:Member,message:string){send(member,{type:'error',message});}
 async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
  const type=msg.type;
@@ -161,7 +172,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
  let room=member.room;if(!room)return;
  if(type==='input'){
   const seq=msg.seq,now=Date.now();if(room.model.phase!=='race'||typeof seq!=='number'||!Number.isSafeInteger(seq)||seq<=member.lastSeq||now-member.lastInputAt<45)return;member.lastSeq=seq;member.lastInputAt=now;
-  await writeInput(db,room.model.code,member.id,seq,inputFrom(msg),now);return;
+  await writeInputFrame(db,room.model.code,member.id,seq,inputFrom(msg),now);return;
  }
  if(type==='rtc-signal'){
   if(typeof msg.to!=='string'||msg.to===member.id||!msg.payload||typeof msg.payload!=='object'||Array.isArray(msg.payload))return;
@@ -176,7 +187,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
   try{
    const current=await readStored(db,room.model.code);if(!current)return;
    const data=current.model.host===member.id&&['countdown','race'].includes(current.model.phase)
-     ?await (async()=>{const inputs=await readInputs(db,current.model.code);return mutate(db,current.model.code,d=>{Object.assign(d.inputs,inputs);advance(d,now);});})()
+     ?await (async()=>{const frames=await readInputFrames(db,current.model.code);return mutate(db,current.model.code,d=>{advance(d,now,frames);});})()
      :current;
    if(data){room.data=data;room.model=data.model;send(member,{type:'room',room:data.model,echo:typeof msg.echo==='number'&&Number.isFinite(msg.echo)?msg.echo:undefined});await deliverEvents(member,db,room.model.code);if(now-member.lastSignalPollAt>=100){member.lastSignalPollAt=now;await deliverSignals(member,db,room.model.code);}}
   }finally{member.pulsePending=false;}return;
@@ -192,17 +203,25 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
  if(type==='start'){
   if(room.model.host!==member.id||!['lobby','results'].includes(room.model.phase))return;
   if(room.model.players.length<2)return fail(member,'対戦相手を待っています。二人以上でレースを開始できます。');
-  const data=await mutate(db,room.model.code,d=>{if(d.model.host!==member.id||d.model.players.length<2||!['lobby','results'].includes(d.model.phase))return false;d.model.track=ballot(d.model.players.map(p=>p.vote!),[...tracks.keys()]);d.model.day=ballot(d.model.players.map(p=>!!p.day),[false,true]);d.model.reactions={};d.model.seed=1+Math.floor(Math.random()*1e8);d.model.wet=Math.random()<.35;d.model.start=d.model.tick+180;d.model.phase='countdown';d.lastTickAt=Date.now();d.ended=-1;for(const p of d.model.players)Object.assign(p,{state:spawn(p.slot),ack:0});for(const p of d.model.players)d.inputs[p.id]={seq:0,input:neutral,at:Date.now()};});if(data){room.model=data.model;room.data=data;sendRoom(room);}return;
+  const data=await mutate(db,room.model.code,d=>{if(d.model.host!==member.id||d.model.players.length<2||!['lobby','results'].includes(d.model.phase))return false;d.model.track=ballot(d.model.players.map(p=>p.vote!),[...tracks.keys()]);d.model.day=ballot(d.model.players.map(p=>!!p.day),[false,true]);d.model.reactions={};d.model.seed=1+Math.floor(Math.random()*1e8);d.model.wet=Math.random()<.35;d.model.start=d.model.tick+180;d.model.phase='countdown';d.lastTickAt=Date.now();d.ended=-1;for(const p of d.model.players)Object.assign(p,{state:spawn(p.slot),ack:0});for(const p of d.model.players)d.inputs[p.id]={seq:0,input:neutral,at:Date.now()};});if(data){await db.prepare('DELETE FROM mv_room_input_frames WHERE code=?').bind(room.model.code).run();room.model=data.model;room.data=data;sendRoom(room);}return;
  }
  if(type==='chat'||type==='emote'){
   const now=Date.now();if(now-member.messageAt<700)return;const text=clean(msg.text,140);if(!text||(type==='emote'&&!emotes.has(text)))return;member.messageAt=now;await db.prepare('INSERT INTO mv_room_events(code,name,text,emote,created_at) VALUES(?,?,?,?,?)').bind(room.model.code,player.name,text,Number(type==='emote'),now).run();return;
  }
 }
-function advance(data:Stored,now:number){
+function advance(data:Stored,now:number,framesByPlayer:Record<string,InputFrame[]>){
  const model=data.model;if(!['countdown','race'].includes(model.phase))return;let count=Math.min(60,Math.floor((now-data.lastTickAt)/stepMs));if(count<1)return;data.lastTickAt+=count*stepMs;
+ const indexes:Record<string,number>={};
  while(count--){model.tick++;if(model.phase==='countdown'&&model.tick>=model.start)model.phase='race';if(model.phase==='race'){
   const track=tracks.get(model.track)!;const elapsed=model.tick-model.start;expireTraffic(model.reactions!,elapsed);const previous=model.players.map(p=>p.state.s);
-  for(const p of model.players){const stored=data.inputs[p.id],fresh=stored&&now-stored.at<220;const command=fresh?stored.input:{...neutral,manual:stored?.input.manual??false,lights:stored?.input.lights??true};if(stored)p.ack=stored.seq;simulate(p.state,command,track,cars[p.car],elapsed+1,!!model.wet);hitTraffic(p.state,traffic(track,model.seed!,elapsed,p.state.s,8,model.reactions),track,model.reactions!,elapsed);}
+  for(const p of model.players){
+   let stored=data.inputs[p.id]??{seq:0,input:neutral,at:0};
+   const frames=framesByPlayer[p.id]??[];let index=indexes[p.id]??0;
+   stored=inputAtSequence(frames,elapsed+1,stored);while(index<frames.length&&frames[index].seq<=elapsed+1)index++;indexes[p.id]=index;
+   data.inputs[p.id]=stored;p.ack=stored.seq;
+   const fresh=inputIsFresh(stored,elapsed+1);const command=fresh?stored.input:{...neutral,manual:stored.input.manual,lights:stored.input.lights};
+   simulate(p.state,command,track,cars[p.car],elapsed+1,!!model.wet);hitTraffic(p.state,traffic(track,model.seed!,elapsed,p.state.s,8,model.reactions),track,model.reactions!,elapsed);
+  }
   if(!model.players.some(p=>p.state.finish))resolveContacts(model.players,track);if(finishFrame(model.players,previous,track,elapsed+1)||elapsed>60*60*15)model.phase='results';
  }if(model.phase==='results'){data.ended=model.start;return;}}
 }

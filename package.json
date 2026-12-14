@@ -17,6 +17,7 @@
     "test:audio": "node scripts/audio-check.mjs",
     "test:worker": "node --import tsx scripts/worker-acceptance.mjs",
     "test:worker-input": "node scripts/worker-input-check.mjs",
+    "test:worker-latency": "node --import tsx scripts/worker-delayed-input-check.mjs",
     "test:catalog": "node scripts/catalog-check.mjs",
     "test:vehicle-minimum": "node scripts/vehicle-minimum-check.mjs",
     "test:traffic": "node --import tsx scripts/traffic-check.mjs",
