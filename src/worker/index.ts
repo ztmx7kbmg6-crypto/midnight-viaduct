@@ -146,9 +146,9 @@ async function readCachedRoom(origin:string,code:string,now:number):Promise<Stor
   const data=envelope.data as Stored;if(data.model?.code!==code||!Array.isArray(data.model.players)||!Number.isFinite(data.lastTickAt))return null;return data;
  }catch{return null;}
 }
-async function writeCachedRoom(origin:string,code:string,data:Stored):Promise<boolean>{
- const cache=defaultEdgeCache();if(!cache)return false;
- try{await cache.put(roomCacheKey(origin,code),new Response(JSON.stringify({at:Date.now(),data}),{headers:{'Content-Type':'application/json','Cache-Control':'public, max-age=1'}}));return true;}catch{return false;/* D1 remains the cross-datacenter fallback. */}
+async function writeCachedRoom(origin:string,code:string,data:Stored):Promise<{ok:boolean;error?:string}>{
+ const cache=defaultEdgeCache();if(!cache)return{ok:false,error:'cache-unavailable'};
+ try{await cache.put(roomCacheKey(origin,code),new Response(JSON.stringify({at:Date.now(),data}),{headers:{'Content-Type':'application/json','Cache-Control':'public, max-age=1'}}));return{ok:true};}catch(error){return{ok:false,error:(error instanceof Error?`${error.name}: ${error.message}`:String(error)).slice(0,160)};/* D1 remains the cross-datacenter fallback. */}
 }
 async function writeInputFrame(db:D1Database,code:string,id:string,seq:number,input:Input,at:number){
   await db.prepare('INSERT INTO mv_room_input_frames(code,player_id,seq,data,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(code,player_id,seq) DO NOTHING').bind(code,id,seq,JSON.stringify(input),at).run();
@@ -274,7 +274,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database,ctx
   if(typeof msg.echo==='number'&&Number.isFinite(msg.echo))member.lastPulseEcho=msg.echo;
   try{
    const workStartedAt=performance.now();
-   const stageMs:{inputFlush:number;frameRead:number;roomRead:number;roomCacheRead:number;roomCacheHit:boolean;roomCacheAvailable:boolean;roomCacheWrite:number;roomCacheWriteOk?:boolean;roomWrite:number;frameSource:'isolate'|'d1'}={inputFlush:0,frameRead:0,roomRead:0,roomCacheRead:0,roomCacheHit:false,roomCacheAvailable:!!defaultEdgeCache(),roomCacheWrite:0,roomWrite:0,frameSource:'d1'};
+   const stageMs:{inputFlush:number;frameRead:number;roomRead:number;roomCacheRead:number;roomCacheHit:boolean;roomCacheAvailable:boolean;roomCacheWrite:number;roomCacheWriteOk?:boolean;roomCacheWriteError?:string;roomWrite:number;frameSource:'isolate'|'d1'}={inputFlush:0,frameRead:0,roomRead:0,roomCacheRead:0,roomCacheHit:false,roomCacheAvailable:!!defaultEdgeCache(),roomCacheWrite:0,roomWrite:0,frameSource:'d1'};
    const cached=room.data;
    const phase=cached.model.phase;
    const lifecycle=['preparing','syncing','arming'].includes(phase);
@@ -321,7 +321,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database,ctx
        stageMs.roomWrite=performance.now()-stageStartedAt;
      }
      if(data&&!allPlayersLocal){
-       const cacheStartedAt=performance.now();stageMs.roomCacheWriteOk=await writeCachedRoom(member.cacheOrigin,cached.model.code,data);
+       const cacheStartedAt=performance.now(),cacheWrite=await writeCachedRoom(member.cacheOrigin,cached.model.code,data);stageMs.roomCacheWriteOk=cacheWrite.ok;stageMs.roomCacheWriteError=cacheWrite.error;
        stageMs.roomCacheWrite=performance.now()-cacheStartedAt;
      }
    }else if(shouldAdvance){
