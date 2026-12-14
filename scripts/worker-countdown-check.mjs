@@ -9,8 +9,8 @@ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function until(predicate,timeout,label){const end=Date.now()+timeout;while(Date.now()<end){if(predicate())return;await wait(30);}throw new Error('Timed out waiting for '+label+': '+JSON.stringify(clients.map(c=>({name:c.name,phase:c.room?.phase,deadline:c.room?.prepareDeadlineAt,startAt:c.room?.startAt,ready:c.room?.players.map(p=>[p.name,p.ready,p.synced,p.displayReady]),error:c.error}))));}
 async function connect(name){
   const socket=new WebSocket(endpoint,{origin});
-  const client={socket,name,id:'',room:undefined,error:'',phases:new Set(),serverNow:0};clients.push(client);
-  socket.on('message',raw=>{const packet=JSON.parse(raw.toString());if(packet.type==='hello')client.id=packet.id;if(packet.room){client.room=packet.room;client.phases.add(packet.room.phase);client.serverNow=packet.serverNow??Date.now();acknowledgeRace(socket,client,packet.room);}if(packet.type==='error')client.error=packet.message;});
+  const client={socket,name,id:'',room:undefined,error:'',phases:new Set(),serverNow:0,initialArmDeadline:0,maxArmDeadline:0};clients.push(client);
+  socket.on('message',raw=>{const packet=JSON.parse(raw.toString());if(packet.type==='hello')client.id=packet.id;if(packet.room){client.room=packet.room;client.phases.add(packet.room.phase);client.serverNow=packet.serverNow??Date.now();if(packet.room.phase==='arming'){if(!client.initialArmDeadline)client.initialArmDeadline=packet.room.prepareDeadlineAt??0;client.maxArmDeadline=Math.max(client.maxArmDeadline,packet.room.prepareDeadlineAt??0);}acknowledgeRace(socket,client,packet.room,{displayReadyDelayMs:name==='Countdown guest'?1800:0});}if(packet.type==='error')client.error=packet.message;});
   await new Promise((resolve,reject)=>{socket.once('open',resolve);socket.once('error',reject);});
   await until(()=>Boolean(client.id),5000,name+' connection');
   client.pulse=setInterval(()=>{if(socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'pulse'}));},50);
@@ -29,6 +29,7 @@ try{
     assert.ok(client.phases.has('syncing'),'server must wait for network synchronization');
     assert.ok(client.phases.has('arming'),'server must wait for the compositor countdown to arm');
     assert.ok(client.phases.has('countdown'),'clients must receive the shared countdown phase');
+    assert.ok(client.initialArmDeadline>0&&client.maxArmDeadline>client.initialArmDeadline,'one delayed display acknowledgement must receive a fresh bounded arming window');
     assert.ok(client.room.startAt%1000===0,'start epoch must align to a real second');
     assert.ok(client.serverNow>=client.room.startAt-1000,'race starts only at the scheduled wall-clock time');
     assert.equal(client.room.startAt,host.room.startAt,'every client receives the same start epoch');

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,extrapolateRoadState,PeerPoseBuffer,RttWindow,shouldUsePeerPose} from '../src/client/netcode.js';
-import {spawn} from '../src/shared/physics.js';
+import {spawn,type State} from '../src/shared/physics.js';
 
 test('peer pose uses a 36-byte binary packet and round-trips driving state',()=>{
   const source=spawn(2);Object.assign(source,{s:8234.25,offset:-3.125,yaw:.61,direction:-.23,speed:91.42,slip:-4.18,steer:.73,rpm:7212,roll:.08,pitch:-.04,slide:.66,impact:.24,throttle:.83,lights:false,braking:true,gear:5});
@@ -20,6 +20,8 @@ test('fresh direct peer poses are used before the first RTT probe, then demoted 
   assert.equal(shouldUsePeerPose(35,240,200,100,100),false,'known slower P2P path yields to the faster WebSocket path');
   assert.equal(shouldUsePeerPose(35,240,200,undefined,Infinity),true,'unknown fallback RTT must not demote live direct poses');
   assert.equal(shouldUsePeerPose(280,12,100,110,100),false,'stale peer poses are never rendered');
+  assert.equal(shouldUsePeerPose(280,12,100,110,100,450),true,'rendering may coast through a brief 280 ms pose gap');
+  assert.equal(shouldUsePeerPose(451,12,100,110,100,450),false,'visual extrapolation still yields to fallback after its safety bound');
 });
 
 test('peer pose buffer reorders snapshots, absorbs jitter and extrapolates packet loss through 180ms',()=>{
@@ -32,6 +34,34 @@ test('peer pose buffer reorders snapshots, absorbs jitter and extrapolates packe
   const extrapolated=buffer.sample(40);
   assert.ok(extrapolated);assert.ok(extrapolated.s<=6+30*.18+1e-6,'loss extrapolation is capped at 180ms');
   assert.ok(buffer.freshestAt>=1200);
+});
+
+test('peer pose interpolation stays continuous with jitter, 15% loss and reordered delivery',()=>{
+  const buffer=new PeerPoseBuffer(),base=spawn();
+  const delays=[8,52,17,93,11,36,64,20];
+  const packets:Array<{arrival:number;tick:number}> = [];
+  for(let tick=0;tick<300;tick++){
+    if(tick%11===4||tick%17===0)continue;
+    packets.push({tick,arrival:tick*1000/60+delays[tick%delays.length]});
+  }
+  packets.sort((a,b)=>a.arrival-b.arrival);
+  let cursor=0,previousS=-Infinity,maxStep=0,lastState:State|undefined;
+  for(let wall=0;wall<=5200;wall+=1000/60){
+    while(cursor<packets.length&&packets[cursor].arrival<=wall){
+      const {tick,arrival}=packets[cursor++];
+      buffer.push({tick,receivedAt:arrival,state:{...base,s:tick*.5,offset:Math.sin(tick/30),speed:30,direction:0}});
+    }
+    const sampled=buffer.sample(wall*60/1000,.35,12,1000);
+    if(!sampled)continue;
+    assert.ok(Number.isFinite(sampled.s)&&Number.isFinite(sampled.offset));
+    assert.ok(sampled.s>=previousS-1e-6,`remote car moved backward at ${wall.toFixed(1)} ms`);
+    if(lastState)maxStep=Math.max(maxStep,sampled.s-lastState.s);
+    previousS=sampled.s;lastState=sampled;
+  }
+  assert.ok(buffer.bufferTicks>=2&&buffer.bufferTicks<=12);
+  assert.ok(maxStep<1.2,`jitter changed the render buffer by a visible jump: ${maxStep.toFixed(2)} m per frame`);
+  assert.ok(lastState);
+  assert.ok(lastState.s<=packets.at(-1)!.tick*.5+30*.35+1e-6,'extrapolation remains bounded after the final received pose');
 });
 
 test('peer loss prediction follows road-relative heading and stays within course and road limits',()=>{

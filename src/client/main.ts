@@ -178,10 +178,12 @@ async function receiveSignal(from:string,payload:unknown){
   await link.signalQueue;
 }
 function peerState(peer:Driver,expected:number):State|undefined{
-  const link=peerLinks.get(peer.id);if(!link||!(link.workerChannel?link.channelOpen:link.channel?.readyState==='open')||performance.now()-link.poses.freshestAt>260)return;
-  const now=performance.now(),p2p=link.rtts.estimate,ws=wsRtts.estimate;
-  if(!shouldUsePeerPose(now-link.poses.freshestAt,p2p,now-link.rttAt,ws,now-wsRttAt))return;
-  const state=link.poses.sample(expected,.18,track.route.width/2+2,track.closed?Infinity:track.length+10);if(!state||state.s< -10||state.s>track.length+10||Math.abs(state.offset)>track.route.width*1.5||state.speed>150)return;
+  const link=peerLinks.get(peer.id);if(!link||!(link.workerChannel?link.channelOpen:link.channel?.readyState==='open'))return;
+  const now=performance.now(),poseAge=now-link.poses.freshestAt,p2p=link.rtts.estimate,ws=wsRtts.estimate;
+  // Rendering can coast through brief packet gaps. Collision prediction keeps
+  // its separate 260 ms freshness and 180 ms extrapolation limits.
+  if(!shouldUsePeerPose(poseAge,p2p,now-link.rttAt,ws,now-wsRttAt,450))return;
+  const state=link.poses.sample(expected,.35,track.route.width/2+2,track.closed?Infinity:track.length+10);if(!state||state.s< -10||state.s>track.length+10||Math.abs(state.offset)>track.route.width*1.5||state.speed>150)return;
   return state;
 }
 function sendPeerPoses(now:number){
@@ -638,6 +640,8 @@ function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:
   }
   if(!msg.room) return;
   const previousPhase=room?.phase;
+  const newRaceStart=!!room&&msg.room.start!==room.start&&['countdown','race'].includes(msg.room.phase);
+  if(newRaceStart)for(const link of peerLinks.values()){link.poses.clear();link.rtts.clear();link.rttAt=0;}
   const receivedAt=performance.now();
   if(typeof msg.clientClockAtReceive==='number'&&Number.isFinite(msg.clientClockAtReceive)&&typeof msg.serverClockAtReceive==='number'&&Number.isFinite(msg.serverClockAtReceive)){
     const serverAtNow=msg.serverClockAtReceive+Math.max(0,Date.now()-msg.clientClockAtReceive);

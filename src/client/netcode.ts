@@ -8,8 +8,8 @@ const PROBE_MAGIC=0xa7;
 export interface PeerPose {tick:number;state:State;receivedAt:number}
 export interface RttProbe {sentAt:number;pong:boolean}
 /** Prefer a fresh direct pose stream immediately; only demote it when fresh RTT samples prove it is slower. */
-export function shouldUsePeerPose(poseAgeMs:number,p2pRttMs:number|undefined,p2pRttAgeMs:number,wsRttMs:number|undefined,wsRttAgeMs:number){
-  if(!Number.isFinite(poseAgeMs)||poseAgeMs<0||poseAgeMs>260)return false;
+export function shouldUsePeerPose(poseAgeMs:number,p2pRttMs:number|undefined,p2pRttAgeMs:number,wsRttMs:number|undefined,wsRttAgeMs:number,maxPoseAgeMs=260){
+  if(!Number.isFinite(poseAgeMs)||poseAgeMs<0||poseAgeMs>maxPoseAgeMs)return false;
   const p2pMeasured=p2pRttMs!==undefined&&Number.isFinite(p2pRttMs)&&p2pRttAgeMs>=0&&p2pRttAgeMs<3500;
   const wsMeasured=wsRttMs!==undefined&&Number.isFinite(wsRttMs)&&wsRttAgeMs>=0&&wsRttAgeMs<2500;
   return !(p2pMeasured&&wsMeasured&&(p2pRttMs as number)>(wsRttMs as number)*1.2);
@@ -79,34 +79,41 @@ export function extrapolateRoadState(state:State,seconds:number,maxSeconds=1.5,m
 export class PeerPoseBuffer{
   private poses:PeerPose[]=[];
   private lastArrival=0;
+  private lastSampleTick=-Infinity;
+  private lastSample:State|undefined;
   private interval=3;
   private arrivalInterval=50;
   private jitter=0;
   push(pose:PeerPose){
     if(this.poses.some(p=>p.tick===pose.tick))return;
-    if(this.lastArrival){const delta=pose.receivedAt-this.lastArrival;if(delta>0&&delta<500){this.arrivalInterval+=(delta-this.arrivalInterval)*.18;this.jitter+=(Math.abs(delta-this.arrivalInterval)-this.jitter)*.16;this.interval=clamp(Math.ceil((this.arrivalInterval+this.jitter*1.5)/(1000/60)),2,12);}}
+    if(this.lastArrival){const delta=pose.receivedAt-this.lastArrival;if(delta>0&&delta<500){this.arrivalInterval+=(delta-this.arrivalInterval)*.18;this.jitter+=(Math.abs(delta-this.arrivalInterval)-this.jitter)*.16;const target=clamp((this.arrivalInterval+this.jitter*1.5)/(1000/60),2,12);this.interval+=clamp(target-this.interval,-.18,.45);}}
     this.lastArrival=Math.max(this.lastArrival,pose.receivedAt);
     this.poses.push(pose);this.poses.sort((a,b)=>a.tick-b.tick);
     if(this.poses.length>24)this.poses.splice(0,this.poses.length-18);
   }
   get bufferTicks(){return this.interval;}
   get freshestAt(){return this.poses.at(-1)?.receivedAt??0;}
+  private remember(state:State){
+    const out=this.lastSample&&Math.cos(state.direction)>=0&&state.s<this.lastSample.s?{...state,s:this.lastSample.s}:state;
+    this.lastSample=out;return out;
+  }
   sample(tick:number,maxExtrapolationSeconds=.18,maxOffset=Infinity,maxS=Infinity):State|undefined{
     if(!this.poses.length)return;
-    const target=tick-this.interval;
+    // Growing the jitter buffer must never rewind a pose already shown.
+    const target=this.lastSampleTick=Math.max(this.lastSampleTick,tick-this.interval);
     let i=this.poses.findIndex(p=>p.tick>=target);
-    if(i===0)return this.poses[0].state;
+    if(i===0)return this.remember(this.poses[0].state);
     if(i<0){
       const last=this.poses.at(-1)!;
       const dt=clamp((target-last.tick)/60,0,maxExtrapolationSeconds),heading=last.state.direction;
       const s=clamp(last.state.s+Math.cos(heading)*last.state.speed*dt,0,maxS);
       const offset=clamp(last.state.offset+Math.sin(heading)*last.state.speed*dt,-maxOffset,maxOffset);
-      return {...last.state,s,offset};
+      return this.remember({...last.state,s,offset});
     }
     const a=this.poses[i-1],b=this.poses[i],f=clamp((target-a.tick)/Math.max(1,b.tick-a.tick),0,1);
     const out={...b.state};
     for(const key of ['s','offset','yaw','direction','speed','slip','steer','rpm','roll','pitch','slide','impact','throttle'] as const)out[key]=a.state[key]+(b.state[key]-a.state[key])*f;
-    out.dents=[...b.state.dents];return out;
+    out.dents=[...b.state.dents];return this.remember(out);
   }
-  clear(){this.poses=[];this.lastArrival=0;this.interval=3;this.arrivalInterval=50;this.jitter=0;}
+  clear(){this.poses=[];this.lastArrival=0;this.lastSampleTick=-Infinity;this.lastSample=undefined;this.interval=3;this.arrivalInterval=50;this.jitter=0;}
 }

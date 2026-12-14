@@ -6,7 +6,7 @@ import { tracks } from '../shared/tracks.js';
 
 type Socket=WebSocket&{accept():void};
 type StoredInput={seq:number;input:Input;at:number};
-type Stored={model:RoomState;lastTickAt:number;ended:number;inputs:Record<string,StoredInput>;revision:number};
+type Stored={model:RoomState;lastTickAt:number;ended:number;inputs:Record<string,StoredInput>;armingGraceUsed?:boolean;revision:number};
 type Room={model:RoomState;members:Set<Member>;data:Stored;lastPersistAt:number;lastFrameReadAt:number;inputFrames:Record<string,InputFrame[]>};
 type Member={socket:Socket;id:string;room?:Room;messageAt:number;lastSeq:number;lastSyncAt:number;lastInputAt:number;lastInputPersistAt:number;lastRoomReadAt:number;lastEventId:number;lastEventPollAt:number;signalCursor:number;lastSignalPollAt:number;lastPulseEcho?:number;pulsePending:boolean;closed:boolean;disconnect?:()=>void};
 interface D1Result {success:boolean;meta:{changes:number};results?:unknown[]}
@@ -208,10 +208,10 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
     if(stored.model.players.length>=2&&stored.model.players.every(player=>player.ready)){
      stored.model.phase='syncing';stored.model.prepareDeadlineAt=now+SYNC_TIMEOUT_MS;for(const player of stored.model.players)player.synced=false;
     }
-   }else if(type==='sync-ack'&&phase==='syncing'){
+  }else if(type==='sync-ack'&&phase==='syncing'){
     const p=stored.model.players.find(player=>player.id===member.id);if(!p||p.synced)return false;p.synced=true;
     if(stored.model.players.length>=2&&stored.model.players.every(player=>player.synced)){
-     stored.model.phase='arming';stored.model.prepareDeadlineAt=now+ARM_TIMEOUT_MS;stored.model.startAt=scheduleRaceStartAt(now,RACE_START_LEAD_MS);
+     stored.model.phase='arming';stored.model.prepareDeadlineAt=now+ARM_TIMEOUT_MS;stored.model.startAt=scheduleRaceStartAt(now,RACE_START_LEAD_MS);stored.armingGraceUsed=false;
      for(const player of stored.model.players)player.displayReady=false;
     }
    }else return false;
@@ -219,12 +219,12 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
   if(data){room.model=data.model;room.data=data;sendRoom(room);}return;
  }
  if(type==='display-ready'){
-  const requestedStart=msg.startAt;
+  const requestedStart=msg.startAt,now=Date.now();
   const data=await mutate(db,room.model.code,stored=>{
    if(stored.model.phase!=='arming'||typeof requestedStart!=='number'||stored.model.startAt!==requestedStart)return false;
    const p=stored.model.players.find(player=>player.id===member.id);if(!p||p.displayReady)return false;p.displayReady=true;
+   if(!stored.armingGraceUsed){stored.model.prepareDeadlineAt=now+ARM_TIMEOUT_MS;stored.armingGraceUsed=true;}
    if(stored.model.players.length>=2&&stored.model.players.every(player=>player.displayReady)){
-    const now=Date.now();
     if(!stored.model.startAt||stored.model.startAt-now<4000){stored.model.startAt=scheduleRaceStartAt(now,RACE_START_LEAD_MS);for(const player of stored.model.players)player.displayReady=false;}
     else{stored.model.phase='countdown';stored.model.prepareDeadlineAt=undefined;stored.model.start=stored.model.tick;}
    }
