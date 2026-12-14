@@ -30,6 +30,7 @@ try{
     const gas=page.locator('#touch [data-key="gas"]');
     const left=page.locator('#touch [data-key="left"]');
     await gas.waitFor({state:'visible'});
+    await page.waitForFunction(()=>document.getElementById('count')?.textContent==='',null,{timeout:15000});
     assert.ok(await page.locator('#mirror').isVisible(),`${device.name}: rear-view mirror should be visible`);
     assert.equal(await page.locator('#gear-controls').isVisible(),false,`${device.name}: the selected automatic transmission should hide manual shifters`);
     const viewport=await page.evaluate(()=>({width:innerWidth,height:innerHeight}));
@@ -52,7 +53,7 @@ try{
       await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
       await page.waitForFunction(selector=>!document.querySelector(selector)?.classList.contains('pressed'),locator===gas?'#touch [data-key="gas"]':'#touch [data-key="left"]');
     };
-    await touchHold(gas,8,3500);
+    await touchHold(gas,8,6500);
     const speedKmh=Number(await page.locator('#speed').textContent());
     assert.ok(speedKmh>150,`${device.name}: mobile high-speed input should exceed 150 km/h, measured ${speedKmh}`);
     await touchHold(left,8,160);

@@ -11,6 +11,7 @@
 - 2026-12-14の競争相手AI調整: 旧旋回目標11.3m/s²は新しいタイヤ限界に対して保守的で敵の弱さにつながるため18m/s²へ引き上げ、濡れ路面のAI速度ペナルティも.84から.9へ緩和。目標288km/hで全20レイアウトを乾燥・濡れ両方走行し、接触なしで完走する回帰テストを追加。
 - モバイルで明示した`?quality=minimum`が初期化時にPERFORMANCEへ上書きされる問題を修正。指定がない場合のモバイル既定値は引き続きPERFORMANCE。
 - 2026-12-14最低画質向け車両LODを追加。`scripts/vehicle-minimum.mjs`で高密度4車種のメッシュを約55%比率へ簡略化し、最大512px・WebP品質84で派生GLBを再生成できる。G500は14.51MB→1.81MB/229,337→126,124三角形、4Runner 1.89→0.78MB、Mustang 2.50→0.83MB、458 1.60→1.10MB。`src/client/finish.ts`と`src/client/car.ts`で最低画質時にLODを読み、画質変更時に通常モデルと再切替する。`npm run test:vehicle-minimum`で4車種のHTTP/GLTF読込、G500の画質往復、ブラウザエラーなしを確認。品質差・FPS差の実端末確認は未達。
+- 2026-12-14 Mac M5 ProのMetal GPUで最低画質横向き試験を実行。Google Chromeの844×390 phone landscape / 1180×820 tablet landscape模擬画面で、G500を152km/h、各60FPS、p95 16.8/16.7ms。さらに濡れ路面G500の`npm run benchmark:graphics`でMINIMUM/PERFORMANCE/HIGH/ULTRAすべて60FPS、p95 16.7–16.8msを測定。これはMacの実GPUによる測定だが、iPhone/iPadのSafari実機・発熱・長時間負荷を保証しない。`scripts/mobile-drive-check.mjs`はレースの3秒カウントダウンを除いて加速試験するよう修正。
 - 日光による白飛びを抑制。夜間は路面を照らす低強度・影なしの前照灯スポットライトを有効化し、昼間とメニューでは消灯する。
 - 横向きモバイル向けの大型タッチ操作、自動ドリフト、ブースト操作の削除。
 - オンライン選択も車選択から開始し、選択・変速・コース・時間帯の後にルーム作成／参加を表示。

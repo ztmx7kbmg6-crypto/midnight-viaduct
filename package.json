@@ -20,6 +20,7 @@
     "test:vehicle-minimum": "node scripts/vehicle-minimum-check.mjs",
     "test:traffic": "node --import tsx scripts/traffic-check.mjs",
     "test:mobile": "node scripts/mobile-drive-check.mjs",
+    "benchmark:graphics": "node scripts/benchmark.mjs",
     "test:rematch": "node --import tsx scripts/rematch.mjs",
     "test:environment": "node scripts/environment-check.mjs",
     "test:clearance": "node --import tsx scripts/clearance.mjs",
