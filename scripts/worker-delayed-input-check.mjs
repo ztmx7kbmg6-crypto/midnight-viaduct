@@ -17,7 +17,7 @@ async function until(predicate,timeout,label){
 }
 async function connect(name){
   const socket=new WebSocket(endpoint,{origin}),client={socket,name,id:'',room:null,seq:0};clients.push(client);
-  socket.on('message',raw=>{const message=JSON.parse(raw.toString());if(message.type==='hello')client.id=message.id;if(message.room){client.room=message.room;acknowledgeRace(socket,client,message.room);if(typeof message.echo==='number')client.pulseRttMs=Date.now()-message.echo;}if(message.type==='error')clientError=message.message;});
+  socket.on('message',raw=>{const message=JSON.parse(raw.toString());if(message.type==='hello')client.id=message.id;if(message.room){client.room=message.room;acknowledgeRace(socket,client,message.room);if(typeof message.echo==='number'){client.pulseRttMs=Date.now()-message.echo;if(typeof message.serverWorkMs==='number')client.serverWorkMs=message.serverWorkMs;}}if(message.type==='error')clientError=message.message;});
   await new Promise((resolve,reject)=>{socket.once('open',resolve);socket.once('error',reject);});
   await until(()=>Boolean(client.id),5000,name+' hello');return client;
 }
@@ -65,7 +65,7 @@ try{
   try{await until(()=>host.room?.tick>before,15000,'delayed room catch-up');}finally{clearInterval(recoveryPulse);}
   const elapsed=host.room.tick-baseline.tick;
   const actual=host.room.players.find(player=>player.id===host.id);
-  const result={ok:false,track:host.room.track,steps:elapsed,baseElapsed,warmSeq,queuedFrames:frames.length,
+  const result={ok:false,track:host.room.track,steps:elapsed,baseElapsed,warmSeq,queuedFrames:frames.length,serverWorkMs:host.serverWorkMs,
     firstFrame:frames[0]&&{seq:frames[0].seq,wall:frames[0].wall,input:frames[0].input},lastFrame:frames.at(-1)&&{seq:frames.at(-1).seq,wall:frames.at(-1).wall,input:frames.at(-1).input},ack:actual.ack,
     progressM:+(actual.state.s-initial.s).toFixed(2),actual:{s:+actual.state.s.toFixed(2),offset:+actual.state.offset.toFixed(2),speed:+actual.state.speed.toFixed(2)},pulseRttMs:host.pulseRttMs};
   assert.ok(elapsed>=30,'authoritative simulation must catch up after a delayed pulse: '+JSON.stringify(result));

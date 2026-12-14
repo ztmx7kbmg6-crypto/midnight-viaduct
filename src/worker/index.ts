@@ -235,6 +235,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
  if(type==='pulse'){
    const now=Date.now();if(member.pulsePending||now-member.lastSyncAt<90)return;member.lastSyncAt=now;member.pulsePending=true;
   try{
+   const workStartedAt=performance.now();
    const cached=room.data;
    const phase=cached.model.phase;
    const lifecycle=['preparing','syncing','arming'].includes(phase);
@@ -257,7 +258,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
      // Guest snapshots may be behind the room cache in another Worker isolate.
      data=await readStored(db,cached.model.code);
    }
-   if(data){room.data=data;room.model=data.model;send(member,{type:'room',room:data.model,serverNow:Date.now(),echo:typeof msg.echo==='number'&&Number.isFinite(msg.echo)?msg.echo:undefined});await deliverEvents(member,db,room.model.code);if(now-member.lastSignalPollAt>=100){member.lastSignalPollAt=now;await deliverSignals(member,db,room.model.code);}}
+   if(data){room.data=data;room.model=data.model;send(member,{type:'room',room:data.model,serverNow:Date.now(),serverWorkMs:typeof msg.echo==='number'?performance.now()-workStartedAt:undefined,echo:typeof msg.echo==='number'&&Number.isFinite(msg.echo)?msg.echo:undefined});await deliverEvents(member,db,room.model.code);if(now-member.lastSignalPollAt>=100){member.lastSignalPollAt=now;await deliverSignals(member,db,room.model.code);}}
   }finally{member.pulsePending=false;}return;
  }
  const latest=await readStored(db,room.model.code);if(!latest)return fail(member,'ルームが終了しました。');
