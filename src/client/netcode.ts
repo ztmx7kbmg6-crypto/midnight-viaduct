@@ -7,6 +7,13 @@ const SCALE=100;
 const PROBE_MAGIC=0xa7;
 export interface PeerPose {tick:number;state:State;receivedAt:number}
 export interface RttProbe {sentAt:number;pong:boolean}
+/** Prefer a fresh direct pose stream immediately; only demote it when fresh RTT samples prove it is slower. */
+export function shouldUsePeerPose(poseAgeMs:number,p2pRttMs:number|undefined,p2pRttAgeMs:number,wsRttMs:number|undefined,wsRttAgeMs:number){
+  if(!Number.isFinite(poseAgeMs)||poseAgeMs<0||poseAgeMs>260)return false;
+  const p2pMeasured=p2pRttMs!==undefined&&Number.isFinite(p2pRttMs)&&p2pRttAgeMs>=0&&p2pRttAgeMs<3500;
+  const wsMeasured=wsRttMs!==undefined&&Number.isFinite(wsRttMs)&&wsRttAgeMs>=0&&wsRttAgeMs<2500;
+  return !(p2pMeasured&&wsMeasured&&(p2pRttMs as number)>(wsRttMs as number)*1.2);
+}
 /** Low-quartile rolling RTT rejects event-loop stalls without hiding sustained path degradation. */
 export class RttWindow{
   private samples:number[]=[];

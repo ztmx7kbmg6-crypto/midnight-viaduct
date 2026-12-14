@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,extrapolateRoadState,PeerPoseBuffer,RttWindow} from '../src/client/netcode.js';
+import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,extrapolateRoadState,PeerPoseBuffer,RttWindow,shouldUsePeerPose} from '../src/client/netcode.js';
 import {spawn} from '../src/shared/physics.js';
 
 test('peer pose uses a 36-byte binary packet and round-trips driving state',()=>{
@@ -13,6 +13,13 @@ test('peer pose uses a 36-byte binary packet and round-trips driving state',()=>
   assert.ok(Math.abs(decoded.state.yaw-source.yaw)<.011);assert.ok(Math.abs(decoded.state.speed-source.speed)<.011);
   assert.equal(decoded.state.lights,false);assert.equal(decoded.state.braking,true);assert.equal(decoded.state.gear,5);
   assert.equal(decodePeerPose(new ArrayBuffer(12),spawn()),null);
+});
+
+test('fresh direct peer poses are used before the first RTT probe, then demoted only when measured slower',()=>{
+  assert.equal(shouldUsePeerPose(35,undefined,Infinity,110,120),true,'a fresh P2P stream should not wait for its first one-second RTT probe');
+  assert.equal(shouldUsePeerPose(35,240,200,100,100),false,'known slower P2P path yields to the faster WebSocket path');
+  assert.equal(shouldUsePeerPose(35,240,200,undefined,Infinity),true,'unknown fallback RTT must not demote live direct poses');
+  assert.equal(shouldUsePeerPose(280,12,100,110,100),false,'stale peer poses are never rendered');
 });
 
 test('peer pose buffer reorders snapshots, absorbs jitter and extrapolates packet loss through 180ms',()=>{

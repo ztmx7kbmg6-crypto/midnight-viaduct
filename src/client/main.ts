@@ -5,7 +5,7 @@ import { DrivingAudio } from './audio.js';
 import { angleDifference, routes, tracks, type Track } from '../shared/tracks.js';
 import { STEP, cars, clamp, finishDistance, spawn, steeringInput, stepButtonSteering, type Driver, type Input, type RoomState, type Reactions, type State } from '../shared/physics.js';
 import { ARM_TIMEOUT_MS, PREPARE_TIMEOUT_MS, SOLO_START_LEAD_MS, SYNC_TIMEOUT_MS, countdownLabel, epochToPerformanceStart, scheduleRaceStartAt } from '../shared/race-clock.js';
-import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,extrapolateRoadState,PeerPoseBuffer,RttWindow} from './netcode.js';
+import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,extrapolateRoadState,PeerPoseBuffer,RttWindow,shouldUsePeerPose} from './netcode.js';
 
 function el<T extends HTMLElement=HTMLElement>(id:string):T {return document.getElementById(id) as T;}
 let renderer:GameRender|null=null, rendererLoad:Promise<GameRender|null>|undefined;
@@ -179,9 +179,8 @@ async function receiveSignal(from:string,payload:unknown){
 }
 function peerState(peer:Driver,expected:number):State|undefined{
   const link=peerLinks.get(peer.id);if(!link||!(link.workerChannel?link.channelOpen:link.channel?.readyState==='open')||performance.now()-link.poses.freshestAt>260)return;
-  const now=performance.now(),p2p=link.rtts.estimate,ws=wsRtts.estimate,p2pFresh=now-link.rttAt<3500,wsFresh=now-wsRttAt<2500;
-  if(!p2pFresh)return;
-  if(wsFresh&&p2p!==undefined&&ws!==undefined&&p2p>ws*1.2)return;
+  const now=performance.now(),p2p=link.rtts.estimate,ws=wsRtts.estimate;
+  if(!shouldUsePeerPose(now-link.poses.freshestAt,p2p,now-link.rttAt,ws,now-wsRttAt))return;
   const state=link.poses.sample(expected,.18,track.route.width/2+2,track.closed?Infinity:track.length+10);if(!state||state.s< -10||state.s>track.length+10||Math.abs(state.offset)>track.route.width*1.5||state.speed>150)return;
   return state;
 }
