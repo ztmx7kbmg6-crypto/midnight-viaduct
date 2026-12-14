@@ -31,7 +31,7 @@
 - 公開Worker入力受け入れ試験で、0.8操舵・0.85アクセルを押した後、neutralを送ると権威状態が操舵 `0.0000`、スロットル `0.0001`まで戻った（`npm run test:worker-input`）。
 - 公開ブラウザ回帰は車選択、走行、2人オンラインUI、SSR、手動変速、横向き含む5画面比率、最低画質選択、オンライン車選択先行、排気音再生ノード生成を通過。`npm run test:catalog`: 28台／25 GLB、20コース、時間帯と4画質を通過。公開commit `3014c29`のPages Action run 18成功。公開横向きモバイルブラウザ844×390でズーム／文字選択抑制、オンライン車選択先行、HTTP/JSエラーなしを確認。
 - 2026-12-14 Worker v23を公開デプロイ済み（Sites version 23）。`/health` は `ok:true`、transport `websocket`、state `d1`。D1シグナリング行の回収間隔を最大100msにして読み出し頻度を抑えた。
-- Pages commit `68f9676` のAction run 25成功。公開版2ブラウザのWebRTC受け入れ試験でDataChannel `open`、36バイト姿勢packet受信、候補は双方`host`。同じMac上のヘッドレスChromiumで更新診断を動かしたところ、同一レースでもP2P低位20パーセンタイルは2.2秒／15msまで非対称に振れ、Worker pulse応答時間は約131／133msだった。これはSwiftShader描画とブラウザのイベントループを含むアプリ観測値で、回線単独のRTTではない。遅い側でWebSocketを選ぶ条件が働くことを確認。ネット送信をrender loopから分離した後の公開E2Eを再実施する。
+- Pages commit `5f8f9c9` のAction run 28成功。render loopから通信を分離した後、公開版2ブラウザへ80msの描画間隔を人工注入して対戦E2E。両方でDataChannel `open`と姿勢受信、P2P低位20パーセンタイル1.8／2.5ms、Worker pulse応答時間132.8／136.1ms。ブラウザのanimation frameは57／100回に対しpulseは90／127回となり、通信頻度が低FPSに追従して低下しないことを確認。2台ともP2P表示経路が期待値。候補pair RTT statはnull。同じMac・ヘッドレスChromiumの人工低FPS試験で、異回線や物理端末の性能証明ではない。
 - 公開Worker v23の入力解除E2Eで操舵約0、スロットル0.0000278。2人の対人接触E2Eも通過し、無操舵のゲストへ損傷を同期、最大横位置差分0.383m。シグナリング負荷変更後も権威接触と入力解除を確認。
 
 ## WebRTCと回線品質の実機確認

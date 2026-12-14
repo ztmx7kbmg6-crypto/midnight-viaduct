@@ -141,6 +141,8 @@ GitHub Pages にシングルプレイ版を公開します。`main` への push 
 **公開ゲーム:** https://ztmx7kbmg6-crypto.github.io/midnight-viaduct/<br>
 **オンラインサーバー:** `wss://midnight-viaduct-online.satinydock256.chatgpt.site/race`
 
+公開Workerとの2ブラウザ通信診断は `npm run test:webrtc` で実行できます。描画を80ms間隔へ落としてネットワーク周期の独立性も確認する場合は `TEST_RAF_THROTTLE_MS=80 npm run test:webrtc` を使います。Pagesの許可Originから実行してください。診断値はアプリ応答時間であり、別回線・実機GPUの性能測定とは区別します。
+
 GitHub PagesのActions変数は `VITE_ONLINE_ENABLED=true` と `VITE_RACE_SERVER_URL` に上記WebSocket URLを設定します。設定後に「Deploy to GitHub Pages」を再実行します。サイトのWorkerソースは `.openai/hosting.json` と `src/worker/index.ts` を参照してください。
 
 ### 一時オンラインURL
