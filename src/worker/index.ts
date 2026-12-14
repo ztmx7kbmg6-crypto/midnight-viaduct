@@ -7,7 +7,7 @@ import { tracks } from '../shared/tracks.js';
 type Socket=WebSocket&{accept():void};
 type StoredInput={seq:number;input:Input;at:number};
 type Stored={model:RoomState;lastTickAt:number;ended:number;inputs:Record<string,StoredInput>;armingGraceUsed?:boolean;revision:number};
-type Room={model:RoomState;members:Set<Member>;data:Stored;lastPersistAt:number;lastFrameReadAt:number;inputFrames:Record<string,InputFrame[]>};
+type Room={model:RoomState;members:Set<Member>;data:Stored;lastPersistAt:number;lastFrameReadAt:number;frameReadPromise?:Promise<void>;inputFrames:Record<string,InputFrame[]>};
 type Member={socket:Socket;id:string;room?:Room;messageAt:number;lastSeq:number;lastSyncAt:number;lastInputAt:number;lastInputPersistAt:number;lastRoomReadAt:number;lastEventId:number;lastEventPollAt:number;signalCursor:number;lastSignalPollAt:number;lastPulseEcho?:number;queuedPulse?:Record<string,unknown>;pulsePending:boolean;closed:boolean;disconnect?:()=>void};
 interface D1Result {success:boolean;meta:{changes:number};results?:unknown[]}
 interface D1Statement {bind(...values:unknown[]):D1Statement;first<T=Record<string,unknown>>():Promise<T|null>;all<T=Record<string,unknown>>():Promise<{results:T[]}>;run():Promise<D1Result>}
@@ -58,7 +58,7 @@ export default {async fetch(request:Request,env:Env,ctx?:ExecutionContext):Promi
     if(member.closed)return;
     const raw=typeof event.data==='string'?event.data:'';if(raw.length>16000)return;
     let message:Record<string,unknown>;try{const value=JSON.parse(raw);if(!value||typeof value!=='object'||Array.isArray(value))return;message=value;}catch{return;}
-    const run=()=>handle(member,message,env.DB).catch(error=>{console.error('room message failed',error instanceof Error?error.message:String(error));fail(member,'ルーム同期に失敗しました。再接続してください。');});
+    const run=()=>handle(member,message,env.DB,ctx).catch(error=>{console.error('room message failed',error instanceof Error?error.message:String(error));fail(member,'ルーム同期に失敗しました。再接続してください。');});
     const code=member.room?.model.code;
     if(code&&!['input','pulse'].includes(String(message.type)))void serializeRoom(code,run);else void run();
   });
@@ -173,7 +173,7 @@ function bindRoom(member:Member,data:Stored,db:D1Database){let room=localRooms.g
 function hasAllLocalPlayers(room:Room){const live=[...room.members].filter(peer=>!peer.closed);return live.length===room.model.players.length&&room.model.players.every(player=>live.some(peer=>peer.id===player.id));}
 async function leave(member:Member,db:D1Database){const room=member.room;if(!room)return;member.room=undefined;room.members.delete(member);const live=liveInputFrames.get(room.model.code);if(live)delete live[member.id];const data=await mutate(db,room.model.code,stored=>{stored.model.players=stored.model.players.filter(p=>p.id!==member.id);delete stored.inputs[member.id];if(stored.model.host===member.id&&stored.model.players.length)stored.model.host=stored.model.players[0].id;if(['preparing','syncing','arming','countdown'].includes(stored.model.phase)){stored.model.phase='lobby';stored.model.prepareDeadlineAt=undefined;stored.model.startAt=undefined;for(const p of stored.model.players){p.ready=false;p.synced=false;p.displayReady=false;}}});await db.prepare('DELETE FROM mv_room_inputs WHERE code=? AND player_id=?').bind(room.model.code,member.id).run();await db.prepare('DELETE FROM mv_room_input_frames WHERE code=? AND player_id=?').bind(room.model.code,member.id).run();if(!data||!data.model.players.length){await db.prepare('DELETE FROM mv_room_inputs WHERE code=?').bind(room.model.code).run();await db.prepare('DELETE FROM mv_room_input_frames WHERE code=?').bind(room.model.code).run();await db.prepare('DELETE FROM mv_room_events WHERE code=?').bind(room.model.code).run();await db.prepare('DELETE FROM mv_rooms WHERE code=?').bind(room.model.code).run();localRooms.delete(room.model.code);liveInputFrames.delete(room.model.code);return;}room.model=data.model;room.data=data;sendRoom(room);}
 function fail(member:Member,message:string){send(member,{type:'error',message});}
-async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
+async function handle(member:Member,msg:Record<string,unknown>,db:D1Database,ctx?:ExecutionContext){
  const type=msg.type;
  if(type==='create'||type==='join'){
   if(member.room)return fail(member,'ルームを退出してから操作してください。');
@@ -277,7 +277,13 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
        frames=recentInputFrames(cached.model.code,now,cached.lastTickAt);
      }else{
        const localFrames=recentInputFrames(cached.model.code,now,cached.lastTickAt);
-       if(now-room.lastFrameReadAt>=200||!Object.keys(room.inputFrames).length){room.lastFrameReadAt=now;room.inputFrames=await readInputFrames(db,cached.model.code,cached.lastTickAt-2000);}
+       if((now-room.lastFrameReadAt>=200||!Object.keys(room.inputFrames).length)&&!room.frameReadPromise){
+         room.lastFrameReadAt=now;
+         let refresh:Promise<void>;
+         refresh=readInputFrames(db,cached.model.code,cached.lastTickAt-2000).then(frames=>{room.inputFrames=frames;}).catch(error=>{room.lastFrameReadAt=0;console.error('distributed input refresh failed',error instanceof Error?error.message:String(error));}).finally(()=>{if(room.frameReadPromise===refresh)room.frameReadPromise=undefined;});
+         room.frameReadPromise=refresh;
+         if(ctx){try{ctx.waitUntil(refresh);}catch{await refresh;}}else await refresh;
+       }
        frames=mergeInputFrames(room.inputFrames,localFrames);
        stageMs.frameRead=performance.now()-stageStartedAt;
      }
@@ -314,7 +320,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
   }finally{
    member.pulsePending=false;
    const queued=member.queuedPulse;member.queuedPulse=undefined;
-   if(queued&&!member.closed)queueMicrotask(()=>void handle(member,queued,db).catch(error=>{console.error('queued room pulse failed',error instanceof Error?error.message:String(error));fail(member,'ルーム同期に失敗しました。再接続してください。');}));
+   if(queued&&!member.closed)queueMicrotask(()=>void handle(member,queued,db,ctx).catch(error=>{console.error('queued room pulse failed',error instanceof Error?error.message:String(error));fail(member,'ルーム同期に失敗しました。再接続してください。');}));
   }return;
  }
  const latest=await readStored(db,room.model.code);if(!latest)return fail(member,'ルームが終了しました。');
