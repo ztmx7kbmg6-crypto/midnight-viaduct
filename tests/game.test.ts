@@ -82,7 +82,7 @@ test('manual transmission holds a gear until a shift command and cuts torque at 
 });
 test('automatic drift follows steering lift and wet roads break rear grip sooner',()=>{
   const base=tracks.get('b')!.route;
-  const track=makeTrack({...base,id:'drift-test',anchors:Array.from({length:65},(_,i)=>
+  const track=makeTrack({...base,id:'drift-test',width:40,anchors:Array.from({length:65},(_,i)=>
     [base.origin[0]+i*.0001,base.origin[1],0] as [number,number,number]),features:[]});
   const drive=(wet:boolean,steer:number)=>{
     const v={...spawn(),speed:45,throttle:1,s:100,offset:0};
@@ -301,7 +301,7 @@ test('throttle lift preserves momentum and initiates automatic drift in a bend',
 
 test('high-speed steering retains authority and automatic drift develops a visible chassis angle',()=>{
   const base=tracks.get('b')!.route;
-  const track=makeTrack({...base,id:'steering-test',anchors:Array.from({length:65},(_,i)=>
+  const track=makeTrack({...base,id:'steering-test',width:40,anchors:Array.from({length:65},(_,i)=>
     [base.origin[0]+i*.0001,base.origin[1],0] as [number,number,number]),features:[]});
   assert.ok(wheelAngle(1,40)>.2,'highway steering angle must not collapse with speed squared');
   const v={...spawn(),speed:45,throttle:1,s:100,offset:0};
@@ -314,7 +314,7 @@ test('high-speed steering retains authority and automatic drift develops a visib
 
 test('countersteering catches a fast slide without a speed-killing snap',()=>{
   const base=tracks.get('b')!.route;
-  const track=makeTrack({...base,id:'countersteer-test',anchors:Array.from({length:65},(_,i)=>
+  const track=makeTrack({...base,id:'countersteer-test',width:40,anchors:Array.from({length:65},(_,i)=>
     [base.origin[0]+i*.0001,base.origin[1],0] as [number,number,number]),features:[]});
   const v={...spawn(),speed:45,throttle:1,s:100,offset:0};
   for(let tick=1;tick<=20;tick++)
@@ -340,7 +340,7 @@ test('neutral steering preserves world heading and crosses the curved road edge'
   assert.fail('unsteered car should reach a barrier');
 });
 
-test('arcade grip carries a flowing 70 m bend at speed while a 40 m hairpin needs braking',()=>{
+test('arcade grip carries 40 m hairpins and flowing bends at 144 km/h, including wet roads',()=>{
   const r=40;
   const t=makeTrack({...tracks.get('b')!.route,origin:[0,0],anchors:Array.from({length:65},(_,i)=>{
     const a=i*Math.PI/64;return [r*(1-Math.cos(a))/111320,-r*Math.sin(a)/110950,10] as [number,number,number];
@@ -357,8 +357,10 @@ test('arcade grip carries a flowing 70 m bend at speed while a 40 m hairpin need
     }
     return v.s>=95;
   }
-  assert.ok(trial(15,40));assert.ok(!trial(40,40));
-  assert.ok(!trial(40,40,true));assert.ok(trial(40,70),'the arcade tire envelope should carry a flowing bend at 144 km/h');
+  assert.ok(trial(15,40));
+  assert.ok(trial(40,40),'the forgiving tire envelope should let a driver save an overspeed hairpin');
+  assert.ok(trial(40,40,true),'wet grip should remain forgiving instead of making the route feel blocked');
+  assert.ok(trial(40,70),'the arcade tire envelope should carry a flowing bend at 144 km/h');
 });
 
 test('a traffic timetable is shared across render distances and responds to rear and side impacts',()=>{
