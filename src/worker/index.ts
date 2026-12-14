@@ -6,7 +6,7 @@ type Socket=WebSocket&{accept():void};
 type StoredInput={seq:number;input:Input;at:number};
 type Stored={model:RoomState;lastTickAt:number;ended:number;inputs:Record<string,StoredInput>;revision:number};
 type Room={model:RoomState;members:Set<Member>;data:Stored};
-type Member={socket:Socket;id:string;room?:Room;messageAt:number;lastSeq:number;lastSyncAt:number;lastInputAt:number;lastEventId:number;signalCursor:number;pulsePending:boolean};
+type Member={socket:Socket;id:string;room?:Room;messageAt:number;lastSeq:number;lastSyncAt:number;lastInputAt:number;lastEventId:number;signalCursor:number;lastSignalPollAt:number;pulsePending:boolean};
 interface D1Result {success:boolean;meta:{changes:number};results?:unknown[]}
 interface D1Statement {bind(...values:unknown[]):D1Statement;first<T=Record<string,unknown>>():Promise<T|null>;all<T=Record<string,unknown>>():Promise<{results:T[]}>;run():Promise<D1Result>}
 interface D1Database {prepare(sql:string):D1Statement}
@@ -35,7 +35,7 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
   if(!origin||!(origin===url.origin||origin==='https://ztmx7kbmg6-crypto.github.io'))return new Response('Origin rejected',{status:403});
   const Pair=(globalThis as unknown as {WebSocketPair:new()=>Record<number,WebSocket>}).WebSocketPair;
   const pair=new Pair(),client=pair[0],server=pair[1] as Socket;server.accept();
-    const member:Member={socket:server,id:crypto.randomUUID(),messageAt:0,lastSeq:0,lastSyncAt:0,lastInputAt:0,lastEventId:0,signalCursor:0,pulsePending:false};
+    const member:Member={socket:server,id:crypto.randomUUID(),messageAt:0,lastSeq:0,lastSyncAt:0,lastInputAt:0,lastEventId:0,signalCursor:0,lastSignalPollAt:0,pulsePending:false};
   send(member,{type:'hello',id:member.id});
   server.addEventListener('message',event=>{
     const raw=typeof event.data==='string'?event.data:'';if(raw.length>16000)return;
@@ -129,7 +129,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
    const data=current.model.host===member.id&&['countdown','race'].includes(current.model.phase)
      ?await (async()=>{const inputs=await readInputs(db,current.model.code);return mutate(db,current.model.code,d=>{Object.assign(d.inputs,inputs);advance(d,now);});})()
      :current;
-   if(data){room.data=data;room.model=data.model;send(member,{type:'room',room:data.model,echo:typeof msg.echo==='number'&&Number.isFinite(msg.echo)?msg.echo:undefined});await deliverEvents(member,db,room.model.code);await deliverSignals(member,db,room.model.code);}
+   if(data){room.data=data;room.model=data.model;send(member,{type:'room',room:data.model,echo:typeof msg.echo==='number'&&Number.isFinite(msg.echo)?msg.echo:undefined});await deliverEvents(member,db,room.model.code);if(now-member.lastSignalPollAt>=100){member.lastSignalPollAt=now;await deliverSignals(member,db,room.model.code);}}
   }finally{member.pulsePending=false;}return;
  }
  const latest=await readStored(db,room.model.code);if(!latest)return fail(member,'ルームが終了しました。');
