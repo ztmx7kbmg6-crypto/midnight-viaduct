@@ -36,15 +36,15 @@ function startPulses(host){
 }
 try{
   const host=await connect('Acceptance host'),guest=await connect('Acceptance guest');
-  host.socket.send(JSON.stringify({type:'create',track:'daikoku-2',car:2,name:host.name}));
+  host.socket.send(JSON.stringify({type:'create',track:'c1-2',car:2,name:host.name}));
   await until(()=>Boolean(host.room?.code),5000,'room creation');
-  guest.socket.send(JSON.stringify({type:'join',code:host.room.code,track:'daikoku-2',car:2,name:guest.name}));
+  guest.socket.send(JSON.stringify({type:'join',code:host.room.code,track:'c1-2',car:2,name:guest.name}));
   stopPulses=startPulses(host);
   await until(()=>host.room?.players.length===2&&guest.room?.players.length===2,5000,'two-player lobby');
   host.socket.send(JSON.stringify({type:'start'}));
   assert.ok(host.errors.some(message=>message.includes('待っています'))===false,'two players should be allowed to start');
   await until(()=>clients.every(c=>c.room?.phase==='race'),10000,'race start');
-  const track=tracks.get('daikoku-2');
+  const track=tracks.get('c1-2');
   let sequence=0,lastProgress=Date.now();
   inputTimer=setInterval(()=>{
     const room=host.room;
@@ -77,7 +77,7 @@ try{
   assert.equal(host.room.day,true);
   assert.deepEqual(host.errors,[]);
   assert.deepEqual(guest.errors,[]);
-  console.log(JSON.stringify({ok:true,code:result.code,track:'daikoku-2',winner:finishers[0].name,finishTick:finishers[0].state.finish,positions:result.players.map(p=>Math.round(p.state.s)),earlyContactDent:clients.map(c=>c.earlyDent),maxDent:clients.map(c=>c.maxDent),rematchTrack:host.room.track,players:host.room.players.length,errors:clients.flatMap(c=>c.errors)}));
+  console.log(JSON.stringify({ok:true,code:result.code,track:'c1-2',winner:finishers[0].name,finishTick:finishers[0].state.finish,positions:result.players.map(p=>Math.round(p.state.s)),earlyContactDent:clients.map(c=>c.earlyDent),maxDent:clients.map(c=>c.maxDent),rematchTrack:host.room.track,players:host.room.players.length,errors:clients.flatMap(c=>c.errors)}));
 }finally{
   clearInterval(inputTimer);stopPulses();
   for(const c of clients)c.socket.close();

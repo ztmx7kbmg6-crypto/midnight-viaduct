@@ -30,6 +30,7 @@ try {
   await p.locator('.route[data-id=c1]').click();
   await p.locator('[data-car="1"]').click();
   await p.locator('#setup-launch').click();
+  await p.waitForFunction(()=>document.body.classList.contains('driving'),null,{timeout:30000});
   await p.bringToFront();
   await p.keyboard.down('ArrowUp');
   await p.waitForFunction(()=>Number(document.getElementById('speed').textContent)>26,null,{timeout:25000});

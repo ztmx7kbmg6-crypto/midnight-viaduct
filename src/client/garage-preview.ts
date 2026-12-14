@@ -46,6 +46,7 @@ export class GaragePreview {
       this.model.rotation.y=0;
       this.scene.add(this.model);
       this.resize();
+      this.render();
     }catch(error){
       if(token===this.request)console.error('Car preview failed to load',cfg.id,error);
     }
@@ -68,6 +69,8 @@ export class GaragePreview {
     const aspect=width/height,viewHeight=4.35;
     this.camera.left=-viewHeight*aspect/2;this.camera.right=viewHeight*aspect/2;
     this.camera.top=viewHeight/2;this.camera.bottom=-viewHeight/2;
-    this.camera.updateProjectionMatrix();this.renderer.render(this.scene,this.camera);
+    this.camera.updateProjectionMatrix();this.render();
   }
+
+  private render(){if(!this.disposed)this.renderer.render(this.scene,this.camera);}
 }
