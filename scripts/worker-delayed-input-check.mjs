@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {WebSocket} from 'ws';
-import {traffic,hitTraffic} from '../src/shared/traffic.ts';
+import {traffic,hitTraffic,expireTraffic} from '../src/shared/traffic.ts';
 import {aiInput,cars,neutral,simulate} from '../src/shared/physics.ts';
 import {inputAtSequence,inputIsFresh} from '../src/shared/input-timeline.ts';
 import {angleDifference,tracks} from '../src/shared/tracks.ts';
@@ -73,6 +73,7 @@ try{
   const reactions=structuredClone(baseline.reactions??{});
   for(let step=1;step<=elapsed;step++){
     const tick=baseElapsed+step;
+    expireTraffic(reactions,tick);
     active=inputAtSequence(frames,tick+1,active);
     const command=inputIsFresh(active,tick+1)?active.input:{...neutral,manual:active.input.manual,lights:active.input.lights};
     simulate(expected,command,track,cars[3],tick+1,wet);
