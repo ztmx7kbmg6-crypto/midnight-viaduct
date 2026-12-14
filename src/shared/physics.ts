@@ -3,7 +3,7 @@ import { angleDifference, type Track } from './tracks.js';
 export const STEP = 1/60;
 const SHIFT_SPEEDS=[0,53,92,133,179,234,294,380];
 const ARCADE_HANDLING={
-  lateralAcceleration:24.5,wetGrip:.9,driftGripLoss:.12,
+  lateralAcceleration:27.5,wetGrip:.9,driftGripLoss:.12,
   slideBuildRate:8.5,slideRecoveryRate:2.6,driftYawGain:.72,driftYawResponse:3.6,
 };
 export const cars = [
@@ -99,7 +99,7 @@ export function simulate(v:State,input:Input,track:Track,car:Car,tick:number,wet
 
   // Arcade high-speed aero adds cornering room progressively so a small
   // overspeed can still be saved with steering and a sustained drift.
-  const downforce = 1 + 0.7*Math.pow(v.speed/40,2);
+  const downforce = 1 + 0.95*Math.pow(v.speed/40,2);
   const load = 1 + clamp(v.pitch,-0.1,0.1)*0.6 - Math.abs(v.roll)*0.3;
   // Velocity is expressed in the moving road frame. Subtract its exact rotation:
   // without steering the world-space direction remains unchanged.

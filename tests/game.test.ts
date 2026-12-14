@@ -351,7 +351,7 @@ test('neutral steering preserves world heading and crosses the curved road edge'
   assert.fail('unsteered car should reach a barrier');
 });
 
-test('arcade grip carries 40 m hairpins and flowing bends at 144 km/h, including wet roads',()=>{
+test('arcade grip carries overspeed hairpins at 144 km/h and flowing bends at 173 km/h on dry and wet roads',()=>{
   const r=40;
   const t=makeTrack({...tracks.get('b')!.route,origin:[0,0],anchors:Array.from({length:65},(_,i)=>{
     const a=i*Math.PI/64;return [r*(1-Math.cos(a))/111320,-r*Math.sin(a)/110950,10] as [number,number,number];
@@ -361,17 +361,20 @@ test('arcade grip carries 40 m hairpins and flowing bends at 144 km/h, including
       const a=i*Math.PI/64;return [radius*(1-Math.cos(a))/111320,-radius*Math.sin(a)/110950,10] as [number,number,number];
     })});
     const v={...spawn(),offset:0,speed};
-    for(let i=1;i<750&&v.s<95;i++){
+    let minSpeed=speed;
+    for(let i=1;i<750&&!v.finish;i++){
       const cmd=aiInput(v,course,0,speed,wet);
-      simulate(v,{...cmd,gas:.05,brake:0},course,cars[0],i,wet);
-      if(v.impact)return false;
+      simulate(v,{...cmd,gas:.12,brake:0},course,cars[0],i,wet);
+      minSpeed=Math.min(minSpeed,v.speed);
+      if(v.impact)return 0;
     }
-    return v.s>=95;
+    return v.finish?minSpeed:0;
   }
-  assert.ok(trial(15,40));
-  assert.ok(trial(40,40),'the forgiving tire envelope should let a driver save an overspeed hairpin');
-  assert.ok(trial(40,40,true),'wet grip should remain forgiving instead of making the route feel blocked');
-  assert.ok(trial(40,70),'the arcade tire envelope should carry a flowing bend at 144 km/h');
+  assert.ok(trial(15,40)>14);
+  assert.ok(trial(40,32)>39.5,'144 km/h should carry a tight 32 m-radius hairpin without lifting');
+  assert.ok(trial(40,32,true)>39.5,'wet grip should preserve the same tight-corner confidence');
+  assert.ok(trial(48,40)>47,'173 km/h should carry a 40 m-radius bend without lifting');
+  assert.ok(trial(48,40,true)>47,'wet grip should preserve high-speed cornering confidence');
 });
 
 test('a traffic timetable is shared across render distances and responds to rear and side impacts',()=>{
