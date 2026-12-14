@@ -273,7 +273,7 @@ function setCar(next:number) {
   selection();
   previewCar(next);
 }
-function radioSetting(name:'day'|'transmission',initial:string){
+function radioSetting(name:'day'|'transmission'|'steering',initial:string){
   let callback:(()=>void)|undefined;
   const group=document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`);
   const setting={get value(){return document.querySelector<HTMLInputElement>(`input[name="${name}"]:checked`)?.value??initial;},set value(value:string){for(const input of group)input.checked=input.value===value;},set onchange(fn:(()=>void)|null){callback=fn??undefined;for(const input of group)input.addEventListener('change',()=>callback?.());},dispatchEvent(_event:Event){callback?.();return true;}};
@@ -281,8 +281,11 @@ function radioSetting(name:'day'|'transmission',initial:string){
 }
 const day=radioSetting('day','night');
 const transmission=radioSetting('transmission','auto');
+const steeringMode=radioSetting('steering','slider');
+let buttonSteerValue=0;
 try{transmission.value=localStorage.getItem('mv-transmission')==='manual'?'manual':'auto';}catch{transmission.value='auto';}
-function selection(){el('selection').textContent=track.route.jp+' / '+cars[car].name+' / '+(transmission.value==='manual'?'MT':'AT')+' / 最大5人';}
+try{steeringMode.value=localStorage.getItem('mv-steering-mode')==='buttons'?'buttons':'slider';}catch{steeringMode.value='slider';}
+function selection(){el('selection').textContent=track.route.jp+' / '+cars[car].name+' / '+(transmission.value==='manual'?'MT':'AT')+' / '+(steeringMode.value==='buttons'?'左右ボタン':'スライダー')+' / 最大5人';}
 function applyTransmission(){
   const manual=transmission.value==='manual';
   document.body.classList.toggle('manual-transmission',manual);
@@ -293,6 +296,14 @@ function applyTransmission(){
   selection();
 }
 transmission.onchange=()=>{try{localStorage.setItem('mv-transmission',transmission.value);}catch{/* Private browsing can block storage. */}applyTransmission();};
+function applySteeringMode(){
+  const buttons=steeringMode.value==='buttons';
+  document.body.classList.toggle('steering-buttons-mode',buttons);
+  el<HTMLElement>('steering-buttons').hidden=!buttons;
+  buttonSteerValue=0;
+  selection();
+}
+steeringMode.onchange=()=>{try{localStorage.setItem('mv-steering-mode',steeringMode.value);}catch{/* Private browsing can block storage. */}applySteeringMode();};
 const courseVote=el<HTMLSelectElement>('course-vote');
 const timeVote=el<HTMLSelectElement>('time-vote');
 for(const route of routes) courseVote.add(new Option(route.jp,route.id));
@@ -301,7 +312,7 @@ day.onchange=()=>{
   el('scene-meta').querySelector('b')!.textContent=day.value==='day'?'14:00 JST':'00:42 JST';
 };
 courseVote.onchange=timeVote.onchange=()=>send({type:'vote',track:courseVote.value,day:timeVote.value==='day'});
-applyTransmission();setTrack(track);setCar(3);
+applyTransmission();applySteeringMode();setTrack(track);setCar(3);
 function setMode(next:typeof mode) {
   mode=next; const driving=mode!=='menu';
   if(next!=='solo'&&soloWorker){soloWorker.terminate();soloWorker=undefined;}
@@ -315,7 +326,7 @@ function setMode(next:typeof mode) {
     el('speed').textContent='000';el('count').textContent='3';
     scrollTo(0,0);
   }
-  keys.clear(); touch.clear();pendingGearUp=pendingGearDown=false;padGearUp=padGearDown=false;
+  keys.clear(); touch.clear();buttonSteerValue=0;pendingGearUp=pendingGearDown=false;padGearUp=padGearDown=false;
   if(!driving){weather(false,0);hideResults(); setTrack(track);}
 }
 el('solo-tab').onclick=()=>{
@@ -715,7 +726,7 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('keyup',e=>{keys.delete(e.code);if(mode==='solo')sendSoloInput();});
 function clearControls(){
-  keys.clear();touch.clear();touchSteer=0;pendingGearUp=pendingGearDown=false;padGearUp=padGearDown=false;
+  keys.clear();touch.clear();touchSteer=0;buttonSteerValue=0;pendingGearUp=pendingGearDown=false;padGearUp=padGearDown=false;
   lastTouchSteer=0;lastTouchSteerAt=performance.now();touchSteerRate=0;
   lastRawSteer=0;lastRawSteerAt=lastTouchSteerAt;rawSteerRate=0;
   const pad=el<HTMLElement>('steering-pad');pad.style.setProperty('--steer','0%');pad.setAttribute('aria-valuenow','0');
@@ -785,21 +796,30 @@ function readInput():Input{
   const axis=pad?.axes[0]??0;
   const stick=-Math.sign(axis)*Math.max(0,(Math.abs(axis)-.1)/.9);
   const left=held('left','KeyA','ArrowLeft'),right=held('right','KeyD','ArrowRight');
-  const rawSteer=clamp(-touchSteer+Number(left)-Number(right)+stick,-1,1);
   const sampleAt=performance.now(),dt=(sampleAt-lastRawSteerAt)/1000;
+  const rawSteer=clamp(-touchSteer+Number(left)-Number(right)+stick,-1,1);
   if(dt>.0005){
     const instantaneous=Math.abs(rawSteer-lastRawSteer)/dt;
     rawSteerRate=Math.max(instantaneous,rawSteerRate*Math.exp(-dt/.18));
   }
   lastRawSteer=rawSteer;lastRawSteerAt=sampleAt;
-  const touchRate=touchSteerRate;
+  let steer:number;
+  if(steeringMode.value==='buttons'){
+    const buttonTarget=clamp(Number(left)-Number(right),-1,1)*.76;
+    const maxChange=2.7*Math.max(0,Math.min(dt,.05));
+    buttonSteerValue+=clamp(buttonTarget-buttonSteerValue,-maxChange,maxChange);
+    steer=steeringInput(0,false,false,clamp(buttonSteerValue+stick,-1,1));
+  }else{
+    buttonSteerValue=0;
+    steer=steeringInput(touchSteer,left,right,stick,Math.max(rawSteerRate,touchSteerRate));
+  }
   const pedal=held('gas','KeyW','ArrowUp')?(keys.has('KeyX')?.52:1):0;
   const upNow=!!pad?.buttons[3]?.pressed,downNow=!!pad?.buttons[2]?.pressed;
   const gearUp=pendingGearUp||(upNow&&!padGearUp),gearDown=pendingGearDown||(downNow&&!padGearDown);
   pendingGearUp=pendingGearDown=false;padGearUp=upNow;padGearDown=downNow;
   return {gas:Math.max(pedal,pad?.buttons[7]?.value??0),
     brake:Math.max(Number(held('brake','KeyS','ArrowDown')),pad?.buttons[6]?.value??0),
-    steer:steeringInput(touchSteer,left,right,stick,Math.max(rawSteerRate,touchRate)),
+    steer,
     lights:true,
     manual:transmission.value==='manual',gearUp:transmission.value==='manual'&&gearUp,gearDown:transmission.value==='manual'&&gearDown};
 }
