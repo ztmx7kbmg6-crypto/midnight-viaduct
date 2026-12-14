@@ -43,9 +43,10 @@ try{
     const route=[];for(const pc of window.__rtc.connections){const report=await pc.getStats();let selected;
       for(const stat of report.values())if(stat.type==='transport'&&stat.selectedCandidatePairId)selected=report.get(stat.selectedCandidatePairId);
       if(!selected)for(const stat of report.values())if(stat.type==='candidate-pair'&&stat.state==='succeeded'&&stat.nominated){selected=stat;break;}
-      if(selected){const local=report.get(selected.localCandidateId),remote=report.get(selected.remoteCandidateId);route.push({rttMs:Number.isFinite(selected.currentRoundTripTime)?Math.round(selected.currentRoundTripTime*1000):null,local:local?.candidateType,remote:remote?.candidateType});}
+      if(selected){const local=report.get(selected.localCandidateId),remote=report.get(selected.remoteCandidateId),rtt=selected.currentRoundTripTime;route.push({rttMs:Number.isFinite(rtt)&&rtt>0?Math.round(rtt*1000):null,local:local?.candidateType,remote:remote?.candidateType});}
     }
-    return {states:window.__rtc.states,packets:window.__rtc.packets,probeRttMs:window.__rtc.probes.map(value=>Math.round(value*10)/10),channelCount:window.__rtc.channels.length,route};
+    const ordered=[...window.__rtc.probes].sort((a,b)=>a-b),lowQuantile=ordered.length?ordered[Math.floor((ordered.length-1)*.2)]:null;
+    return {states:window.__rtc.states,packets:window.__rtc.packets,probeSamples:ordered.length,probeRttLowQuantileMs:lowQuantile===null?null:Math.round(lowQuantile*10)/10,channelCount:window.__rtc.channels.length,route};
   })));
   assert.ok(result.every(row=>row.packets>0));console.log(JSON.stringify({ok:true,route:'public Worker signaling + direct WebRTC DataChannel',result}));
 }finally{for(const page of pages)await page.close();await browser.close();}

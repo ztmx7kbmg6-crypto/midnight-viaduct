@@ -7,6 +7,18 @@ const SCALE=100;
 const PROBE_MAGIC=0xa7;
 export interface PeerPose {tick:number;state:State;receivedAt:number}
 export interface RttProbe {sentAt:number;pong:boolean}
+/** Low-quartile rolling RTT rejects event-loop stalls without hiding sustained path degradation. */
+export class RttWindow{
+  private samples:number[]=[];
+  add(value:number){if(!Number.isFinite(value)||value<=0||value>10000)return;this.samples.push(value);if(this.samples.length>10)this.samples.shift();}
+  get estimate():number|undefined{
+    if(!this.samples.length)return;
+    const ordered=[...this.samples].sort((a,b)=>a-b);
+    return ordered[Math.floor((ordered.length-1)*.2)];
+  }
+  get count(){return this.samples.length;}
+  clear(){this.samples=[];}
+}
 export function encodeRttProbe(sentAt:number,pong=false):ArrayBuffer{
   const buffer=new ArrayBuffer(10),view=new DataView(buffer);
   view.setUint8(0,PROBE_MAGIC);view.setUint8(1,pong?1:0);view.setFloat64(2,sentAt,true);return buffer;

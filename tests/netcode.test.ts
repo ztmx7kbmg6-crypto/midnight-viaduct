@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,PeerPoseBuffer} from '../src/client/netcode.js';
+import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,PeerPoseBuffer,RttWindow} from '../src/client/netcode.js';
 import {spawn} from '../src/shared/physics.js';
 
 test('peer pose uses a 36-byte binary packet and round-trips driving state',()=>{
@@ -34,4 +34,13 @@ test('RTT probe frames echo a monotonic timestamp without being mistaken for a p
   assert.deepEqual(pong,{sentAt:12345.678,pong:true});
   const malformed=ping.slice(0);new DataView(malformed).setUint8(0,0);
   assert.equal(decodeRttProbe(malformed),null);assert.equal(decodeRttProbe(new ArrayBuffer(36)),null);
+});
+
+test('RTT window rejects isolated scheduler stalls and adapts to sustained path degradation',()=>{
+  const window=new RttWindow();[12,14,13,15,9000,11].forEach(value=>window.add(value));
+  assert.equal(window.estimate,12);
+  for(let i=0;i<10;i++)window.add(180+i);
+  assert.ok((window.estimate??0)>=180,'rolling estimate follows a persistently slower route');
+  window.add(0);window.add(Infinity);assert.equal(window.count,10);
+  window.clear();assert.equal(window.estimate,undefined);
 });
