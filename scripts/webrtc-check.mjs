@@ -52,8 +52,19 @@ try{
   const guest=await browser.newPage({viewport});pages.push(guest);await instrument(guest);await setup(guest,'RTC Guest');
   await guest.locator('#code').fill(code);await guest.locator('#join').click();
   await Promise.all(pages.map(page=>page.waitForFunction(()=>document.querySelectorAll('#players li').length===2,null,{polling:100,timeout:15000})));
+  const forcedReconnect=process.env.TEST_FORCE_RTC_RECONNECT==='1';
   const allowNoRtc=process.env.TEST_ALLOW_NO_RTC==='1'||process.env.TEST_DISABLE_RTC==='1';
   if(!allowNoRtc)await Promise.all(pages.map(page=>page.waitForFunction(()=>window.__rtc?.states.includes('open'),null,{polling:100,timeout:25000})));
+  if(forcedReconnect){
+    assert.ok(!allowNoRtc,'forced RTC reconnect requires WebRTC');
+    await Promise.all(pages.map(page=>page.evaluate(()=>{
+      const pc=window.__rtc.connections[0];if(!pc)throw new Error('no initial peer connection');
+      let prototype=Object.getPrototypeOf(pc),descriptor;while(prototype&&!descriptor){descriptor=Object.getOwnPropertyDescriptor(prototype,'connectionState');prototype=Object.getPrototypeOf(prototype);}
+      if(!descriptor?.get)throw new Error('connectionState getter unavailable');
+      Object.defineProperty(pc,'connectionState',{configurable:true,get:()=> 'failed'});pc.dispatchEvent(new Event('connectionstatechange'));
+    })));
+    await Promise.all(pages.map(page=>page.waitForFunction(()=>window.__rtc.connections.length>=2&&window.__rtc.states.filter(state=>state==='open').length>=2,null,{polling:100,timeout:25000})));
+  }
   await host.locator('#start-room').click();
   await Promise.all(pages.map(page=>page.waitForFunction(()=>document.body.classList.contains('driving'),null,{polling:100,timeout:15000})));
   await Promise.all(pages.map(page=>page.waitForFunction(()=>window.__rtc?.roomPhases.some(phase=>phase.startsWith('race:'))&&window.__rtc.wsPulses>0,null,{polling:100,timeout:startTimeout})));
@@ -99,11 +110,11 @@ try{
     const snapshotIntervals=window.__rtc.remoteSnapshots.slice(1).map((sample,index)=>sample.at-window.__rtc.remoteSnapshots[index].at).sort((a,b)=>a-b);
     const snapshotGapP90=snapshotIntervals.length?snapshotIntervals[Math.floor((snapshotIntervals.length-1)*.9)]:null;
     const remoteTravel=window.__rtc.remoteSnapshots.length>1?window.__rtc.remoteSnapshots.at(-1).s-window.__rtc.remoteSnapshots[0].s:0;
-    return {states:window.__rtc.states,packets,sentPoses,poseSendRateHz,poseReceiveRateHz,peerContactPredictions:window.__rtc.peerContacts.length,frames:window.__rtc.frames,wsPulses:window.__rtc.wsPulses,workerPulseBaseline:window.__rtc.workerPulseBaseline,workerPulseTotal:window.__rtc.workerPulseTotal,wsInputs:window.__rtc.wsInputs,workerInputRateHz,displayReadyRetransmissions:window.__rtc.displayReadyCommands.length,droppedDisplayReady:window.__rtc.droppedDisplayReady,rtcImpairment:window.__rtc.rtcImpairment,remoteSnapshotCount:window.__rtc.remoteSnapshots.length,remoteSnapshotGapP90Ms:snapshotGapP90,remoteTravelMeters:remoteTravel,raceCount:document.getElementById('count')?.textContent,visibility:document.visibilityState,p2pProbeSamples:window.__rtc.probes.length,p2pRttLowQuantileMs:p2pRtt,workerPulseSamples:window.__rtc.wsRtts.length,workerPulseTurnaroundLowQuantileMs:workerRtt,serverDiagnostics,expectedPosePath:p2pRtt===null?'websocket':workerRtt!==null&&p2pRtt>workerRtt*1.2?'websocket':'webrtc',channelCount:window.__rtc.channels.length,workerChannelCount:window.__rtc.workerChannelCount,route};
+    return {states:window.__rtc.states,connectionCount:window.__rtc.connections.length,packets,sentPoses,poseSendRateHz,poseReceiveRateHz,peerContactPredictions:window.__rtc.peerContacts.length,frames:window.__rtc.frames,wsPulses:window.__rtc.wsPulses,workerPulseBaseline:window.__rtc.workerPulseBaseline,workerPulseTotal:window.__rtc.workerPulseTotal,wsInputs:window.__rtc.wsInputs,workerInputRateHz,displayReadyRetransmissions:window.__rtc.displayReadyCommands.length,droppedDisplayReady:window.__rtc.droppedDisplayReady,rtcImpairment:window.__rtc.rtcImpairment,remoteSnapshotCount:window.__rtc.remoteSnapshots.length,remoteSnapshotGapP90Ms:snapshotGapP90,remoteTravelMeters:remoteTravel,raceCount:document.getElementById('count')?.textContent,visibility:document.visibilityState,p2pProbeSamples:window.__rtc.probes.length,p2pRttLowQuantileMs:p2pRtt,workerPulseSamples:window.__rtc.wsRtts.length,workerPulseTurnaroundLowQuantileMs:workerRtt,serverDiagnostics,expectedPosePath:p2pRtt===null?'websocket':workerRtt!==null&&p2pRtt>workerRtt*1.2?'websocket':'webrtc',channelCount:window.__rtc.channels.length,workerChannelCount:window.__rtc.workerChannelCount,route};
   })));
   if(process.env.TEST_DISABLE_RTC==='1')assert.ok(result.every(row=>row.channelCount===0&&row.remoteSnapshotCount>=3&&row.remoteTravelMeters>0),'WebSocket-only fallback did not deliver moving remote snapshots: '+JSON.stringify(result));
   if(Number(process.env.TEST_RTC_DELAY_MS??0)>0||Number(process.env.TEST_RTC_JITTER_MS??0)>0||Number(process.env.TEST_RTC_LOSS_RATE??0)>0)assert.ok(result.some(row=>row.rtcImpairment.delayed>0||row.rtcImpairment.dropped>0),'requested RTC impairment was not applied inside the physics worker: '+JSON.stringify(result.map(row=>row.rtcImpairment)));
-  if(!allowNoRtc)assert.ok(result.every(row=>row.states.includes('open')&&row.channelCount===1),'P2P DataChannel should be open on both clients');
+  if(!allowNoRtc){const minChannels=forcedReconnect?2:1;assert.ok(result.every(row=>row.states.includes('open')&&row.channelCount>=minChannels&&( !forcedReconnect||row.connectionCount>=2&&row.states.filter(state=>state==='open').length>=2)),forcedReconnect?'P2P DataChannel did not reopen after the forced connection failure':'P2P DataChannel should be open on both clients');}
   const lowFps=Number(process.env.TEST_RAF_THROTTLE_MS??0)>=70?{renderWasThrottled:result.every(row=>row.frames<55),workerHeartbeatContinued:result.every(row=>row.wsPulses>0),inputNear20Hz:result.every(row=>row.workerInputRateHz!==null&&row.workerInputRateHz>=15),peerPoseNear20Hz:result.every(row=>row.poseSendRateHz>=15&&row.poseReceiveRateHz>=15)}:undefined;
   if(process.env.TEST_REQUIRE_PEER_CONTACT==='1')assert.ok(result.some(row=>row.peerContactPredictions>0),'fresh peer contact prediction not observed: '+JSON.stringify(result));
   if(process.env.TEST_REQUIRE_CADENCE==='1')assert.ok(lowFps?.renderWasThrottled&&lowFps.workerHeartbeatContinued&&lowFps.inputNear20Hz&&(allowNoRtc||lowFps.peerPoseNear20Hz),'low-fps input/pose cadence target failed: '+JSON.stringify({lowFps,result}));
