@@ -15,6 +15,11 @@ function watch(page){
 }
 try {
   const p=await browser.newPage({viewport:{width:1440,height:900}});
+  await p.addInitScript(()=>{
+    window.__exhaustStarts=0;
+    const start=AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start=function(...args){if(this.buffer?.duration>10)window.__exhaustStarts++;return start.apply(this,args);};
+  });
   watch(p);
   await p.goto(url+'/?quality=low',{waitUntil:'networkidle'});
   assert.equal(await p.locator('.route').count(),20);
@@ -36,10 +41,12 @@ try {
   await p.bringToFront();
   await p.keyboard.down('ArrowUp');
   await p.waitForFunction(()=>Number(document.getElementById('speed').textContent)>26,null,{timeout:25000});
+  await p.waitForFunction(()=>window.__exhaustStarts>0,null,{timeout:10000});
   await p.keyboard.up('ArrowUp');
   if(screenshots)await p.screenshot({path:screenshots+'/race.png'});
   await p.locator('#exit').click();
   await p.locator('#online-tab').click();
+  await p.locator('#setup-launch').click();
   await p.locator('#driver').fill('首都高テスト');
   await p.locator('#create').click();
   await p.waitForFunction(()=>document.getElementById('room-code').textContent.length===6);
@@ -48,6 +55,7 @@ try {
   watch(q);
   await q.goto(url+'/?quality=low');
   await q.locator('#online-tab').click();
+  await q.locator('#setup-launch').click();
   await q.locator('#driver').fill('Rival');
   await q.locator('#code').fill(code);
   await q.locator('#join').click();
@@ -80,11 +88,19 @@ try {
   await high.waitForTimeout(650);
   const drawing=await high.locator('#world').evaluate(canvas=>canvas.width>0&&!!canvas.getContext('webgl2'));
   assert.equal(drawing,true);
+  await high.locator('#quality').selectOption('minimum');
+  assert.equal(await high.locator('#quality').inputValue(),'minimum');
   if(screenshots)await high.screenshot({path:screenshots+'/reflections.png'});
   await high.close();
   const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});
   watch(mobile);
   await mobile.goto(url+'/?quality=low');
+  await mobile.locator('#online-tab').click();
+  assert.equal(await mobile.locator('#room-dialog').isVisible(),false,'online mode should show car selection before the room lobby');
+  await mobile.locator('#setup-launch').tap();
+  assert.equal(await mobile.locator('#room-dialog').isVisible(),true,'online room lobby should follow the selected car/setup');
+  await mobile.locator('#room-dialog').evaluate(dialog=>dialog.close());
+  await mobile.locator('#solo-tab').click();
   await mobile.locator('input[name=transmission][value=manual]').check();
   await mobile.locator('#setup-launch').tap();
   await mobile.locator('#touch [data-key=gas]').waitFor();

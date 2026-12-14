@@ -175,6 +175,7 @@ function setMode(next:typeof mode) {
 el('solo-tab').onclick=()=>{
   onlinePreferred=false;
   el('solo-tab').classList.add('active');el('online-tab').classList.remove('active');
+  el('setup-launch').textContent='選択した設定でスタート　↗';
   el('launch').replaceChildren('レースを開始 ',arrow());
 };
 el('online-tab').onclick=()=>{
@@ -182,14 +183,16 @@ el('online-tab').onclick=()=>{
   onlinePreferred=true;
   el('online-tab').classList.add('active');el('solo-tab').classList.remove('active');
   el('launch').replaceChildren('オンライン対戦 ',arrow());
-  showLobby();
+  el('setup-launch').textContent='ルーム作成・参加へ　↗';
+  garagePreviewEnabled=true;previewCar(car);
+  el('selectors').scrollIntoView({behavior:'smooth',block:'start'});
 };
 function arrow(){const span=document.createElement('span');span.textContent='↗';return span;}
 function preferLandscape(){
   if(!matchMedia('(pointer:coarse)').matches)return;
   try{const orientation=screen.orientation as ScreenOrientation & {lock?:(value:string)=>Promise<void>};if(typeof orientation.lock==='function')void orientation.lock('landscape').catch(()=>{});}catch{/* CSS keeps the interface usable when the browser blocks orientation locking. */}
 }
-el('launch').onclick=()=>{preferLandscape();if(onlinePreferred)showLobby();else{garagePreviewEnabled=true;previewCar(car);el('selectors').scrollIntoView({behavior:'smooth',block:'start'});}};
+el('launch').onclick=()=>{preferLandscape();garagePreviewEnabled=true;previewCar(car);el('selectors').scrollIntoView({behavior:'smooth',block:'start'});};
 el('setup-launch').onclick=()=>{preferLandscape();if(onlinePreferred)showLobby();else startSolo();};
 el('exit').onclick=()=>void exitRace();
 el('results-exit').onclick=()=>void exitRace();
@@ -386,7 +389,7 @@ function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:
           simulate(localPrediction,item.input,track,cars[p.car],step+1,wet);
           hitTraffic(localPrediction,traffic(track,seed,step,localPrediction.s,8,reactions),track,reactions,step);
         }
-        if(!localDraw||Math.abs(localDraw.s-localPrediction.s)>15)localDraw={...localPrediction};
+        if(!localDraw||Math.abs(localDraw.s-localPrediction.s)>24||Math.abs(localDraw.offset-localPrediction.offset)>track.route.width*.9)localDraw={...localPrediction};
       }else{
         const timeline=history.get(p.id)??[];
         if(timeline.at(-1)?.tick===room.tick)timeline.pop();
@@ -420,8 +423,17 @@ window.addEventListener('keydown',e=>{
   }
 });
 window.addEventListener('keyup',e=>keys.delete(e.code));
-window.addEventListener('blur',()=>{keys.clear();touch.clear();pendingGearUp=pendingGearDown=false;padGearUp=padGearDown=false;document.querySelectorAll('#hud .pressed').forEach(b=>b.classList.remove('pressed'));});
+function clearControls(){
+  keys.clear();touch.clear();pendingGearUp=pendingGearDown=false;padGearUp=padGearDown=false;
+  document.querySelectorAll('#hud .pressed').forEach(b=>b.classList.remove('pressed'));
+}
+window.addEventListener('blur',clearControls);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearControls();});
 for(const button of document.querySelectorAll<HTMLButtonElement>('#touch button,#gear-controls button')){
+  const release=(pointerId:number)=>{
+    touch.delete(pointerId);
+    button.classList.toggle('pressed',button.hasAttribute('data-pulse')?false:[...touch.values()].includes(button.dataset.key!));
+  };
   button.onpointerdown=e=>{
     e.preventDefault();button.setPointerCapture(e.pointerId);button.classList.add('pressed');
     if(button.hasAttribute('data-pulse')){
@@ -431,11 +443,9 @@ for(const button of document.querySelectorAll<HTMLButtonElement>('#touch button,
     }
     touch.set(e.pointerId,button.dataset.key!);
   };
-  button.onpointerup=()=>button.classList.remove('pressed');
-  button.onlostpointercapture=e=>{
-    touch.delete(e.pointerId);
-    button.classList.toggle('pressed',button.hasAttribute('data-pulse')?false:[...touch.values()].includes(button.dataset.key!));
-  };
+  button.onpointerup=e=>release(e.pointerId);
+  button.onpointercancel=e=>release(e.pointerId);
+  button.onlostpointercapture=e=>release(e.pointerId);
 }
 function readInput():Input{
   const held=(control:string,...codes:string[])=>[...touch.values()].includes(control)||codes.some(code=>keys.has(code));
@@ -492,10 +502,11 @@ function simulateStep() {
     if(finishFrame(soloDrivers,previous,track,soloTick+1)||soloTick>60*60*15)showResults(soloDrivers);
   }
   if(mode==='online'&&room?.phase==='race'&&localPrediction){
-    const p=room.players.find(d=>d.id===id);if(!p||inputs.length>=120)return;
+    const p=room.players.find(d=>d.id===id);if(!p)return;
     const input=readInput();
     const frame={seq:++seq,input};
-    inputs.push(frame);if(performance.now()-lastNetworkInput>=350){lastNetworkInput=performance.now();send({type:'input',seq:frame.seq,...input});}
+    inputs.push(frame);if(inputs.length>180)inputs.splice(0,inputs.length-120);
+    const networkNow=performance.now();if(networkNow-lastNetworkInput>=50){lastNetworkInput=networkNow;send({type:'input',seq:frame.seq,...input});}
     simulate(localPrediction,input,track,cars[p.car],room.tick-room.start+inputs.length+1,wet);
     hitTraffic(localPrediction,traffic(track,seed,room.tick-room.start+inputs.length,localPrediction.s,8,reactions),track,reactions,room.tick-room.start+inputs.length);
   }
@@ -531,7 +542,7 @@ const menuDriver:Driver={id:'showroom',name:'YOU',car:0,slot:0,ack:0,state:spawn
 function renderFrame(now:number) {
   requestAnimationFrame(renderFrame);
   const dt=clamp((now-lastFrame)/1000,0,.12);lastFrame=now;
-  const pulseInterval=room?.host===id?500:350;
+  const pulseInterval=100;
   if(room&&socket?.readyState===WebSocket.OPEN&&now-lastNetworkPulse>=pulseInterval){lastNetworkPulse=now;send({type:'pulse'});}
   let local:Driver|undefined, drivers:Driver[]=[], tick=0;
   if(mode==='menu'){
@@ -546,7 +557,7 @@ function renderFrame(now:number) {
     if(mode==='online'&&room){
       const expected=syncTick+clamp((now-syncTime)/1000*60,0,36);
       tick=(room.phase==='results'?room.tick:expected)-room.start;
-      if(localPrediction&&localDraw)localDraw=interpolate(localDraw,localPrediction,1-Math.exp(-dt*20));
+      if(localPrediction&&localDraw)localDraw=interpolate(localDraw,localPrediction,1-Math.exp(-dt*8));
       drivers=room.players.map(p=>({...p,state:p.id===id?localDraw??p.state:remoteState(p,expected-24)}));
       local=drivers.find(p=>p.id===id);
     }

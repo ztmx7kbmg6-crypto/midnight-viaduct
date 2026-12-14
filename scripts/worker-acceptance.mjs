@@ -31,7 +31,7 @@ async function until(predicate,timeout,label){
   throw new Error('Timed out: '+label);
 }
 function startPulses(host){
-  const timers=clients.map(c=>setInterval(()=>{if(c.socket.readyState===WebSocket.OPEN)c.socket.send(JSON.stringify({type:'pulse'}));},c===host?500:350));
+  const timers=clients.map(c=>setInterval(()=>{if(c.socket.readyState===WebSocket.OPEN)c.socket.send(JSON.stringify({type:'pulse'}));},100));
   return()=>timers.forEach(clearInterval);
 }
 try{
@@ -58,7 +58,7 @@ try{
       const command=aiInput(player.state,track,formation,95,room.wet);
       client.socket.send(JSON.stringify({type:'input',seq:++sequence,...command}));
     }
-  },350);
+  },50);
   try{await until(()=>clients.every(c=>c.room?.phase==='results'),500000,'online finish and results');}
   catch{throw new Error('Online finish timed out: '+JSON.stringify({host:host.room&&{phase:host.room.phase,tick:host.room.tick,players:host.room.players.map(p=>({name:p.name,s:Math.round(p.state.s),speed:Math.round(p.state.speed*3.6),finish:p.state.finish,damage:p.state.damage}))},guest:guest.room?.phase}));}
   clearInterval(inputTimer);inputTimer=undefined;

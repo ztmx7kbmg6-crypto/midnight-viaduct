@@ -10,7 +10,7 @@ import { ballot,finishFrame,resolveContacts,cars, clamp, neutral, simulate, spaw
 import { tracks } from '../shared/tracks.js';
 
 interface Frame { seq:number; input:Input }
-interface Member { socket:WebSocket; id:string; room?:Room; alive:boolean; inputTime:number; messageTime:number; budget:number; budgetTime:number; pending:Frame[]; input:Input }
+interface Member { socket:WebSocket; id:string; room?:Room; alive:boolean; inputTime:number; messageTime:number; budget:number; budgetTime:number; pending:Frame[]; latestSeq:number; input:Input }
 interface Room { model:RoomState; members:Set<Member>; ended:number }
 const rooms = new Map<string,Room>();
 const port = Number(process.env.PORT ?? 5173);
@@ -83,7 +83,7 @@ function inputFrom(p:Record<string,unknown>):Input {
 }
 const emotes=['👍','⚡','🌙','🏁'];
 wss.on('connection',(socket:WebSocket)=>{
-  const member:Member={socket,id:randomUUID(),alive:true,inputTime:0,messageTime:-Infinity,budget:130,budgetTime:performance.now(),pending:[],input:neutral};
+  const member:Member={socket,id:randomUUID(),alive:true,inputTime:0,messageTime:-Infinity,budget:130,budgetTime:performance.now(),pending:[],latestSeq:0,input:neutral};
   send(socket,{type:'hello',id:member.id});
   const fail=(message:string)=>send(socket,{type:'error',message});
   socket.on('pong',()=>{ member.alive=true; });
@@ -161,7 +161,11 @@ wss.on('connection',(socket:WebSocket)=>{
       case 'input': {
         const seq=msg.seq;
         if (room.model.phase!=='race' || !Number.isSafeInteger(seq) || typeof seq!=='number'
-          || seq<=(member.pending.at(-1)?.seq ?? player.ack) || seq>player.ack+240 || member.pending.length>=120) return;
+          || seq<=member.latestSeq) return;
+        member.latestSeq=seq;
+        // Inputs are state, not actions. Replace stale queued states so a delayed
+        // packet burst can never replay old steering or throttle after a newer release.
+        member.pending.length=0;
         member.pending.push({seq,input:inputFrom(msg)});
         break;
       }

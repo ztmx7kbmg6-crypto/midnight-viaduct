@@ -171,6 +171,7 @@ export class GameRender {
   private lastWidth=0;
   private lastHeight=0;
   private quick=new URLSearchParams(location.search).get('quality')==='low'||matchMedia('(pointer:coarse)').matches;
+  private minimum=false;
   private quality=!this.quick;
   private ultra=false;
   private pixelScale=1;
@@ -257,7 +258,7 @@ export class GameRender {
     this.daylight=day;
     this.lastCapture=-Infinity;
     this.sun.intensity=day?(this.wet?.65:2.25):0;
-    this.renderer.shadowMap.enabled=day;
+    this.renderer.shadowMap.enabled=day&&!this.minimum;
     this.renderer.toneMappingExposure=day?.72:.93;
     if(this.bloom)this.bloom.strength=day?.035:.22;
     const hdr=this.wet&&this.clouds?this.clouds:this.skies.get(day);
@@ -337,14 +338,17 @@ export class GameRender {
     }
     this.simple.enabled=!this.reflection;
   }
-  get preset(){return this.quick?'performance':this.ultra?'ultra':'high';}
+  get preset(){return this.minimum?'minimum':this.quick?'performance':this.ultra?'ultra':'high';}
   setQuality(value:string){
     const wasQuick=this.quick;
-    this.quick=value==='performance';
+    this.minimum=value==='minimum';
+    this.quick=this.minimum||value==='performance';
     this.ultra=value==='ultra';
     this.quality=!this.quick;
     this.bloom.enabled=!this.quick;
     this.speedPass.uniforms.lowCost.value=Number(this.quick);
+    this.rearBuffer.setSize(this.minimum?224:352,this.minimum?56:80);
+    for(const {vehicle} of this.visual.values())this.applyVehicleDetail(vehicle);
     if(this.quick&&!wasQuick)for(const {vehicle} of this.visual.values())vehicle.frame.traverse(o=>{
       if(o instanceof T.Mesh&&o.material instanceof T.MeshPhysicalMaterial&&o.material.envMap===this.capture.texture){
         o.material.envMap=null;o.material.needsUpdate=true;
@@ -352,6 +356,21 @@ export class GameRender {
     });
     this.makeReflection();
     this.lastWidth=0;
+  }
+  private applyVehicleDetail(vehicle:VisualCar){
+    vehicle.frame.traverse(o=>{
+      if(!(o instanceof T.Mesh))return;
+      for(const material of Array.isArray(o.material)?o.material:[o.material]){
+        const mat=material as T.MeshStandardMaterial & {userData:Record<string,any>};
+        mat.userData.mvDetailMaps??={normalMap:mat.normalMap,roughnessMap:mat.roughnessMap,metalnessMap:mat.metalnessMap,clearcoatNormalMap:(mat as T.MeshPhysicalMaterial).clearcoatNormalMap};
+        const maps=mat.userData.mvDetailMaps;
+        mat.normalMap=this.minimum?null:maps.normalMap;
+        mat.roughnessMap=this.minimum?null:maps.roughnessMap;
+        mat.metalnessMap=this.minimum?null:maps.metalnessMap;
+        if(mat instanceof T.MeshPhysicalMaterial)mat.clearcoatNormalMap=this.minimum?null:maps.clearcoatNormalMap;
+        mat.needsUpdate=true;
+      }
+    });
   }
   use(track:Track){
     if(this.track===track) return;
@@ -395,7 +414,7 @@ export class GameRender {
     if (width===0 || height===0 || (width===this.lastWidth && height===this.lastHeight)) return;
     this.renderer.transmissionResolutionScale=this.quick?.35:this.ultra?1:.6;
     this.lastWidth=width;this.lastHeight=height;
-    this.pixelScale=this.quick ? .72 : Math.min(devicePixelRatio,this.ultra ? 2 : 1.16,Math.sqrt((this.ultra?4200000:1900000)/(width*height)));
+    this.pixelScale=this.minimum ? .58 : this.quick ? .72 : Math.min(devicePixelRatio,this.ultra ? 2 : 1.16,Math.sqrt((this.ultra?4200000:1900000)/(width*height)));
     this.renderer.setPixelRatio(this.pixelScale);this.renderer.setSize(width,height,false);
     this.composer.setPixelRatio(this.pixelScale);this.composer.setSize(width,height);
     this.camera.aspect=width/height; this.camera.updateProjectionMatrix();
@@ -411,6 +430,7 @@ export class GameRender {
         v?.vehicle.dispose();
         const commercial=['blue-rally-hatchback','drift-sedan','modern-muscle-car','rally-sedan'].includes(cars[d.car]?.id);
         v={vehicle:new VisualCar(d.car,d.slot===-1&&commercial),index:d.car}; this.visual.set(d.id,v); this.scene.add(v.vehicle.object);
+        this.applyVehicleDetail(v.vehicle);
       }
       v.vehicle.object.visible=(menu||d.state.s>=local.state.s-3.5||d.state.s<local.state.s-10)&&!(d.id===local.id&&!menu&&this.cameraMode===2);
       v.vehicle.update(d.state,this.track,elapsed,dt);

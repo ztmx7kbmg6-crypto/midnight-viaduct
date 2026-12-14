@@ -16,6 +16,7 @@ export class DrivingAudio {
   private buffers=new Map<string,AudioBuffer>();
   private exhaustBuffer?:AudioBuffer;
   private lastThrottle=0;
+  private lastRev=0;
   private lastExhaustTime=0;
   private loading?:Promise<void>;
   enabled=false;
@@ -89,7 +90,8 @@ export class DrivingAudio {
       layer.source.playbackRate.setTargetAtTime(layer.rate*(.78+rev*.76),now,.1);
       layer.gain.gain.setTargetAtTime(active?weights[i]*(.22+v.throttle*.36):0,now,.09);
     });
-    if(active&&this.exhaustBuffer&&v.throttle>.72&&this.lastThrottle<.42&&rev>.32&&now-this.lastExhaustTime>1.6){
+    const exhaustEdge=(this.lastThrottle<.42&&v.throttle>.72&&rev>.32)||(this.lastRev<=.32&&rev>.32&&v.throttle>.72);
+    if(active&&this.exhaustBuffer&&exhaustEdge&&now-this.lastExhaustTime>1.6){
       const source=this.context.createBufferSource(),filter=this.context.createBiquadFilter(),gain=this.context.createGain();
       source.buffer=this.exhaustBuffer;
       source.playbackRate.value=.78+rev*.52;
@@ -101,6 +103,7 @@ export class DrivingAudio {
       this.lastExhaustTime=now;
     }
     this.lastThrottle=v.throttle;
+    this.lastRev=rev;
     this.wind!.gain.setTargetAtTime(active?Math.pow(v.speed/90,2)*.25+v.impact*.05:0,now,.14);
   }
 }

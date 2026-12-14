@@ -22,8 +22,8 @@ try{
   for(let i=0;i<28;i++){
     const course=courses.nth(i%20);
     await course.click();
-    await page.selectOption('#day',i%2?'day':'night');
-    await page.selectOption('#quality',['performance','high','ultra'][i%3]);
+    await page.locator(`input[name="day"][value="${i%2?'day':'night'}"]`).check();
+    await page.selectOption('#quality',['minimum','performance','high','ultra'][i%4]);
     await cars.nth(i).click();
     await page.evaluate(()=>window.scrollTo(0,0));
     await page.waitForTimeout(550);

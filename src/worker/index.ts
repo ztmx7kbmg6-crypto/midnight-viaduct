@@ -108,11 +108,11 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
  }
  let room=member.room;if(!room)return;
  if(type==='input'){
-  const seq=msg.seq,now=Date.now();if(room.model.phase!=='race'||typeof seq!=='number'||!Number.isSafeInteger(seq)||seq<=member.lastSeq||seq>member.lastSeq+240||now-member.lastInputAt<340)return;member.lastSeq=seq;member.lastInputAt=now;
+  const seq=msg.seq,now=Date.now();if(room.model.phase!=='race'||typeof seq!=='number'||!Number.isSafeInteger(seq)||seq<=member.lastSeq||now-member.lastInputAt<45)return;member.lastSeq=seq;member.lastInputAt=now;
   await writeInput(db,room.model.code,member.id,seq,inputFrom(msg),now);return;
  }
  if(type==='pulse'){
-  const now=Date.now();if(member.pulsePending||now-member.lastSyncAt<100)return;member.lastSyncAt=now;member.pulsePending=true;
+   const now=Date.now();if(member.pulsePending||now-member.lastSyncAt<90)return;member.lastSyncAt=now;member.pulsePending=true;
   try{
    const current=await readStored(db,room.model.code);if(!current)return;
    const data=current.model.host===member.id&&['countdown','race'].includes(current.model.phase)
@@ -142,7 +142,7 @@ function advance(data:Stored,now:number){
  const model=data.model;if(!['countdown','race'].includes(model.phase))return;let count=Math.min(60,Math.floor((now-data.lastTickAt)/stepMs));if(count<1)return;data.lastTickAt+=count*stepMs;
  while(count--){model.tick++;if(model.phase==='countdown'&&model.tick>=model.start)model.phase='race';if(model.phase==='race'){
   const track=tracks.get(model.track)!;const elapsed=model.tick-model.start;expireTraffic(model.reactions!,elapsed);const previous=model.players.map(p=>p.state.s);
-  for(const p of model.players){const stored=data.inputs[p.id],fresh=stored&&now-stored.at<520;const command=fresh?stored.input:{...neutral,manual:stored?.input.manual??false,lights:stored?.input.lights??true};if(stored)p.ack=stored.seq;simulate(p.state,command,track,cars[p.car],elapsed+1,!!model.wet);hitTraffic(p.state,traffic(track,model.seed!,elapsed,p.state.s,8,model.reactions),track,model.reactions!,elapsed);}
+  for(const p of model.players){const stored=data.inputs[p.id],fresh=stored&&now-stored.at<220;const command=fresh?stored.input:{...neutral,manual:stored?.input.manual??false,lights:stored?.input.lights??true};if(stored)p.ack=stored.seq;simulate(p.state,command,track,cars[p.car],elapsed+1,!!model.wet);hitTraffic(p.state,traffic(track,model.seed!,elapsed,p.state.s,8,model.reactions),track,model.reactions!,elapsed);}
   if(!model.players.some(p=>p.state.finish))resolveContacts(model.players,track);if(finishFrame(model.players,previous,track,elapsed+1)||elapsed>60*60*15)model.phase='results';
  }if(model.phase==='results'){data.ended=model.start;return;}}
 }
