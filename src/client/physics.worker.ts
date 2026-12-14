@@ -96,9 +96,10 @@ function sendPeerNetwork(now:number){
   }
   if((room?.phase==='race'||(room?.phase==='countdown'&&now>=raceStartAtPerf))&&state&&now-lastPeerPose>=PEER_POSE_SEND_INTERVAL_MS){
     lastPeerPose=now;
-    const ack=room.players.find(player=>player.id===playerId)?.ack??0;
-    const tick=Math.max(0,Math.floor(room.tick-room.start+Math.max(0,sequence-ack)));
-    const packet=encodePeerPose(tick,state);
+    // P2P interpolation needs a stable per-sender order. Server room ticks
+    // and input acknowledgements arrive on different clocks and can make a
+    // derived tick jump backward even while local simulation advances.
+    const packet=encodePeerPose(sequence>>>0,state);
     for(const channel of peerChannels.values())if(channel.readyState==='open'&&channel.bufferedAmount<4096){
       try{channel.send(packet);peerPoseSent++;}catch{/* close events clear stale channels */}
     }
