@@ -34,6 +34,8 @@
 
 ## 公開・自動検証
 
+- 2026-12-14 オンライン専用「透明壁／押し戻し」修正: 原因は(1)Workerがpulseごとの物理追いつきを60tickで打ち切り、pulse往復が1秒を超える状況でサーバーのレース時計が壁時計より遅れ続けること、(2)入力履歴のD1書き込みとpulse読み出しが競合し、保存前の履歴を権威シミュレーションが読むこと、(3)クライアント入力tickへRTT全量を加算して入力番号を未来へずらすこと。1回最大600tickまで追いつく、pulse時点で実行中の入力保存だけを待って履歴を読む（入力保存自体は並列で維持）、入力tickはレースtick基準に揃え、入力欠落のニュートラル化を24tickへ変更。サーバー時間とローカル予測のtickずれを減らし、入力履歴を権威物理へ順に適用する。画面右へ動かすタッチスライダーは物理的な右旋回へ反転し、WASD／矢印／ゲームパッドの既存方向は保持。公開Worker Sites version 32、GitHub Pages commit `a2970b7`。検証: `npm test` 42/42、遅延再生E2Eで約535msのpulse RTT下に権威状態と再生期待値が位置・速度・向きすべて差0、オンライン入力保持/解除E2E成功、2人接触E2E成功（衝突スナップショット横差分0.302m）、公開Pagesの2ブラウザ通信試験でDataChannel openと姿勢packet受信。Pages Actions run #75成功、Worker `/health` `ok:true`。同一Macのヘッドレスブラウザ試験で、実iOS/Android端末と実回線での操作感・長時間安定性は未確認。
+
 - 2026-12-14 ガードレール／操舵の再調整: レール接触時の速度低下を1.1秒ごとに一度だけ3.8m/s（約13.7km/h）へ制限し、連続擦過で毎tick減速しないよう変更。衝突後も進行角・ヨーを維持し、道路内へ0.045〜0.10radだけ軽く戻す。操舵最大角を連続入力として扱い、低速ほど大きく高速ほど滑らかに小さくする曲線へ変更。道路の4〜20m先から曲率半径を見積もり、カーブ方向へ切っている時のみ最大12%補助し、入力ゼロでは自動操舵しない。タッチの左右ボタンを中央ニュートラルの横スライダーへ置換。`npm test` 37/37、`npm run check`、`npm run build`成功。ローカル `npm run test:mobile`: phone 195km/h/56fps、tablet 193km/h/36fps。公開版 `TEST_URL=<Pages URL> npm run test:mobile`: phone 195km/h/57fps、tablet 198km/h/34fps。いずれも操舵スライダー入力と横向きUIを通過（SwiftShader模擬環境）。`npm run test:worker-input`でオンライン入力解除を再確認。GitHub Pages Deploy run #68成功、Sites Worker version 27を公開し、health `ok:true`と公開2人入力解除試験を確認。`npm run test:browser`のローカル走行／オンライン／モバイルレイアウト回帰も通過。実機の手触りは未確認。
 
 - GitHub公開コミット `fdc2926`。Pages Action 49187734842 成功。常設Sites Worker version 18もデプロイ成功。公開URLでGLB側面表示、夜間路面照射、開始中のdisabled／文言を確認。
