@@ -65,12 +65,12 @@ function weather(rain:boolean,key:number){
   el('weather').textContent=wet?'曇り  /  WET':'晴れ  /  DRY';
 }
 let soloTick=0, soloDrivers:Driver[]=[];
-let id='', socket:WebSocket|undefined, connecting:Promise<WebSocket>|undefined, room:RoomState|undefined;
+let id='', transport:Worker|undefined, transportOpen=false, connecting:Promise<void>|undefined, room:RoomState|undefined;
 let localPrediction:State|undefined, localDraw:State|undefined, seq=0;
 let inputs:Array<{seq:number;input:Input}>=[];
 const history=new Map<string,{tick:number;s:State}[]>();
 let syncTime=0, syncTick=0, finishOpen=false, lastPhase='lobby';
-let lights=true, lastFrame=performance.now(), accumulator=0, uiClock=0, lastNetworkPulse=0, lastNetworkInput=0;
+let lights=true, lastFrame=performance.now(), accumulator=0, uiClock=0, lastNetworkInput=0;
 type PeerLink={pc:RTCPeerConnection;channel?:RTCDataChannel;poses:PeerPoseBuffer;rtts:RttWindow;rttAt:number;lastProbeSent:number;lastStats:number;signalQueue:Promise<void>};
 const peerLinks=new Map<string,PeerLink>();
 const wsRtts=new RttWindow();let wsRttAt=0,lastPeerSend=0;
@@ -168,7 +168,6 @@ function pollPeerRtt(now:number){
 // reduce room snapshots, peer poses, or RTT probes to the frame rate.
 window.setInterval(()=>{
   const now=performance.now();
-  if(room&&socket?.readyState===WebSocket.OPEN&&now-lastNetworkPulse>=50){lastNetworkPulse=now;send({type:'pulse',echo:now});}
   pollPeerRtt(now);sendPeerPoses(now);
 },16);
 
@@ -397,29 +396,54 @@ for(const icon of ['👍','⚡','🌙','🏁']){
   btn.onclick=()=>send({type:'emote',text:icon});el('emotes').append(btn);
 }
 function send(message:object){
-  if(socket?.readyState===WebSocket.OPEN && socket.bufferedAmount<64000)socket.send(JSON.stringify(message));
+  if(transportOpen&&transport)transport.postMessage({type:'send',message});
 }
-function connect():Promise<WebSocket>{
-  if(socket?.readyState===WebSocket.OPEN)return Promise.resolve(socket);
+function disconnectTransport(worker:Worker){
+  if(transport!==worker)return;
+  transportOpen=false;transport=undefined;worker.terminate();closeAllPeers();
+  const disconnected=Boolean(room);room=undefined;updateLobby();
+  if(mode==='online')setMode('menu');
+  if(disconnected)toast('サーバーとの接続が切断されました。');
+}
+function connect():Promise<void>{
+  if(transportOpen)return Promise.resolve();
   if(connecting)return connecting;
   const endpoint=import.meta.env.VITE_RACE_SERVER_URL||((location.protocol==='https:'?'wss://':'ws://')+location.host+'/race');
-  const ws=new WebSocket(endpoint);
-  socket=ws;
-  connecting=new Promise((resolve,reject)=>{
-    ws.addEventListener('open',()=>resolve(ws),{once:true});
-    ws.addEventListener('error',()=>reject(new Error('サーバーに接続できませんでした。')),{once:true});
-    ws.addEventListener('close',()=>reject(new Error('サーバーとの接続が閉じました。')),{once:true});
-    window.setTimeout(()=>{if(ws.readyState===WebSocket.CONNECTING)ws.close();},6500);
-  }).finally(()=>{connecting=undefined;}) as Promise<WebSocket>;
-  ws.onmessage=e=>receive(JSON.parse(e.data));
-  ws.addEventListener('close',()=>{
-    if(socket!==ws)return;
-    closeAllPeers();
-    socket=undefined;
-    const disconnected=Boolean(room); room=undefined; updateLobby();
-    if(mode==='online')setMode('menu');
-    if(disconnected)toast('サーバーとの接続が切断されました。');
-  });
+  const worker=new Worker(new URL('./network.worker.ts',import.meta.url),{type:'module'});
+  transport=worker;transportOpen=false;
+  connecting=new Promise<void>((resolve,reject)=>{
+    let settled=false;
+    const timeout=window.setTimeout(()=>fail(new Error('オンラインサーバーへの接続がタイムアウトしました。')),7500);
+    const fail=(error:Error)=>{
+      if(settled)return;settled=true;window.clearTimeout(timeout);
+      if(transport===worker){transport=undefined;transportOpen=false;worker.terminate();}
+      reject(error);
+    };
+    worker.addEventListener('message',event=>{
+      if(transport!==worker)return;
+      const data=event.data as {type?:string;message?:unknown;code?:number;reason?:string};
+      if(data.type==='open'){
+        transportOpen=true;settled=true;window.clearTimeout(timeout);resolve();return;
+      }
+      if(data.type==='packet'&&data.message&&typeof data.message==='object'){
+        const message=data.message as Parameters<typeof receive>[0];
+        try{receive(message);}finally{if(message.type==='room'&&transport===worker)worker.postMessage({type:'ack-room'});}
+        return;
+      }
+      if(data.type==='error'){
+        const message=typeof data.message==='string'?data.message:'サーバーに接続できませんでした。';
+        if(!settled)fail(new Error(message));
+        else toast(message);
+        return;
+      }
+      if(data.type==='closed'){
+        if(!settled)fail(new Error('サーバーとの接続が閉じました。'));
+        else disconnectTransport(worker);
+      }
+    });
+    worker.addEventListener('error',()=>{if(settled)disconnectTransport(worker);else fail(new Error('通信Workerを起動できませんでした。'));},{once:true});
+    worker.postMessage({type:'connect',endpoint});
+  }).finally(()=>{connecting=undefined;});
   return connecting;
 }
 async function join(existing:boolean){
@@ -448,10 +472,10 @@ function updateLobby(){
     const li=document.createElement('li');li.textContent=p.name+(p.id===room!.host?' ◆':'')+'  /  '+cars[p.car].name+' · '+tracks.get(p.vote!)?.route.jp+' '+(p.day?'昼':'夜');return li;
   }));
 }
-function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:string;message?:string;emote?:boolean;from?:string;payload?:unknown;echo?:number}){
+function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:string;message?:string;emote?:boolean;from?:string;payload?:unknown;echo?:number;workerRttMs?:number}){
   if(msg.type==='hello') id=msg.id!;
   if(msg.type==='rtc-signal'&&msg.from)void receiveSignal(msg.from,msg.payload);
-  if(typeof msg.echo==='number'&&Number.isFinite(msg.echo)){wsRtts.add(clamp(performance.now()-msg.echo,1,10000));wsRttAt=performance.now();}
+  if(typeof msg.workerRttMs==='number'&&Number.isFinite(msg.workerRttMs)){wsRtts.add(clamp(msg.workerRttMs,1,10000));wsRttAt=performance.now();}
   if(msg.type==='error'){
     el('room-error').textContent=msg.message!;
     waitingForRoomStart=false;window.clearTimeout(roomStartTimer);
@@ -480,7 +504,7 @@ function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:
     history.clear();seq=0;inputs=[];localPrediction=undefined;localDraw=undefined;lights=true;accumulator=0;
     void ensureRenderer().then(result=>{
       el('startup-status').hidden=true;
-      if(!result&&socket?.readyState===WebSocket.OPEN){send({type:'leave'});toast('WebGL 2が利用できないため、ルームを退出しました。');}
+      if(!result&&transportOpen){send({type:'leave'});toast('WebGL 2が利用できないため、ルームを退出しました。');}
     });
   }
   if(mode==='online') {
@@ -535,8 +559,8 @@ function clearControls(){
 }
 function resetNetworkMeasurements(){wsRtts.clear();wsRttAt=0;for(const link of peerLinks.values()){link.rtts.clear();link.rttAt=0;link.lastProbeSent=0;link.poses.clear();}}
 window.addEventListener('blur',()=>{clearControls();resetNetworkMeasurements();});
-window.addEventListener('focus',()=>{lastNetworkPulse=0;lastPeerSend=0;});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){clearControls();resetNetworkMeasurements();}else{lastNetworkPulse=0;lastPeerSend=0;}});
+window.addEventListener('focus',()=>{lastPeerSend=0;});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){clearControls();resetNetworkMeasurements();}else{lastPeerSend=0;}});
 document.addEventListener('selectstart',event=>{if(matchMedia('(pointer:coarse)').matches)event.preventDefault();});
 window.addEventListener('dblclick',event=>{if(matchMedia('(pointer:coarse)').matches)event.preventDefault();},{passive:false});
 window.addEventListener('gesturestart',event=>{if(matchMedia('(pointer:coarse)').matches)event.preventDefault();},{passive:false});
