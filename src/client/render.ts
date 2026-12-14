@@ -349,7 +349,10 @@ export class GameRender {
     this.bloom.enabled=!this.quick;
     this.speedPass.uniforms.lowCost.value=Number(this.quick);
     this.rearBuffer.setSize(this.minimum?224:352,this.minimum?56:80);
-    for(const {vehicle} of this.visual.values())this.applyVehicleDetail(vehicle);
+    for(const {vehicle} of this.visual.values()){
+      vehicle.setMinimum(this.minimum);
+      this.applyVehicleDetail(vehicle);
+    }
     if(this.quick&&!wasQuick)for(const {vehicle} of this.visual.values())vehicle.frame.traverse(o=>{
       if(o instanceof T.Mesh&&o.material instanceof T.MeshPhysicalMaterial&&o.material.envMap===this.capture.texture){
         o.material.envMap=null;o.material.needsUpdate=true;
@@ -418,7 +421,7 @@ export class GameRender {
       if(!v||v.index!==d.car){
         v?.vehicle.dispose();
         const commercial=['blue-rally-hatchback','drift-sedan','modern-muscle-car','rally-sedan'].includes(cars[d.car]?.id);
-        v={vehicle:new VisualCar(d.car,d.slot===-1&&commercial,vehicle=>this.applyVehicleDetail(vehicle)),index:d.car}; this.visual.set(d.id,v); this.scene.add(v.vehicle.object);
+        v={vehicle:new VisualCar(d.car,d.slot===-1&&commercial,vehicle=>this.applyVehicleDetail(vehicle),this.minimum),index:d.car}; this.visual.set(d.id,v); this.scene.add(v.vehicle.object);
         this.applyVehicleDetail(v.vehicle);
       }
       v.vehicle.object.visible=(menu||d.state.s>=local.state.s-3.5||d.state.s<local.state.s-10)&&!(d.id===local.id&&!menu&&this.cameraMode===2);

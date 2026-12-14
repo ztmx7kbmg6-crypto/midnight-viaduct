@@ -8,6 +8,8 @@ const decoder=new DRACOLoader().setDecoderPath(DRACO_GLTF_CONFIG).setWorkerLimit
 const loader=new GLTFLoader().setDRACOLoader(decoder);
 const assetBase=import.meta.env.BASE_URL;
 const vehicleAssets:Record<string,string>={ray:'1970s-japanese-coupe',zen:'1980s-wedge-sports-car',oni:'1990s-supercar'};
+const minimumVehicleAssets=new Set(['458','g500','4runner','mustang-scan']);
+export const hasMinimumVehicleAsset=(id:string)=>minimumVehicleAssets.has(vehicleAssets[id]??id);
 function pattern(carbon:boolean,rough=false){
   const size=512;
   const data=new Uint8Array(size*size*4);
@@ -47,9 +49,10 @@ export function release(root:T.Object3D){
     }
   });
 }
-export async function vehicle(id:string,color:number){
+export async function vehicle(id:string,color:number,minimum=false){
   const asset=vehicleAssets[id]??id;
-  const root=(await loader.loadAsync(assetBase+'vehicles/'+asset+'.glb')).scene;
+  const variant=minimum&&minimumVehicleAssets.has(asset)?'minimum/':'';
+  const root=(await loader.loadAsync(assetBase+'vehicles/'+variant+asset+'.glb')).scene;
   const scan=['db11','g500','4runner','mustang-scan'].includes(asset);
   const real=['458','g500','4runner','mustang-scan'].includes(asset);
   normalizeVehicle(root,asset);

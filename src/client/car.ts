@@ -1,5 +1,5 @@
 import {van} from './van.js';
-import {vehicle,release,paint as finish,carbon as fiber} from './finish.js';
+import {vehicle,release,paint as finish,carbon as fiber,hasMinimumVehicleAsset} from './finish.js';
 import * as T from 'three';
 import { cars, pose, wheelAngle, type State } from '../shared/physics.js';
 import { type Track } from '../shared/tracks.js';
@@ -147,7 +147,12 @@ export class VisualCar {
   private retired=false;
   private onImported?: (vehicle:VisualCar)=>void;
   private imported?:Awaited<ReturnType<typeof vehicle>>;
-  constructor(index:number,commercial=false,onImported?:(vehicle:VisualCar)=>void) {
+  private minimum=false;
+  private modelRequest=0;
+  private index:number;
+  constructor(index:number,commercial=false,onImported?:(vehicle:VisualCar)=>void,minimum=false) {
+    this.index=index;
+    this.minimum=minimum;
     this.onImported=onImported;
     this.object.add(this.frame);
     if(commercial){
@@ -219,24 +224,44 @@ export class VisualCar {
       const patch=mesh(this.shadow,new T.PlaneGeometry(.96,1.44),shadowMat,x,-z,.009);
       patch.renderOrder=1;
     }
-    void vehicle(cfg.id,cfg.color).then(model=>{
-      if(this.retired){release(model.root);return;}
+    void this.loadModel(cfg.id,cfg.color,this.minimum);
+  }
+  private async loadModel(id:string,color:number,minimum:boolean){
+    const request=++this.modelRequest;
+    try{
+      const model=await vehicle(id,color,minimum);
+      if(this.retired||request!==this.modelRequest){release(model.root);return;}
+      if(this.imported){this.imported.root.removeFromParent();release(this.imported.root);this.imported=undefined;}
       this.imported=model;
       this.bindPanels(model.root);
       for(const wheel of model.wheels){
         wheel.rotation.order='YXZ';
         const brake=wheel.getObjectByName('brake');
-        if(brake instanceof T.Mesh){
-          brake.material=this.rotor;
-          continue;
-        }
+        if(brake instanceof T.Mesh){brake.material=this.rotor;continue;}
         const disc=mesh(wheel,discGeometry,this.rotor,0,0,0);
         disc.geometry=discGeometry.clone();
       }
       for(const child of this.frame.children)child.visible=false;
+      model.root.visible=true;
       this.frame.add(model.root);
       this.onImported?.(this);
-    }).catch(error=>console.error(cfg.id,error));
+    }catch(error){
+      if(request===this.modelRequest)console.error(id,error);
+    }
+  }
+  setMinimum(minimum:boolean){
+    if(this.minimum===minimum)return;
+    this.minimum=minimum;
+    const cfg=cars[this.index];
+    if(hasMinimumVehicleAsset(cfg.id)){
+      if(this.imported){
+        this.imported.root.removeFromParent();
+        release(this.imported.root);
+        this.imported=undefined;
+        for(const child of this.frame.children)child.visible=true;
+      }
+      void this.loadModel(cfg.id,cfg.color,minimum);
+    }
   }
   update(v:State,track:Track,elapsed:number,dt:number) {
     if(this.imported){
@@ -271,6 +296,7 @@ export class VisualCar {
   }
   dispose() {
     this.retired=true;
+    this.modelRequest++;
     if(this.imported){
       this.imported.root.removeFromParent();
       release(this.imported.root);

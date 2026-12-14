@@ -22,9 +22,11 @@ try{
     page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
     page.on('response',response=>{if(response.status()>=400)errors.push(`${response.status()} ${response.url()}`);});
     await page.goto(url+'/?quality=minimum',{waitUntil:'networkidle'});
-    await page.locator('[data-car="2"]').click();
+    await page.locator('[data-car="5"]').click();
     await page.locator('.route[data-id="b"]').click();
+    const compactVehicle=page.waitForResponse(response=>response.url().endsWith('/vehicles/minimum/g500.glb'),{timeout:30000});
     await page.locator('#setup-launch').tap();
+    assert.equal((await compactVehicle).status(),200,`${device.name}: minimum G500 LOD should load`);
     const gas=page.locator('#touch [data-key="gas"]');
     const left=page.locator('#touch [data-key="left"]');
     await gas.waitFor({state:'visible'});

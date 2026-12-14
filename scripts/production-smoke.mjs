@@ -63,6 +63,11 @@ try{
   assert.ok(manifest.tiles.length>0,'C1 PLATEAU manifest should contain tiles');
   assert.equal((await fetch(new URL('/city/c1/'+manifest.tiles[0].file,origin))).status,200);
   assert.equal((await fetch(origin+'/vehicles/db11.glb',{method:'HEAD'})).status,200);
+  for(const [id,maxBytes] of [['458',1_500_000],['g500',2_500_000],['4runner',1_200_000],['mustang-scan',1_300_000]]){
+    const lod=await fetch(origin+`/vehicles/minimum/${id}.glb`,{method:'HEAD'});
+    assert.equal(lod.status,200,`Minimum vehicle LOD ${id} should be deployed`);
+    assert.ok(Number(lod.headers.get('content-length'))<maxBytes,`Minimum vehicle LOD ${id} should stay compact`);
+  }
   assert.equal((await fetch(origin+'/materials/asphalt_02-Diffuse.jpg',{method:'HEAD'})).status,200);
 
   const rejected=new WebSocket(origin.replace(/^http/,'ws')+'/race',{origin:'https://attacker.invalid'});

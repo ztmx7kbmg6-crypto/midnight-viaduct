@@ -17,6 +17,7 @@
     "test:worker": "node --import tsx scripts/worker-acceptance.mjs",
     "test:worker-input": "node scripts/worker-input-check.mjs",
     "test:catalog": "node scripts/catalog-check.mjs",
+    "test:vehicle-minimum": "node scripts/vehicle-minimum-check.mjs",
     "test:traffic": "node --import tsx scripts/traffic-check.mjs",
     "test:mobile": "node scripts/mobile-drive-check.mjs",
     "test:rematch": "node --import tsx scripts/rematch.mjs",
@@ -25,6 +26,7 @@
     "test:roads": "node --import tsx scripts/road-audit.mjs",
     "test:elevation": "node --import tsx scripts/elevation-audit.mjs",
     "scans": "node scripts/scans.mjs",
+    "vehicles:minimum": "node scripts/vehicle-minimum.mjs",
     "test:worker-contact": "node scripts/worker-contact-check.mjs",
     "test:worker-disconnect": "node scripts/worker-disconnect-check.mjs",
     "test:webrtc": "node scripts/webrtc-check.mjs"
