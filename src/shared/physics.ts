@@ -55,7 +55,7 @@ export const finishDistance = (track:Track) => track.length - (track.closed ? 0 
 
 /** Convert screen-side steering sources to the vehicle's road-coordinate sign. */
 export function steeringInput(touch:number,left:boolean,right:boolean,stick:number){
-  return clamp(-(touch+Number(left)-Number(right)+stick),-1,1);
+  return clamp(-touch+Number(left)-Number(right)+stick,-1,1);
 }
 
 export function simulate(v:State,input:Input,track:Track,car:Car,tick:number,wet=false) {
