@@ -73,6 +73,17 @@ test('live peer interpolation advances on render frames between 30 Hz pose packe
   assert.ok(nearZeroFrames<=2,`rendered pose stopped between packets on ${nearZeroFrames}/${activeFrames} frames`);
 });
 
+test('P2P interpolation coasts forward instead of freezing under a small server correction rollback',()=>{
+  const buffer=new PeerPoseBuffer(),base=spawn();
+  buffer.push({tick:0,receivedAt:1000,state:{...base,s:0,speed:30,direction:0,offset:0}});
+  buffer.push({tick:2,receivedAt:1033,state:{...base,s:1,speed:30,direction:0,offset:0}});
+  const before=buffer.sample(4,.18);assert.ok(before);
+  buffer.push({tick:4,receivedAt:1067,state:{...base,s:-1,speed:30,direction:0,offset:0}});
+  const after=buffer.sample(7,.18);assert.ok(after);
+  assert.ok(after.s>before.s,`forward-moving peer froze at ${before.s.toFixed(2)} after a rollback, next sample was ${after.s.toFixed(2)}`);
+  assert.ok(after.s-before.s<=2.1,'rollback coasting remains bounded to the peer speed and elapsed fixed steps');
+});
+
 test('live peer interpolation coasts smoothly through irregular 30 Hz pose arrival times',()=>{
   const buffer=new PeerPoseBuffer(),base=spawn(),packetInterval=1000/33,delays=[8,52,17,93,11,36,64,20];
   const arrivals:Array<{at:number;tick:number;state:State}>=[];
