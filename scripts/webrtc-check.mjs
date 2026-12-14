@@ -42,7 +42,7 @@ try{
     const route=[];for(const pc of window.__rtc.connections){const report=await pc.getStats();let selected;
       for(const stat of report.values())if(stat.type==='transport'&&stat.selectedCandidatePairId)selected=report.get(stat.selectedCandidatePairId);
       if(!selected)for(const stat of report.values())if(stat.type==='candidate-pair'&&stat.state==='succeeded'&&stat.nominated){selected=stat;break;}
-      if(selected){const local=report.get(selected.localCandidateId),remote=report.get(selected.remoteCandidateId);route.push({rttMs:Math.round((selected.currentRoundTripTime??0)*1000),local:local?.candidateType,remote:remote?.candidateType});}
+      if(selected){const local=report.get(selected.localCandidateId),remote=report.get(selected.remoteCandidateId);route.push({rttMs:Number.isFinite(selected.currentRoundTripTime)?Math.round(selected.currentRoundTripTime*1000):null,local:local?.candidateType,remote:remote?.candidateType});}
     }
     return {states:window.__rtc.states,packets:window.__rtc.packets,channelCount:window.__rtc.channels.length,route};
   })));
