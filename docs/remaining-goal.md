@@ -43,6 +43,12 @@
 - 2026-12-14の公開Worker最新完走受け入れ: `npm run test:worker`で常設WebSocketに2人接続。C1-2で接触と損傷同期、1人だけの完走確定、両者が一致する最終状態/順位、投票後再戦と損傷リセットを確認。Winner `Acceptance guest`、finish tick 17441、room `D926D4`、socket error 0。
 - 2026-12-14、`scripts/traffic-check.mjs`がオンライン前設定UIを飛ばしていたため`#setup-launch`を追加。`npm run test:traffic`後、2クライアント双方が同一tickの一般車衝突・反応・損傷を受信した。
 - DEM監査: いろは上りの全体p90差84.7mは主に長い山中トンネル内の路面と地表DEMの差。トンネルと600m範囲を除くとp90 1.08m/p95 2.44m/max10.49m。箱根全体p90 24mで、大きい差の多くはOSM橋区間とその前後に集中する。地表DEMだけでは橋の道床高を検証できないため、トンネル/橋の差を即座にコース誤りとは扱わない。
+- 2026-12-14再監査 (`npm run test:elevation`): 国土地理院DEMをHakone 459点、いろは下り308点、上り406点で取得。いろは上りの最大差約211mはOSMで確認できる長さ932mのトンネル (s=9899–10831m) 内。トンネル区間と前後600mを除くとp90 1.05m/p95 2.74m/max9.50m。箱根の最大差52.11mはOSM橋 (s=9423–9576m) 上。箱根全体p90 24.3mは他の複数橋・斜面際の区間を含み、単一のDEM高低差としては未解決。生サンプルは`data/elevation-audit.json`。
+- 2026-12-14 操作感第3段: `src/shared/physics.ts`を横加速度33、濡れグリップ.94、ダウンフォース係数1.25、ステア比14、操舵応答.22へ調整。乾燥/湿潤とも230km/h・半径45mの旋回余裕を回帰試験に追加。狭いヘアピンは減速が必要なまま。`npm test`35/35、`npm run build`と道路監査成功。実機操作感は未確認。
+- 2026-12-14 最低画質の非同期GLB適用を修正: 従来の詳細マップ解除がモデル読込前に一度走り、後から読み込むGLBへ適用されなかった。`src/client/vehicle-detail.ts`へ可逆なdetail切替を分離し、モデル読込完了時にも現在画質を適用。単体回帰追加後`npm test`35/35、`npm run build`成功、`npm run test:browser`成功。
+- 2026-12-14 WebSocket disconnect cleanup: close/error時のD1掃除をWorker `ExecutionContext.waitUntil()`に登録し、create/joinの処理中に切断する競合も処理。公開Worker v25で実装、v26へ物理係数を更新済み。強制切断後のルーム消去・同コードjoin拒否を本番確認し、対人接触と入力releaseも本番で再受入済み。
+- 2026-12-14 commit `006d8cfc61985e67a0183ccf6947c8d194f7f64c` Pages Action run 58成功。公開URLはユーザー依頼に従い「IN DEVELOPMENT」を継続確認。公開再開依頼までは`.site-maintenance`を外さない。
+- 2026-12-14 `npm run test:mobile`: phone/tablet landscapeで操作UI・ミラー・タッチ走行成功、193/192km/h。SwiftShaderの描画は約2fps/p95 917–1000msで実GPU性能の証拠ではなく、実機QA未達。
 
 ## WebRTCと回線品質の実機確認
 
