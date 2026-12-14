@@ -52,7 +52,7 @@
 - 2026-12-14、ショールーム車両プレビューにも軽量LODを適用。PERFORMANCE/MINIMUMは4車種のコンパクトGLB、HIGH/ULTRAは通常GLBを選択し、ロード中オーバーレイを表示。`npm run test:vehicle-minimum`で4車種、画質の往復切替、プレビューの読込・エラーなしを確認。iPhone 17e / iPad Pro 11-inch (M5) のiOS 27.2 Simulator Safariでプレビュー表示を確認したが、物理端末ではない。
 - 2026-12-14更新後のMac M5 Pro / Chrome Metal計測: phone landscape 844×390とtablet landscape 1180×820でG500走行は153km/h、60FPS、p95 16.8ms。`npm run benchmark:graphics`も濡れ路面でMINIMUM/PERFORMANCE/HIGH/ULTRA各60FPS、p95 16.7–16.8ms。ブラウザ回帰は5コース選択・シングル/オンライン2人・モバイルMT・5つの電話/タブレット寸法で成功。実端末性能・熱特性は未測定。
 - 2026-12-14 WebSocket disconnect cleanup: close/error時のD1掃除をWorker `ExecutionContext.waitUntil()`に登録し、create/joinの処理中に切断する競合も処理。公開Worker v25で実装、v26へ物理係数を更新済み。強制切断後のルーム消去・同コードjoin拒否を本番確認し、対人接触と入力releaseも本番で再受入済み。
-- 2026-12-14 commit `006d8cfc61985e67a0183ccf6947c8d194f7f64c` Pages Action run 58成功。公開URLはユーザー依頼に従い「IN DEVELOPMENT」を継続確認。公開再開依頼までは`.site-maintenance`を外さない。
+- 2026-12-14 commit `006d8cfc61985e67a0183ccf6947c8d194f7f64c` Pages Action run 58成功。公開URLは「制作中」状態で維持していたが、ユーザーが本日プレイ可能な状態への切替を明示依頼。再開用commitとActionの成否、ライブURLのゲーム起動を確認して記録する。実機・別回線・聴感受け入れは未完了のまま。
 - 2026-12-14 `npm run test:mobile`: phone/tablet landscapeで操作UI・ミラー・タッチ走行成功、193/192km/h。SwiftShaderの描画は約2fps/p95 917–1000msで実GPU性能の証拠ではなく、実機QA未達。
 
 ## WebRTCと回線品質の実機確認
