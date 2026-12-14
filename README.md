@@ -64,8 +64,10 @@ npm run build
 Browser / Three.js WebGL 2
   ├─ Vite配信物 / 3Dシーン・HUD・ロビー・Web Audio
   ├─ 同一オリジンHTTP / 近傍の都市GLB・峠の地形
-  ├─ Client-Side Prediction / 60 Hz入力を再適用
-  └─ WebSocket /race / 入力とレース状態を同期
+  ├─ Physics Dedicated Worker / 固定60 Hz予測・最新入力を50 ms周期で送信
+  ├─ Network Dedicated Worker / WebSocket・heartbeat・snapshot集約
+  ├─ MessageChannel / Physics WorkerからNetwork Workerへ直接入力を渡す
+  └─ WebRTC DataChannel / 近傍ピアへ姿勢表示を直接同期（補助経路）
        ├─ 公開: Cloudflare Worker + D1 / 最大5人、ホスト主導の60 Hzシミュレーション
        └─ ローカル・自前ホスト: Node.js + ws / 最大5人
 
@@ -74,6 +76,8 @@ Browser / Three.js WebGL 2
 ├── src/
 │   ├── client/
 │   │   ├── main.ts            UI・ミニマップ・操作・予測・補間
+│   │   ├── physics.worker.ts  オンライン固定tick・予測・入力送信
+│   │   ├── network.worker.ts  WebSocket・heartbeat・room snapshot集約
 │   │   ├── render.ts          SSR・ブルーム・速度ブラー・パーティクル
 │   │   ├── scene.ts           路面・高架・建物・地形・チャンク管理
 │   │   ├── car.ts             車体・車輪・ライト・排気エフェクト
@@ -134,7 +138,7 @@ GitHub Pages にシングルプレイ版を公開します。`main` への push 
 
 ### 常設オンライン版
 
-オンライン対戦はCloudflare Sites WorkerとD1を使用し、1ルーム最大5人で動作します。Workerはルーム、入力、接触、順位、結果の唯一の権威です。WebRTC DataChannelは接続できたピアの姿勢描画だけを補助し、順不同・再送なしの36バイト姿勢を20Hzで送ります。SDP/ICEだけをWorker/D1で中継し、姿勢自体を直接送信します。シグナリング行は最大100ms間隔で回収し、定常時のD1読み出しを抑えます。WebSocket接続・pulse・受信snapshotはDedicated Workerに置き、描画メインスレッドの同期処理から分離します。Workerは受信room snapshotを1件だけページへ渡し、描画が詰まっている間は最新状態で古いsnapshotを置き換えます。P2P poseとWebRTCのping/pongはWebRTC APIの互換性を保つためページ側で送受信します。物理予測は固定tickで描画側のaccumulatorにより更新します。相手車はジッタ適応バッファで補間し、欠落時の外挿は75msまでです。DataChannel ping/pongとWorker pulse応答時間（Worker/D1処理を含む）は直近10サンプルの低位20パーセンタイルで比較し、単発のスケジューリング遅延を抑えます。タブが非表示・フォーカス外、P2P測定が3.5秒以上古い、またはP2Pが1.2倍より遅い場合は従来WebSocketスナップショットで描画します。ICEの選択候補ペア統計も補助測定に使います。ICE失敗、WebRTC非対応、TURN必須のNATではWebSocketへ自動フォールバックします。接続確認は `curl -fsS https://midnight-viaduct-online.satinydock256.chatgpt.site/health` で行えます。
+オンライン対戦はCloudflare Sites WorkerとD1を使用し、1ルーム最大5人で動作します。Workerはルーム、入力、接触、順位、結果の唯一の権威です。オンライン物理予測は専用Worker上の固定60Hz tickで動き、メインスレッドから状態変化した入力を受け取ります。入力はPhysics WorkerからMessageChannel経由でNetwork Workerへ直接渡し、約50ms周期で最新状態をWebSocketへ送ります。WebSocket pulseも専用Workerで管理します。Workerはroom/snapshot配送を一件に集約し、描画が詰まっている間は最新状態で古いsnapshotを置き換えます。専用WorkerはTrackRegistryから選択されたコースだけを実体化します。WebRTC DataChannelは接続できたピアの姿勢描画だけを補助し、順不同・再送なしの36バイト姿勢を20Hz目標で送ります。SDP/ICEだけをWorker/D1で中継し、姿勢自体を直接送信します。シグナリング行は最大100ms間隔で回収し、定常時のD1読み出しを抑えます。P2P poseとWebRTCのping/pongはページ側で送受信します。相手車はジッタ適応バッファで補間し、欠落時の外挿は75msまでです。DataChannel ping/pongとWorker pulse応答時間（Worker/D1処理を含む）は直近10サンプルの低位20パーセンタイルで比較し、単発のスケジューリング遅延を抑えます。タブ非表示・フォーカス外、P2P測定が3.5秒以上古い、またはP2Pが1.2倍より遅い場合はWebSocketスナップショットへ戻します。ICE失敗、WebRTC非対応、TURN必須のNATではWebSocketへ自動フォールバックします。低FPSのSwiftShader公開診断ではPhysics Worker入力約15〜18Hzを確認しましたが、ページが詰まるとDataChannel姿勢送信は20Hzを保てません。これは実回線のRTT値ではありません。接続確認は `curl -fsS https://midnight-viaduct-online.satinydock256.chatgpt.site/health` で行えます。
 
 既定ではSTUNによる直接接続を試します。TURNが必要な環境ではビルド時に `VITE_RTC_ICE_SERVERS` を `[{"urls":"turn:turn.example.net:3478","username":"...","credential":"..."}]` のJSON配列として設定してください。TURN資格情報を公開Webアプリに固定埋め込みすると第三者に利用されるため、本番では短時間有効な認証情報を発行する仕組みを用意してください。遠距離ではP2PのRTTがWorker経由より悪化する場合があるので、常に実測値の良い表示経路を選びます。物理状態や衝突をクライアント送信値で確定することはありません。
 
@@ -142,6 +146,8 @@ GitHub Pages にシングルプレイ版を公開します。`main` への push 
 **オンラインサーバー:** `wss://midnight-viaduct-online.satinydock256.chatgpt.site/race`
 
 公開Workerとの2ブラウザ通信診断は `npm run test:webrtc` で実行できます。描画を80ms間隔へ落としてネットワーク周期を診断する場合は `TEST_RAF_THROTTLE_MS=80 npm run test:webrtc` を使います。近20Hz周期を必須にする場合は `TEST_REQUIRE_CADENCE=1` も付けます。Pagesの許可Originから実行してください。診断値はアプリ応答時間であり、別回線・実機GPUの性能測定とは区別します。
+
+ローカルのNode.jsサーバーにはD1/WebRTCシグナリングがないため、Physics Worker入力経路だけを検査する場合は `npm run dev` の後に `TEST_URL=http://127.0.0.1:5173 TEST_ALLOW_NO_RTC=1 TEST_RAF_THROTTLE_MS=80 TEST_REQUIRE_CADENCE=1 npm run test:webrtc` を実行します。
 
 GitHub PagesのActions変数は `VITE_ONLINE_ENABLED=true` と `VITE_RACE_SERVER_URL` に上記WebSocket URLを設定します。設定後に「Deploy to GitHub Pages」を再実行します。サイトのWorkerソースは `.openai/hosting.json` と `src/worker/index.ts` を参照してください。
 
