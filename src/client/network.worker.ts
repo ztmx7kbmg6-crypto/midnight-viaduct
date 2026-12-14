@@ -2,7 +2,7 @@ type ConnectCommand={type:'connect';endpoint:string};
 type SendCommand={type:'send';message:object};
 type CloseCommand={type:'close'};
 type Command=ConnectCommand|SendCommand|CloseCommand;
-type WorkerEvent={type:'open'}|{type:'packet';message:Record<string,unknown>}|{type:'error';message:string}|{type:'closed';code:number;reason:string};
+type WorkerEvent={type:'open'}|{type:'packet';message:Record<string,unknown>}|{type:'error';message:string}|{type:'closed';code:number;reason:string}|{type:'metrics';pulseCount:number};
 
 const scope=self as unknown as {
   onmessage:((event:MessageEvent<Command>)=>void)|null;
@@ -73,6 +73,7 @@ scope.onmessage=event=>{
   const command=event.data;
   if(command.type==='connect'){connect(command.endpoint);return;}
   if(command.type==='close'){terminal=true;pulseActive=false;closeSocket();return;}
+  if((command as {type?:string}).type==='metrics'){post({type:'metrics',pulseCount});return;}
   if((command as {type?:string}).type==='ack-room'){
     roomAwaiting=false;
     if(pendingRoom){const latest=pendingRoom;pendingRoom=undefined;deliverPacket(latest);}
