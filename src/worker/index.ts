@@ -7,8 +7,8 @@ import { tracks } from '../shared/tracks.js';
 type Socket=WebSocket&{accept():void};
 type StoredInput={seq:number;input:Input;at:number};
 type Stored={model:RoomState;lastTickAt:number;ended:number;inputs:Record<string,StoredInput>;revision:number};
-type Room={model:RoomState;members:Set<Member>;data:Stored};
-type Member={socket:Socket;id:string;room?:Room;messageAt:number;lastSeq:number;lastSyncAt:number;lastInputAt:number;lastEventId:number;signalCursor:number;lastSignalPollAt:number;lastPulseEcho?:number;pulsePending:boolean;closed:boolean;disconnect?:()=>void};
+type Room={model:RoomState;members:Set<Member>;data:Stored;lastPersistAt:number;lastFrameReadAt:number;inputFrames:Record<string,InputFrame[]>};
+type Member={socket:Socket;id:string;room?:Room;messageAt:number;lastSeq:number;lastSyncAt:number;lastInputAt:number;lastInputPersistAt:number;lastRoomReadAt:number;lastEventId:number;lastEventPollAt:number;signalCursor:number;lastSignalPollAt:number;lastPulseEcho?:number;pulsePending:boolean;closed:boolean;disconnect?:()=>void};
 interface D1Result {success:boolean;meta:{changes:number};results?:unknown[]}
 interface D1Statement {bind(...values:unknown[]):D1Statement;first<T=Record<string,unknown>>():Promise<T|null>;all<T=Record<string,unknown>>():Promise<{results:T[]}>;run():Promise<D1Result>}
 interface D1Database {prepare(sql:string):D1Statement}
@@ -41,7 +41,7 @@ export default {async fetch(request:Request,env:Env,ctx?:ExecutionContext):Promi
   if(!origin||!(origin===url.origin||origin==='https://ztmx7kbmg6-crypto.github.io'))return new Response('Origin rejected',{status:403});
   const Pair=(globalThis as unknown as {WebSocketPair:new()=>Record<number,WebSocket>}).WebSocketPair;
   const pair=new Pair(),client=pair[0],server=pair[1] as Socket;server.accept();
-    const member:Member={socket:server,id:crypto.randomUUID(),messageAt:0,lastSeq:0,lastSyncAt:0,lastInputAt:0,lastEventId:0,signalCursor:0,lastSignalPollAt:0,pulsePending:false,closed:false};
+    const member:Member={socket:server,id:crypto.randomUUID(),messageAt:0,lastSeq:0,lastSyncAt:0,lastInputAt:0,lastInputPersistAt:0,lastRoomReadAt:0,lastEventId:0,lastEventPollAt:0,signalCursor:0,lastSignalPollAt:0,pulsePending:false,closed:false};
   const disconnect=()=>{
     member.closed=true;
     const cleanup=leave(member,env.DB).catch(error=>console.error('room leave failed',error instanceof Error?error.message:String(error)));
@@ -164,7 +164,8 @@ async function mutate(db:D1Database,code:string,fn:(data:Stored)=>boolean|void):
   for(let attempt=0;attempt<8;attempt++){const current=await readStored(db,code);if(!current)return null;const next=structuredClone(current);if(fn(next)===false)return current;if(await commitStored(db,current,next)){next.revision=current.revision+1;return next;}await new Promise(resolve=>setTimeout(resolve,12+Math.random()*Math.min(220,attempt*32)));}
   throw new Error('D1 room revision contention');
 }
-function bindRoom(member:Member,data:Stored,db:D1Database){let room=localRooms.get(data.model.code);if(!room){room={model:data.model,members:new Set(),data};localRooms.set(data.model.code,room);}else{room.model=data.model;room.data=data;}room.members.add(member);member.room=room;return room;}
+function bindRoom(member:Member,data:Stored,db:D1Database){let room=localRooms.get(data.model.code);if(!room){room={model:data.model,members:new Set(),data,lastPersistAt:Date.now(),lastFrameReadAt:0,inputFrames:{}};localRooms.set(data.model.code,room);}else{room.model=data.model;room.data=data;}room.members.add(member);member.room=room;return room;}
+function hasAllLocalPlayers(room:Room){const live=[...room.members].filter(peer=>!peer.closed);return live.length===room.model.players.length&&room.model.players.every(player=>live.some(peer=>peer.id===player.id));}
 async function leave(member:Member,db:D1Database){const room=member.room;if(!room)return;member.room=undefined;room.members.delete(member);const live=liveInputFrames.get(room.model.code);if(live)delete live[member.id];const data=await mutate(db,room.model.code,stored=>{stored.model.players=stored.model.players.filter(p=>p.id!==member.id);delete stored.inputs[member.id];if(stored.model.host===member.id&&stored.model.players.length)stored.model.host=stored.model.players[0].id;if(['preparing','syncing','arming','countdown'].includes(stored.model.phase)){stored.model.phase='lobby';stored.model.prepareDeadlineAt=undefined;stored.model.startAt=undefined;for(const p of stored.model.players){p.ready=false;p.synced=false;p.displayReady=false;}}});await db.prepare('DELETE FROM mv_room_inputs WHERE code=? AND player_id=?').bind(room.model.code,member.id).run();await db.prepare('DELETE FROM mv_room_input_frames WHERE code=? AND player_id=?').bind(room.model.code,member.id).run();if(!data||!data.model.players.length){await db.prepare('DELETE FROM mv_room_inputs WHERE code=?').bind(room.model.code).run();await db.prepare('DELETE FROM mv_room_input_frames WHERE code=?').bind(room.model.code).run();await db.prepare('DELETE FROM mv_room_events WHERE code=?').bind(room.model.code).run();await db.prepare('DELETE FROM mv_rooms WHERE code=?').bind(room.model.code).run();localRooms.delete(room.model.code);liveInputFrames.delete(room.model.code);return;}room.model=data.model;room.data=data;sendRoom(room);}
 function fail(member:Member,message:string){send(member,{type:'error',message});}
 async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
@@ -192,7 +193,11 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
   const seq=msg.seq,now=Date.now();const clockReached=room.model.phase==='countdown'&&!!room.model.startAt&&now>=room.model.startAt;
   if((room.model.phase!=='race'&&!clockReached)||typeof seq!=='number'||!Number.isSafeInteger(seq)||seq<=member.lastSeq||now-member.lastInputAt<45)return;member.lastSeq=seq;member.lastInputAt=now;
   const frame={seq,input:inputFrom(msg),at:now};rememberInputFrame(room.model.code,member.id,frame);
-  await writeInputFrame(db,room.model.code,member.id,seq,frame.input,now);return;
+  // The local room already owns these timestamped frames when every racer is
+  // connected to this isolate. Persisting every 45 ms input in that case only
+  // burns D1 subrequests; the host's periodic room checkpoint is sufficient
+  // for recovery. For split isolates, coalesce persistence to at most 10 Hz.
+  if(!hasAllLocalPlayers(room)&&now-member.lastInputPersistAt>=100){member.lastInputPersistAt=now;await writeInputFrame(db,room.model.code,member.id,seq,frame.input,now);}return;
  }
  if(type==='ready'||type==='sync-ack'){
   const now=Date.now();
@@ -264,21 +269,25 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
        frames=recentInputFrames(cached.model.code,now,cached.lastTickAt);
      }else{
        const localFrames=recentInputFrames(cached.model.code,now,cached.lastTickAt);
-       frames=mergeInputFrames(await readInputFrames(db,cached.model.code,cached.lastTickAt-2000),localFrames);
+       if(now-room.lastFrameReadAt>=200||!Object.keys(room.inputFrames).length){room.lastFrameReadAt=now;room.inputFrames=await readInputFrames(db,cached.model.code,cached.lastTickAt-2000);}
+       frames=mergeInputFrames(room.inputFrames,localFrames);
        stageMs.frameRead=performance.now()-stageStartedAt;
      }
      const next=structuredClone(cached);
      advance(next,now,frames,true);
      if(next.model.tick!==cached.model.tick||next.model.phase!==cached.model.phase||next.model.players.some((player,index)=>player.ack!==cached.model.players[index]?.ack)){
        stageStartedAt=performance.now();
-       if(await commitStored(db,cached,next)){next.revision=cached.revision+1;data=next;}
+       const checkpointDue=next.model.phase!==cached.model.phase||now-room.lastPersistAt>=(allPlayersLocal?1000:300);
+       if(!checkpointDue){data=next;}
+       else if(await commitStored(db,cached,next)){next.revision=cached.revision+1;data=next;room.lastPersistAt=now;}
        else{
          if(stageMs.frameSource==='isolate'){
            const fallbackStartedAt=performance.now();
-           frames=mergeInputFrames(await readInputFrames(db,cached.model.code,cached.lastTickAt-2000),recentInputFrames(cached.model.code,Date.now(),cached.lastTickAt));
+           room.inputFrames=await readInputFrames(db,cached.model.code,cached.lastTickAt-2000);room.lastFrameReadAt=Date.now();
+           frames=mergeInputFrames(room.inputFrames,recentInputFrames(cached.model.code,Date.now(),cached.lastTickAt));
            stageMs.frameRead+=performance.now()-fallbackStartedAt;stageMs.frameSource='d1';
          }
-         data=await mutate(db,cached.model.code,d=>advance(d,now,frames,d.model.host===member.id));
+         data=await mutate(db,cached.model.code,d=>advance(d,now,frames,d.model.host===member.id));room.lastPersistAt=now;
        }
        stageMs.roomWrite=performance.now()-stageStartedAt;
      }
@@ -291,9 +300,9 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
      data=cached;
    }else{
      // Guest snapshots may be behind the room cache in another Worker isolate.
-     data=await readStored(db,cached.model.code);
+     if(now-member.lastRoomReadAt>=200){member.lastRoomReadAt=now;data=await readStored(db,cached.model.code);}
    }
-   if(data){room.data=data;room.model=data.model;const serverNow=Date.now();if(hostSimulation&&allPlayersLocal){for(const peer of room.members)send(peer,{type:'room',room:data.model,serverNow,serverWorkMs:peer===member&&typeof msg.echo==='number'?performance.now()-workStartedAt:undefined,serverStagesMs:peer===member&&typeof msg.echo==='number'?stageMs:undefined,echo:peer.lastPulseEcho});}else send(member,{type:'room',room:data.model,serverNow,serverWorkMs:typeof msg.echo==='number'?performance.now()-workStartedAt:undefined,serverStagesMs:typeof msg.echo==='number'?stageMs:undefined,echo:typeof msg.echo==='number'&&Number.isFinite(msg.echo)?msg.echo:undefined});await deliverEvents(member,db,room.model.code);if(now-member.lastSignalPollAt>=100){member.lastSignalPollAt=now;await deliverSignals(member,db,room.model.code);}}
+   if(data){room.data=data;room.model=data.model;const serverNow=Date.now();if(hostSimulation&&allPlayersLocal){for(const peer of room.members)send(peer,{type:'room',room:data.model,serverNow,serverWorkMs:peer===member&&typeof msg.echo==='number'?performance.now()-workStartedAt:undefined,serverStagesMs:peer===member&&typeof msg.echo==='number'?stageMs:undefined,echo:peer.lastPulseEcho});}else send(member,{type:'room',room:data.model,serverNow,serverWorkMs:typeof msg.echo==='number'?performance.now()-workStartedAt:undefined,serverStagesMs:typeof msg.echo==='number'?stageMs:undefined,echo:typeof msg.echo==='number'&&Number.isFinite(msg.echo)?msg.echo:undefined});const polls:Promise<void>[]=[];if(now-member.lastEventPollAt>=2500){member.lastEventPollAt=now;polls.push(deliverEvents(member,db,room.model.code));}if(now-member.lastSignalPollAt>=1500){member.lastSignalPollAt=now;polls.push(deliverSignals(member,db,room.model.code));}await Promise.all(polls);}
   }finally{member.pulsePending=false;}return;
  }
  const latest=await readStored(db,room.model.code);if(!latest)return fail(member,'ルームが終了しました。');

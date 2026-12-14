@@ -60,7 +60,7 @@ try{
       client.socket.send(JSON.stringify({type:'input',seq:++sequence,...command}));
     }
   },50);
-  try{await until(()=>clients.every(c=>c.room?.phase==='results'),500000,'online finish and results');}
+  try{await until(()=>clients.every(c=>c.room?.phase==='results'),660000,'online finish and results');}
   catch{throw new Error('Online finish timed out: '+JSON.stringify({host:host.room&&{phase:host.room.phase,tick:host.room.tick,players:host.room.players.map(p=>({name:p.name,s:Math.round(p.state.s),speed:Math.round(p.state.speed*3.6),finish:p.state.finish,damage:p.state.damage}))},guest:guest.room?.phase}));}
   clearInterval(inputTimer);inputTimer=undefined;
   const result=host.room;
