@@ -13,7 +13,7 @@ export function predictPeerContacts(
   now:number,
   track:Track,
 ){
-  if(players.length<2||players.some(player=>player.state.finish))return;
+  if(players.length<2||players.some(player=>player.state.finish))return false;
   const edge=track.route.width/2-1;
   const predicted:Driver[]=[];
   for(const player of players){
@@ -26,5 +26,8 @@ export function predictPeerContacts(
     const state=extrapolateRoadState(pose.state,seconds,.18,track.closed?Infinity:track.length+10,edge);
     predicted.push({...player,state});
   }
-  if(predicted.length>1)resolveContacts(predicted,track);
+  if(predicted.length<2)return false;
+  const before=[localState.s,localState.offset,localState.speed,localState.direction,localState.impact];
+  resolveContacts(predicted,track);
+  return before.some((value,index)=>Math.abs(value-[localState.s,localState.offset,localState.speed,localState.direction,localState.impact][index])>1e-6);
 }

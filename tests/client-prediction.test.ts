@@ -13,7 +13,8 @@ test('fresh P2P player poses predict a local contact before the next authoritati
     {id:'remote',name:'Remote',car:1,slot:1,ack:0,state:{...remote}},
   ];
   const before=local.s;
-  predictPeerContacts(players,'local',local,new Map([['remote',{state:remote,receivedAt:1000,rttMs:20,tick:60}]]),1010,track);
+  const contact=predictPeerContacts(players,'local',local,new Map([['remote',{state:remote,receivedAt:1000,rttMs:20,tick:60}]]),1010,track);
+  assert.equal(contact,true,'fresh P2P overlap is identified as a predicted contact');
   assert.notEqual(local.s,before,'predicted longitudinal separation is applied to the local prediction immediately');
   assert.ok(local.impact>0,'contact feedback is available before the Worker snapshot commits');
   assert.equal(local.direction,0,'a same-lane rear contact must not invent steering yaw');
@@ -27,7 +28,8 @@ test('stale P2P poses are ignored and do not create phantom local contacts',()=>
     {id:'local',name:'Local',car:0,slot:0,ack:0,state:local},
     {id:'remote',name:'Remote',car:1,slot:1,ack:0,state:{...remote}},
   ];
-  predictPeerContacts(players,'local',local,new Map([['remote',{state:remote,receivedAt:700,rttMs:20,tick:60}]]),1000,track);
+  const contact=predictPeerContacts(players,'local',local,new Map([['remote',{state:remote,receivedAt:700,rttMs:20,tick:60}]]),1000,track);
+  assert.equal(contact,false);
   assert.equal(local.s,100);
   assert.equal(local.impact,0);
   assert.equal(local.direction,0);
