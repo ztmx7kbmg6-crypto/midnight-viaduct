@@ -7,12 +7,12 @@ import { STEP, cars, clamp, finishDistance, spawn, steeringInput, stepButtonStee
 import { ARM_TIMEOUT_MS, PREPARE_TIMEOUT_MS, SOLO_START_LEAD_MS, SYNC_TIMEOUT_MS, countdownLabel, epochToPerformanceStart, scheduleRaceStartAt } from '../shared/race-clock.js';
 import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,PEER_POSE_SEND_INTERVAL_MS,peerRetryDelayMs,PeerPoseBuffer,RemoteRenderContinuity,RemoteSnapshotBuffer,RttWindow,shouldUsePeerPose} from './netcode.js';
 
-type RemoteRenderDiagnostic={frames:number;activeFrames:number;stalledFrames:number;reverseFrames:number;forwardMeters:number;maxGapMs:number;peerFrames:number;websocketFrames:number;lastAt:number;lastS:number;gaps:number[];websocketBufferTicks:number[];peerFallbacks:Record<string,number>;posePackets:number;duplicatePoseTicks:number;outOfOrderPoseTicks:number;newestPoseTick:number|null;poseAges:number[]};
+type RemoteRenderDiagnostic={frames:number;activeFrames:number;stalledFrames:number;reverseFrames:number;forwardMeters:number;maxGapMs:number;peerFrames:number;websocketFrames:number;lastAt:number;lastS:number;gaps:number[];websocketBufferTicks:number[];peerBufferTicks:number[];peerFallbacks:Record<string,number>;posePackets:number;duplicatePoseTicks:number;outOfOrderPoseTicks:number;newestPoseTick:number|null;poseAges:number[]};
 declare global {interface Window {__raceNetDiagnostics?:Record<string,RemoteRenderDiagnostic>}}
 const netDebug=new URLSearchParams(location.search).get('netdebug')==='1';
 function remoteRenderDiagnostic(id:string,stateS=0){
   const diagnostics=window.__raceNetDiagnostics??(window.__raceNetDiagnostics={});
-  return diagnostics[id]??(diagnostics[id]={frames:0,activeFrames:0,stalledFrames:0,reverseFrames:0,forwardMeters:0,maxGapMs:0,peerFrames:0,websocketFrames:0,lastAt:0,lastS:stateS,gaps:[],websocketBufferTicks:[],peerFallbacks:{},posePackets:0,duplicatePoseTicks:0,outOfOrderPoseTicks:0,newestPoseTick:null,poseAges:[]});
+  return diagnostics[id]??(diagnostics[id]={frames:0,activeFrames:0,stalledFrames:0,reverseFrames:0,forwardMeters:0,maxGapMs:0,peerFrames:0,websocketFrames:0,lastAt:0,lastS:stateS,gaps:[],websocketBufferTicks:[],peerBufferTicks:[],peerFallbacks:{},posePackets:0,duplicatePoseTicks:0,outOfOrderPoseTicks:0,newestPoseTick:null,poseAges:[]});
 }
 function recordPeerFallback(id:string,reason:string){if(netDebug){const sample=remoteRenderDiagnostic(id);sample.peerFallbacks[reason]=(sample.peerFallbacks[reason]??0)+1;}}
 function recordPeerPacket(id:string,tick:number){if(netDebug){const sample=remoteRenderDiagnostic(id);sample.posePackets++;if(sample.newestPoseTick!==null){if(tick===sample.newestPoseTick)sample.duplicatePoseTicks++;else if(tick<sample.newestPoseTick)sample.outOfOrderPoseTicks++;}if(sample.newestPoseTick===null||tick>sample.newestPoseTick)sample.newestPoseTick=tick;}}
@@ -220,7 +220,7 @@ function peerState(peer:Driver,_expected:number):State|undefined{
   const link=peerLinks.get(peer.id);if(!link){recordPeerFallback(peer.id,'no-link');return;}
   if(!(link.workerChannel?link.channelOpen:link.channel?.readyState==='open')){recordPeerFallback(peer.id,'channel-not-open');return;}
   const now=performance.now(),poseAge=now-link.poses.freshestAt,p2p=link.rtts.estimate,ws=wsRtts.estimate;
-  if(netDebug){const sample=remoteRenderDiagnostic(peer.id);sample.poseAges.push(poseAge);if(sample.poseAges.length>600)sample.poseAges.shift();}
+  if(netDebug){const sample=remoteRenderDiagnostic(peer.id);sample.poseAges.push(poseAge);sample.peerBufferTicks.push(link.poses.bufferTicks);if(sample.poseAges.length>600)sample.poseAges.shift();if(sample.peerBufferTicks.length>600)sample.peerBufferTicks.shift();}
   // Rendering can coast through brief packet gaps. Collision prediction keeps
   // its separate 260 ms freshness and 180 ms extrapolation limits.
   if(poseAge<0||poseAge>450){recordPeerFallback(peer.id,'pose-stale');return;}
