@@ -81,6 +81,7 @@ export class RemoteSnapshotBuffer{
   private snapshots:Array<{tick:number;state:State;receivedAt:number}>=[];
   private lastArrival=0;
   private lastSampleTick=-Infinity;
+  private lastSampleAt=-Infinity;
   private lastOutputTick=-Infinity;
   private lastSample:State|undefined;
   private interval=6;
@@ -124,14 +125,26 @@ export class RemoteSnapshotBuffer{
     return this.remember(out,target);
   }
   sampleLive(now:number,maxExtrapolationSeconds=1.5,maxOffset=Infinity,maxS=Infinity):State|undefined{
-    const latest=this.snapshots.at(-1);if(!latest)return;
-    // D1/Worker snapshots may arrive on an irregular schedule and their tick
-    // epoch need not match the local clock. Drive this display timeline from
-    // the latest received authoritative tick and its local arrival timestamp.
-    const elapsed=clamp((now-latest.receivedAt)/1000,0,maxExtrapolationSeconds);
-    return this.sample(latest.tick+elapsed*60,maxExtrapolationSeconds,maxOffset,maxS);
+    if(!this.snapshots.length)return;
+    // Drive WebSocket rendering on a jitter-buffered arrival timeline. The
+    // D1/Worker tick epoch can drift from the local clock and snapshots may
+    // arrive in bursts; arrival-time interpolation keeps the rendered car
+    // moving between authoritative updates.
+    const delay=this.interval*(1000/60),targetAt=this.lastSampleAt=Math.max(this.lastSampleAt,now-delay);
+    const timeline=[...this.snapshots].sort((a,b)=>a.receivedAt-b.receivedAt);
+    if(targetAt<=timeline[0].receivedAt)return this.remember(timeline[0].state,timeline[0].tick);
+    const i=timeline.findIndex(item=>item.receivedAt>=targetAt);
+    if(i>0){
+      const a=timeline[i-1],b=timeline[i],f=clamp((targetAt-a.receivedAt)/Math.max(1,b.receivedAt-a.receivedAt),0,1),out={...b.state};
+      for(const key of ['s','offset','direction','speed','slip','steer','rpm','roll','pitch','heave','bounce','impact','railCooldown','panel','damage','heat','slide','throttle','shiftCooldown','finish'] as const)out[key]=a.state[key]+(b.state[key]-a.state[key])*f;
+      const angle=(from:number,to:number)=>{const d=((to-from+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI;return from+d*f;};
+      out.yaw=angle(a.state.yaw,b.state.yaw);out.dents=[...b.state.dents];
+      return this.remember(out,a.tick+(b.tick-a.tick)*f);
+    }
+    const last=timeline.at(-1)!,elapsed=clamp((targetAt-last.receivedAt)/1000,0,maxExtrapolationSeconds);
+    return this.remember(extrapolateRoadState(last.state,elapsed,maxExtrapolationSeconds,maxS,maxOffset),last.tick+elapsed*60);
   }
-  clear(){this.snapshots=[];this.lastArrival=0;this.lastSampleTick=-Infinity;this.lastOutputTick=-Infinity;this.lastSample=undefined;this.interval=6;this.arrivalInterval=100;this.jitter=0;}
+  clear(){this.snapshots=[];this.lastArrival=0;this.lastSampleTick=-Infinity;this.lastSampleAt=-Infinity;this.lastOutputTick=-Infinity;this.lastSample=undefined;this.interval=6;this.arrivalInterval=100;this.jitter=0;}
 }
 
 /** Avoid a visible snap when a peer changes between direct RTC and server snapshots. */
