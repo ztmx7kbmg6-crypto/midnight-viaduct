@@ -14,6 +14,7 @@ type Command=
   |{type:'stop'};
 type Event=
   |{type:'state';state:State;seq:number;tick:number}
+  |{type:'peer-contact-predicted';seq:number;at:number}
   |{type:'peer-channel-state';peerId:string;state:'open'|'closed'}
   |{type:'peer-pose';peerId:string;tick:number;state:State;receivedAt:number}
   |{type:'peer-rtt';peerId:string;rtt:number;receivedAt:number}
@@ -33,6 +34,7 @@ let accumulator=0,lastFrame=performance.now(),lastNetworkInput=0,lastPublished=0
 const peerChannels=new Map<string,RTCDataChannel>();
 const peerProbeAt=new Map<string,number>();
 let lastPeerPose=0,lastPeerMetrics=0,peerPoseSent=0,peerPoseReceived=0;
+let lastPeerContactReport=0;
 const peerStates=new Map<string,LivePeerState&{tick:number}>(),peerRtts=new Map<string,number>();
 function postState(now:number){
   if(!state||now-lastPublished<40)return;
@@ -44,7 +46,7 @@ function installRoom(next:RoomState,id:string,startAtPerf?:number){
   const selfPlayer=next.players.find(player=>player.id===id);
   if(!selfPlayer)return;
   const newRace=roomStart!==next.start&&(next.phase==='countdown'||next.phase==='race');
-  if(newRace){roomStart=next.start;raceStartAtPerf=startAtPerf??performance.now();sequence=0;pending=[];peerStates.clear();peerRtts.clear();input={gas:0,brake:0,steer:0,lights:true,manual:false,gearUp:false,gearDown:false};}
+  if(newRace){roomStart=next.start;raceStartAtPerf=startAtPerf??performance.now();sequence=0;pending=[];peerStates.clear();peerRtts.clear();lastPeerContactReport=0;input={gas:0,brake:0,steer:0,lights:true,manual:false,gearUp:false,gearDown:false};}
   playerId=id;room=next;track=tracks.get(next.track);wet=!!next.wet;seed=next.seed??0;reactions={...next.reactions};
   pending=pending.filter(frame=>frame.seq>selfPlayer.ack);
   sequence=Math.max(sequence,selfPlayer.ack);
@@ -119,7 +121,10 @@ function step(now:number){
     simulate(state,frame.input,track,cars[selfPlayer.car],tick+1,wet);
     hitTraffic(state,traffic(track,seed,tick,state.s,8,reactions),track,reactions,tick);
     const stepAt=now-Math.max(0,accumulator-1/60)*1000;
-    predictPeerContacts(room.players,playerId,state,peerStates,stepAt,track);
+    if(predictPeerContacts(room.players,playerId,state,peerStates,stepAt,track)&&stepAt-lastPeerContactReport>=100){
+      lastPeerContactReport=stepAt;
+      scope.postMessage({type:'peer-contact-predicted',seq:frame.seq,at:stepAt} satisfies Event);
+    }
     accumulator-=1/60;count++;
     if(now-lastNetworkInput>=50)networkFrame=frame;
   }
