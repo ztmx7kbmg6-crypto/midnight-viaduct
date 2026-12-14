@@ -64,7 +64,10 @@ try {
   await q.locator('#chat-form button').click();
   await p.waitForFunction(()=>document.querySelector('#chat-log')?.textContent.includes('Night run'));
   await p.locator('#start-room').click();
-  await q.locator('#hud').waitFor();
+  await Promise.all([
+    p.waitForFunction(()=>document.body.classList.contains('driving'),null,{timeout:15000}),
+    q.waitForFunction(()=>document.body.classList.contains('driving'),null,{timeout:15000})
+  ]);
   await p.bringToFront();
   await p.keyboard.down('ArrowUp');
   await p.waitForFunction(()=>Number(document.getElementById('speed').textContent)>16,null,{timeout:30000});

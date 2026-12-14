@@ -15,6 +15,7 @@
     "terrain": "tsx scripts/terrain.mjs",
     "test:browser": "node scripts/browser-smoke.mjs",
     "test:worker": "node --import tsx scripts/worker-acceptance.mjs",
+    "test:worker-input": "node scripts/worker-input-check.mjs",
     "test:catalog": "node scripts/catalog-check.mjs",
     "test:traffic": "node --import tsx scripts/traffic-check.mjs",
     "test:mobile": "node scripts/mobile-drive-check.mjs",
