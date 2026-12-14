@@ -15,6 +15,11 @@ interface D1Database {prepare(sql:string):D1Statement}
 interface ExecutionContext {waitUntil(promise:Promise<unknown>):void}
 type Env={DB:D1Database;TURN_KEY_ID?:string;TURN_KEY_API_TOKEN?:string};
 const localRooms=new Map<string,Room>();
+// Cross-isolate rooms use D1 as their shared transport. Keep this cadence
+// close to the pulse throttle so WebSocket fallback does not render only a
+// few new poses per second. Local rooms avoid these operations entirely.
+const DISTRIBUTED_ROOM_POLL_MS=100;
+const DISTRIBUTED_ROOM_CHECKPOINT_MS=100;
 const emotes=new Set(['👍','⚡','🌙','🏁']);
 const stepMs=STEP*1000;
 let schemaReady:Promise<void>|undefined;
@@ -280,7 +285,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
      advance(next,now,frames,true);
      if(next.model.tick!==cached.model.tick||next.model.phase!==cached.model.phase||next.model.players.some((player,index)=>player.ack!==cached.model.players[index]?.ack)){
        stageStartedAt=performance.now();
-       const checkpointDue=next.model.phase!==cached.model.phase||now-room.lastPersistAt>=(allPlayersLocal?1000:300);
+       const checkpointDue=next.model.phase!==cached.model.phase||now-room.lastPersistAt>=(allPlayersLocal?1000:DISTRIBUTED_ROOM_CHECKPOINT_MS);
        if(!checkpointDue){data=next;}
        else if(await commitStored(db,cached,next)){next.revision=cached.revision+1;data=next;room.lastPersistAt=now;}
        else{
@@ -303,7 +308,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
      data=cached;
    }else{
      // Guest snapshots may be behind the room cache in another Worker isolate.
-     if(now-member.lastRoomReadAt>=200){member.lastRoomReadAt=now;data=await readStored(db,cached.model.code);}
+     if(now-member.lastRoomReadAt>=DISTRIBUTED_ROOM_POLL_MS){member.lastRoomReadAt=now;data=await readStored(db,cached.model.code);}
    }
    if(data){room.data=data;room.model=data.model;const serverNow=Date.now();if(hostSimulation&&allPlayersLocal){for(const peer of room.members)send(peer,{type:'room',room:data.model,serverNow,serverWorkMs:peer===member&&typeof msg.echo==='number'?performance.now()-workStartedAt:undefined,serverStagesMs:peer===member&&typeof msg.echo==='number'?stageMs:undefined,echo:peer.lastPulseEcho});}else send(member,{type:'room',room:data.model,serverNow,serverWorkMs:typeof msg.echo==='number'?performance.now()-workStartedAt:undefined,serverStagesMs:typeof msg.echo==='number'?stageMs:undefined,echo:typeof msg.echo==='number'&&Number.isFinite(msg.echo)?msg.echo:undefined});const polls:Promise<void>[]=[];if(now-member.lastEventPollAt>=2500){member.lastEventPollAt=now;polls.push(deliverEvents(member,db,room.model.code));}if(now-member.lastSignalPollAt>=1500){member.lastSignalPollAt=now;polls.push(deliverSignals(member,db,room.model.code));}await Promise.all(polls);}
   }finally{member.pulsePending=false;}return;
