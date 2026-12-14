@@ -172,8 +172,8 @@ function pollPeerRtt(now:number){
     }
   }
 }
-// Keep network cadence independent of the render loop so low mobile FPS does not
-// reduce room snapshots, peer poses, or RTT probes to the frame rate.
+// Browsers that cannot transfer RTCDataChannel keep a timed main-thread sender.
+// Transfer-capable browsers send poses and probes from physics.worker instead.
 window.setInterval(()=>{
   const now=performance.now();
   pollPeerRtt(now);sendPeerPoses(now);

@@ -65,7 +65,6 @@ function attachPeerChannel(peerId:string,channel:RTCDataChannel){
     if(probe){
       if(!probe.pong){try{channel.send(encodeRttProbe(probe.sentAt,true));}catch{/* closing */}}
       else if(peerProbeAt.get(peerId)===probe.sentAt){
-        peerProbeAt.delete(peerId);
         const rtt=performance.now()-probe.sentAt;
         if(rtt>0&&rtt<10000)scope.postMessage({type:'peer-rtt',peerId,rtt,receivedAt:performance.now()});
       }
