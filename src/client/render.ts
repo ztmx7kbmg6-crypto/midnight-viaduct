@@ -196,7 +196,7 @@ export class GameRender {
   }
   private rearView(time:number,car:T.Vector3,heading:number,grade:number,local:Driver,drivers:Driver[]){
     const renderer=this.renderer;
-    if(time-this.lastRear>(this.quick?65:38)){
+    if(time-this.lastRear>(this.minimum?120:this.quick?65:38)){
       this.lastRear=time;
       const backward=new T.Vector3(-Math.sin(heading),-grade,-Math.cos(heading));
       this.rear.position.copy(car).addScaledVector(backward,1.9);
@@ -489,7 +489,11 @@ export class GameRender {
       target.position.y-=.68;
       target.updateMatrixWorld();
     }
-    if(time-this.lastCity>200){this.city?.update(p.x,p.z); this.lastCity=time;}
+    if(time-this.lastCity>200){
+      const cityRange=this.quick?(menu?520:local.state.speed>68?500:local.state.speed>42?610:700):760;
+      const cityTiles=this.quick?(menu?10:local.state.speed>68?8:local.state.speed>42?12:16):24;
+      this.city?.update(p.x,p.z,cityRange,cityTiles);this.lastCity=time;
+    }
     this.particles.update(dt,this.pixelScale);
     this.speedPass.uniforms.pace.value=menu ? 0 : pace;
     if(this.world){

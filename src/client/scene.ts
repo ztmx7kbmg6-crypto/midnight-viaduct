@@ -651,9 +651,9 @@ export class CityAssets {
       if (response.ok && response.headers.get('Content-Type')?.includes('json')) this.records=(await response.json() as CityManifest).tiles;
     }).catch(()=>{});
   }
-  update(x:number,z:number) {
+  update(x:number,z:number,maxDistance=760,maxTiles=24) {
     if (!this.records.length) return;
-    const closest=this.records.map(record=>({record,dist:Math.hypot(record.x-x,record.z-z)})).filter(v=>v.dist<760).sort((a,b)=>a.dist-b.dist).slice(0,24);
+    const closest=this.records.map(record=>({record,dist:Math.hypot(record.x-x,record.z-z)})).filter(v=>v.dist<maxDistance).sort((a,b)=>a.dist-b.dist).slice(0,maxTiles);
     this.used=new Set(closest.map(v=>v.record.file));
     for (const [key,model] of this.loaded) if (!this.used.has(key)) {
       this.group.remove(model);

@@ -8,10 +8,12 @@ if(output)await mkdir(output,{recursive:true});
 const url=process.env.TEST_URL??'http://127.0.0.1:5173';
 const reports=[];
 try{
-  for(const device of [
+  const devices=[
     {name:'phone-landscape',width:844,height:390},
     {name:'tablet-landscape',width:1180,height:820},
-  ]){
+  ].filter(device=>!process.env.TEST_DEVICE||process.env.TEST_DEVICE===device.name);
+  assert.ok(devices.length,'TEST_DEVICE did not match a supported viewport');
+  for(const device of devices){
     const context=await browser.newContext({viewport:{width:device.width,height:device.height},isMobile:true,hasTouch:true,deviceScaleFactor:1});
     const page=await context.newPage();
     page.setDefaultTimeout(12000);
