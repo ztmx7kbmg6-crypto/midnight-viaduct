@@ -8,7 +8,7 @@ type Socket=WebSocket&{accept():void};
 type StoredInput={seq:number;input:Input;at:number};
 type Stored={model:RoomState;lastTickAt:number;ended:number;inputs:Record<string,StoredInput>;armingGraceUsed?:boolean;revision:number};
 type Room={model:RoomState;members:Set<Member>;data:Stored;lastPersistAt:number;lastFrameReadAt:number;frameReadPromise?:Promise<void>;inputFrames:Record<string,InputFrame[]>};
-type Member={socket:Socket;id:string;room?:Room;messageAt:number;lastSeq:number;lastSyncAt:number;lastInputAt:number;lastInputPersistAt:number;lastRoomReadAt:number;lastEventId:number;lastEventPollAt:number;signalCursor:number;lastSignalPollAt:number;lastPulseEcho?:number;queuedPulse?:Record<string,unknown>;pulsePending:boolean;closed:boolean;disconnect?:()=>void};
+type Member={socket:Socket;id:string;room?:Room;cacheOrigin:string;messageAt:number;lastSeq:number;lastSyncAt:number;lastInputAt:number;lastInputPersistAt:number;lastRoomReadAt:number;lastEventId:number;lastEventPollAt:number;signalCursor:number;lastSignalPollAt:number;lastPulseEcho?:number;queuedPulse?:Record<string,unknown>;pulsePending:boolean;closed:boolean;disconnect?:()=>void};
 interface D1Result {success:boolean;meta:{changes:number};results?:unknown[]}
 interface D1Statement {bind(...values:unknown[]):D1Statement;first<T=Record<string,unknown>>():Promise<T|null>;all<T=Record<string,unknown>>():Promise<{results:T[]}>;run():Promise<D1Result>}
 interface D1Database {prepare(sql:string):D1Statement}
@@ -19,7 +19,8 @@ const localRooms=new Map<string,Room>();
 // close to the pulse throttle so WebSocket fallback does not render only a
 // few new poses per second. Local rooms avoid these operations entirely.
 const DISTRIBUTED_ROOM_POLL_MS=100;
-const DISTRIBUTED_ROOM_CHECKPOINT_MS=100;
+const DISTRIBUTED_ROOM_CHECKPOINT_MS=250;
+const ROOM_CACHE_FRESH_MS=100;
 const emotes=new Set(['👍','⚡','🌙','🏁']);
 const stepMs=STEP*1000;
 let schemaReady:Promise<void>|undefined;
@@ -46,7 +47,7 @@ export default {async fetch(request:Request,env:Env,ctx?:ExecutionContext):Promi
   if(!origin||!(origin===url.origin||origin==='https://ztmx7kbmg6-crypto.github.io'))return new Response('Origin rejected',{status:403});
   const Pair=(globalThis as unknown as {WebSocketPair:new()=>Record<number,WebSocket>}).WebSocketPair;
   const pair=new Pair(),client=pair[0],server=pair[1] as Socket;server.accept();
-    const member:Member={socket:server,id:crypto.randomUUID(),messageAt:0,lastSeq:0,lastSyncAt:0,lastInputAt:0,lastInputPersistAt:0,lastRoomReadAt:0,lastEventId:0,lastEventPollAt:0,signalCursor:0,lastSignalPollAt:0,pulsePending:false,closed:false};
+    const member:Member={socket:server,id:crypto.randomUUID(),cacheOrigin:url.origin,messageAt:0,lastSeq:0,lastSyncAt:0,lastInputAt:0,lastInputPersistAt:0,lastRoomReadAt:0,lastEventId:0,lastEventPollAt:0,signalCursor:0,lastSignalPollAt:0,pulsePending:false,closed:false};
   const disconnect=()=>{
     member.closed=true;
     const cleanup=leave(member,env.DB).catch(error=>console.error('room leave failed',error instanceof Error?error.message:String(error)));
@@ -135,6 +136,20 @@ function clean(value:unknown,max:number){return typeof value==='string'?Array.fr
 function randomCode(){const bytes=crypto.getRandomValues(new Uint8Array(3));return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();}
 function inputFrom(p:Record<string,unknown>):Input{const n=(k:string,min:number,max:number)=>typeof p[k]==='number'&&Number.isFinite(p[k])?clamp(p[k] as number,min,max):0;return{gas:n('gas',0,1),brake:n('brake',0,1),steer:n('steer',-1,1),lights:p.lights!==false,manual:p.manual===true,gearUp:p.gearUp===true,gearDown:p.gearDown===true};}
 async function readStored(db:D1Database,code:string):Promise<Stored|null>{const row=await db.prepare('SELECT revision,data FROM mv_rooms WHERE code=?').bind(code).first<{revision:number;data:string}>();if(!row)return null;try{return {...JSON.parse(row.data) as Stored,revision:row.revision};}catch{return null;}}
+type EdgeCache={match(request:Request):Promise<Response|null>;put(request:Request,response:Response):Promise<void>};
+function defaultEdgeCache():EdgeCache|undefined{return(globalThis as unknown as {caches?:{default?:EdgeCache}}).caches?.default;}
+function roomCacheKey(origin:string,code:string){return new Request(new URL(`/__mv_room_cache/${encodeURIComponent(code)}`,origin));}
+async function readCachedRoom(origin:string,code:string,now:number):Promise<Stored|null>{
+ const cache=defaultEdgeCache();if(!cache)return null;
+ try{const response=await cache.match(roomCacheKey(origin,code));if(!response)return null;const envelope=await response.json() as {at?:unknown;data?:unknown};
+  if(typeof envelope.at!=='number'||now-envelope.at< -100||now-envelope.at>ROOM_CACHE_FRESH_MS||!envelope.data||typeof envelope.data!=='object')return null;
+  const data=envelope.data as Stored;if(data.model?.code!==code||!Array.isArray(data.model.players)||!Number.isFinite(data.lastTickAt))return null;return data;
+ }catch{return null;}
+}
+async function writeCachedRoom(origin:string,code:string,data:Stored){
+ const cache=defaultEdgeCache();if(!cache)return;
+ try{await cache.put(roomCacheKey(origin,code),new Response(JSON.stringify({at:Date.now(),data}),{headers:{'Content-Type':'application/json','Cache-Control':'public, max-age=1'}}));}catch{/* D1 remains the cross-datacenter fallback. */}
+}
 async function writeInputFrame(db:D1Database,code:string,id:string,seq:number,input:Input,at:number){
   await db.prepare('INSERT INTO mv_room_input_frames(code,player_id,seq,data,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(code,player_id,seq) DO NOTHING').bind(code,id,seq,JSON.stringify(input),at).run();
   if(seq%120<4)await db.prepare('DELETE FROM mv_room_input_frames WHERE code=? AND player_id=? AND seq<?').bind(code,id,Math.max(0,seq-360)).run();
@@ -255,11 +270,11 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database,ctx
   await db.prepare('DELETE FROM mv_room_signals WHERE created_at<?').bind(now-120_000).run();return;
  }
  if(type==='pulse'){
-   const now=Date.now();if(member.pulsePending){member.queuedPulse=msg;return;}if(now-member.lastSyncAt<90)return;member.lastSyncAt=now;member.pulsePending=true;
+   const now=Date.now();if(member.pulsePending){member.queuedPulse=msg;return;}if(now-member.lastSyncAt<45)return;member.lastSyncAt=now;member.pulsePending=true;
   if(typeof msg.echo==='number'&&Number.isFinite(msg.echo))member.lastPulseEcho=msg.echo;
   try{
    const workStartedAt=performance.now();
-   const stageMs:{inputFlush:number;frameRead:number;roomRead:number;roomWrite:number;frameSource:'isolate'|'d1'}={inputFlush:0,frameRead:0,roomRead:0,roomWrite:0,frameSource:'d1'};
+   const stageMs:{inputFlush:number;frameRead:number;roomRead:number;roomCacheRead:number;roomCacheHit:boolean;roomCacheWrite:number;roomWrite:number;frameSource:'isolate'|'d1'}={inputFlush:0,frameRead:0,roomRead:0,roomCacheRead:0,roomCacheHit:false,roomCacheWrite:0,roomWrite:0,frameSource:'d1'};
    const cached=room.data;
    const phase=cached.model.phase;
    const lifecycle=['preparing','syncing','arming'].includes(phase);
@@ -305,6 +320,11 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database,ctx
        }
        stageMs.roomWrite=performance.now()-stageStartedAt;
      }
+     if(data&&!allPlayersLocal){
+       const cacheStartedAt=performance.now(),write=writeCachedRoom(member.cacheOrigin,cached.model.code,data);
+       if(ctx){try{ctx.waitUntil(write);}catch{await write;}}else await write;
+       stageMs.roomCacheWrite=performance.now()-cacheStartedAt;
+     }
    }else if(shouldAdvance){
      data=await mutate(db,cached.model.code,d=>advance(d,now,{},d.model.host===member.id));
    }else if(allPlayersLocal&&phase==='race'){
@@ -314,7 +334,8 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database,ctx
      data=cached;
    }else{
      // Guest snapshots may be behind the room cache in another Worker isolate.
-     if(now-member.lastRoomReadAt>=DISTRIBUTED_ROOM_POLL_MS){member.lastRoomReadAt=now;const roomReadStartedAt=performance.now();data=await readStored(db,cached.model.code);stageMs.roomRead=performance.now()-roomReadStartedAt;}
+     const cacheReadStartedAt=performance.now();data=await readCachedRoom(member.cacheOrigin,cached.model.code,now);stageMs.roomCacheRead=performance.now()-cacheReadStartedAt;stageMs.roomCacheHit=!!data;
+     if(!data){data=cached;if(now-member.lastRoomReadAt>=DISTRIBUTED_ROOM_POLL_MS){member.lastRoomReadAt=now;const roomReadStartedAt=performance.now();data=await readStored(db,cached.model.code);stageMs.roomRead=performance.now()-roomReadStartedAt;}}
    }
    if(data){room.data=data;room.model=data.model;const serverNow=Date.now();if(hostSimulation&&allPlayersLocal){for(const peer of room.members)send(peer,{type:'room',room:data.model,serverNow,serverWorkMs:peer===member&&typeof msg.echo==='number'?performance.now()-workStartedAt:undefined,serverStagesMs:peer===member&&typeof msg.echo==='number'?stageMs:undefined,echo:peer.lastPulseEcho});}else send(member,{type:'room',room:data.model,serverNow,serverWorkMs:typeof msg.echo==='number'?performance.now()-workStartedAt:undefined,serverStagesMs:typeof msg.echo==='number'?stageMs:undefined,echo:typeof msg.echo==='number'&&Number.isFinite(msg.echo)?msg.echo:undefined});const polls:Promise<void>[]=[];if(now-member.lastEventPollAt>=2500){member.lastEventPollAt=now;polls.push(deliverEvents(member,db,room.model.code));}if(now-member.lastSignalPollAt>=1500){member.lastSignalPollAt=now;polls.push(deliverSignals(member,db,room.model.code));}await Promise.all(polls);}
   }finally{

@@ -123,4 +123,4 @@ globalThis.setInterval(()=>{
   const echo=performance.now();pulseTimes.set(echo,echo);
   if(pulseTimes.size>16)pulseTimes.delete(pulseTimes.keys().next().value!);
   try{socket.send(JSON.stringify({type:'pulse',echo}));pulseCount++;}catch{/* The close event will reset the heartbeat. */}
-},100);
+},50);
