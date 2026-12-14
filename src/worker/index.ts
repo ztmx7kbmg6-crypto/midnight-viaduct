@@ -1,6 +1,6 @@
 import { traffic, hitTraffic, expireTraffic } from '../shared/traffic.js';
 import { ballot, finishFrame, resolveContacts, cars, clamp, neutral, simulate, spawn, STEP, type Driver, type Input, type RoomState } from '../shared/physics.js';
-import { catchUpTicks, inputAtSequence, inputIsFresh, type InputFrame } from '../shared/input-timeline.js';
+import { catchUpTicks, inputAtTime, inputIsFreshAt, type InputFrame } from '../shared/input-timeline.js';
 import { tracks } from '../shared/tracks.js';
 
 type Socket=WebSocket&{accept():void};
@@ -142,7 +142,7 @@ async function writeInputFrame(db:D1Database,code:string,id:string,seq:number,in
   if(seq%120<4)await db.prepare('DELETE FROM mv_room_input_frames WHERE code=? AND player_id=? AND seq<?').bind(code,id,Math.max(0,seq-360)).run();
 }
 async function readInputFrames(db:D1Database,code:string):Promise<Record<string,InputFrame[]>>{
-  const rows=await db.prepare('SELECT player_id,seq,data,updated_at FROM mv_room_input_frames WHERE code=? ORDER BY player_id,seq').bind(code).all<{player_id:string;seq:number;data:string;updated_at:number}>();
+  const rows=await db.prepare('SELECT player_id,seq,data,updated_at FROM mv_room_input_frames WHERE code=? ORDER BY player_id,updated_at,seq').bind(code).all<{player_id:string;seq:number;data:string;updated_at:number}>();
   const frames:Record<string,InputFrame[]>={};
   for(const row of rows.results){try{(frames[row.player_id]??=[]).push({seq:row.seq,input:JSON.parse(row.data) as Input,at:row.updated_at});}catch{/* Ignore malformed input samples without poisoning room simulation. */}}
   return frames;
@@ -219,16 +219,16 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
  }
 }
 function advance(data:Stored,now:number,framesByPlayer:Record<string,InputFrame[]>){
- const model=data.model;if(!['countdown','race'].includes(model.phase))return;let count=catchUpTicks(data.lastTickAt,now,stepMs);if(count<1)return;data.lastTickAt+=count*stepMs;
+ const model=data.model;if(!['countdown','race'].includes(model.phase))return;const count=catchUpTicks(data.lastTickAt,now,stepMs);if(count<1)return;const firstTickAt=data.lastTickAt+stepMs;data.lastTickAt+=count*stepMs;
  const indexes:Record<string,number>={};
- while(count--){model.tick++;if(model.phase==='countdown'&&model.tick>=model.start)model.phase='race';if(model.phase==='race'){
-  const track=tracks.get(model.track)!;const elapsed=model.tick-model.start;expireTraffic(model.reactions!,elapsed);const previous=model.players.map(p=>p.state.s);
+ for(let advanced=0;advanced<count;advanced++){model.tick++;if(model.phase==='countdown'&&model.tick>=model.start)model.phase='race';if(model.phase==='race'){
+  const track=tracks.get(model.track)!;const elapsed=model.tick-model.start;const tickTime=firstTickAt+advanced*stepMs;expireTraffic(model.reactions!,elapsed);const previous=model.players.map(p=>p.state.s);
   for(const p of model.players){
    let stored=data.inputs[p.id]??{seq:0,input:neutral,at:0};
    const frames=framesByPlayer[p.id]??[];let index=indexes[p.id]??0;
-   stored=inputAtSequence(frames,elapsed+1,stored);while(index<frames.length&&frames[index].seq<=elapsed+1)index++;indexes[p.id]=index;
+   stored=inputAtTime(frames,tickTime,stored);while(index<frames.length&&frames[index].at<=tickTime)index++;indexes[p.id]=index;
    data.inputs[p.id]=stored;p.ack=stored.seq;
-   const fresh=inputIsFresh(stored,elapsed+1);const command=fresh?stored.input:{...neutral,manual:stored.input.manual,lights:stored.input.lights};
+   const fresh=inputIsFreshAt(stored,tickTime);const command=fresh?stored.input:{...neutral,manual:stored.input.manual,lights:stored.input.lights};
    simulate(p.state,command,track,cars[p.car],elapsed+1,!!model.wet);hitTraffic(p.state,traffic(track,model.seed!,elapsed,p.state.s,8,model.reactions),track,model.reactions!,elapsed);
   }
   if(!model.players.some(p=>p.state.finish))resolveContacts(model.players,track);if(finishFrame(model.players,previous,track,elapsed+1)||elapsed>60*60*15)model.phase='results';

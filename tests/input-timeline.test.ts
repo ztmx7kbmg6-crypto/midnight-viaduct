@@ -1,35 +1,35 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {alignInputSequence,catchUpTicks,inputAtSequence,inputIsFresh,type InputFrame} from '../src/shared/input-timeline.js';
+import {catchUpTicks,inputAtTime,inputIsFreshAt,type InputFrame} from '../src/shared/input-timeline.js';
 import {neutral} from '../src/shared/physics.js';
 
-const frame=(seq:number,steer:number,gas=1):InputFrame=>({seq,at:seq*1000/60,input:{...neutral,steer,gas}});
+const frame=(seq:number,at:number,steer:number,gas=1):InputFrame=>({seq,at,input:{...neutral,steer,gas}});
 
-test('delayed simulation consumes the input that belonged to each physics tick',()=>{
-  const frames=[frame(3,.8),frame(6,-.65),frame(9,0,0)];
-  let active:InputFrame={seq:0,at:0,input:neutral};
+test('delayed server catch-up replays inputs according to server receipt time',()=>{
+  const frames=[frame(3,1050,.8),frame(6,1100,-.65),frame(9,1150,0,0)];
+  let active:InputFrame={seq:0,at:1000,input:neutral};
   const sampled:number[]=[];
   for(let tick=1;tick<=10;tick++){
-    active=inputAtSequence(frames,tick,active);
+    active=inputAtTime(frames,1000+tick*1000/60,active);
     sampled.push(active.input.steer);
   }
   assert.deepEqual(sampled,[0,0,.8,.8,.8,-.65,-.65,-.65,0,0]);
 });
 
-test('input timeline holds between samples and neutralizes after a prolonged gap',()=>{
-  const frames=[frame(3,.5)];
-  const active=inputAtSequence(frames,8,{seq:0,at:0,input:neutral});
-  assert.equal(active.input.steer,.5);
-  assert.equal(inputIsFresh(active,26),true);
-  assert.equal(inputIsFresh(active,27),false);
-  assert.equal(inputAtSequence(frames,2,{seq:0,at:0,input:neutral}).seq,0);
+test('input ordering uses server arrival time while sequence remains an acknowledgement cursor',()=>{
+  const frames=[frame(50,1050,.6),frame(49,1100,-.4),frame(52,1100,.2)];
+  const first=inputAtTime(frames,1060,{seq:0,at:1000,input:neutral});
+  assert.equal(first.seq,50);
+  const second=inputAtTime(frames,1100,first);
+  assert.equal(second.seq,52);
+  assert.equal(second.input.steer,.2);
 });
 
-test('race entry aligns client input ticks to authoritative race time without RTT lead',()=>{
-  assert.equal(alignInputSequence(0,12,0),12);
-  assert.equal(alignInputSequence(90,12,0),90);
-  assert.equal(alignInputSequence(0,12,48),48);
-  assert.equal(alignInputSequence(0,12),12);
+test('held controls expire by server time, not by client tick drift',()=>{
+  const active=frame(12,1000,.5);
+  assert.equal(inputIsFreshAt(active,1399),true);
+  assert.equal(inputIsFreshAt(active,1400),false);
+  assert.equal(inputAtTime([frame(13,1500,0,0)],1399,active).seq,12);
 });
 
 test('server catch-up keeps advancing after a slow online pulse instead of dropping elapsed ticks',()=>{

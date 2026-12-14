@@ -32,7 +32,8 @@
     "vehicles:minimum": "node scripts/vehicle-minimum.mjs",
     "test:worker-contact": "node scripts/worker-contact-check.mjs",
     "test:worker-disconnect": "node scripts/worker-disconnect-check.mjs",
-    "test:webrtc": "node scripts/webrtc-check.mjs"
+    "test:webrtc": "node scripts/webrtc-check.mjs",
+    "test:online-forward": "node scripts/online-forward-check.mjs"
   },
   "engines": {
     "node": ">=22.12.0"

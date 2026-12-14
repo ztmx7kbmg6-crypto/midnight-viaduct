@@ -17,21 +17,21 @@ export function alignInputSequence(localSequence:number,serverElapsed:number,ack
   return Math.max(Math.floor(localSequence),Math.floor(ack),Math.max(0,Math.floor(serverElapsed)));
 }
 
-/** Resolve the command that was active at a client simulation tick. */
-export function inputAtSequence(
+/** Resolve the latest input the server had received by an authoritative tick's wall time. */
+export function inputAtTime(
   frames:readonly InputFrame[],
-  sequence:number,
+  tickTime:number,
   previous:InputFrame,
 ):InputFrame {
   let result=previous;
   for(const frame of frames){
-    if(frame.seq>sequence)break;
-    if(frame.seq>result.seq)result=frame;
+    if(frame.at>tickTime)break;
+    if(frame.at>result.at||(frame.at===result.at&&frame.seq>result.seq))result=frame;
   }
   return result;
 }
 
-/** A held control becomes neutral after roughly 400 ms without a fresh sample. */
-export function inputIsFresh(frame:InputFrame,sequence:number){
-  return sequence-frame.seq<24;
+/** A held control becomes neutral after roughly 400 ms without a server-received sample. */
+export function inputIsFreshAt(frame:InputFrame,tickTime:number,maxAgeMs=400){
+  return tickTime-frame.at<maxAgeMs;
 }
