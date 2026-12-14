@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {catchUpTicks,inputAtTime,inputIsFreshAt,type InputFrame} from '../src/shared/input-timeline.js';
+import {catchUpTicks,inputAtTime,inputIsFreshAt,mergeInputFrames,type InputFrame} from '../src/shared/input-timeline.js';
 import {neutral} from '../src/shared/physics.js';
 
 const frame=(seq:number,at:number,steer:number,gas=1):InputFrame=>({seq,at,input:{...neutral,steer,gas}});
@@ -23,6 +23,13 @@ test('input ordering uses server arrival time while sequence remains an acknowle
   const second=inputAtTime(frames,1100,first);
   assert.equal(second.seq,52);
   assert.equal(second.input.steer,.2);
+});
+
+test('local input observations merge with D1 history without duplicate sequence frames',()=>{
+  const old=frame(12,1200,.2),remote=frame(15,1250,.4),latest=frame(12,1200,.8);
+  const merged=mergeInputFrames({host:[old,remote]},{host:[latest]});
+  assert.deepEqual(merged.host,[latest,remote]);
+  assert.equal(inputAtTime(merged.host,1200,frame(9,1100,0)).input.steer,.8,'the locally observed copy wins while preserving timestamp order');
 });
 
 test('held controls expire by server time, not by client tick drift',()=>{

@@ -6,6 +6,17 @@ export interface InputFrame {
   at:number;
 }
 
+/** Combine locally observed and persisted inputs, preferring the newest copy of each sequence. */
+export function mergeInputFrames(...sets:Record<string,InputFrame[]>[]):Record<string,InputFrame[]>{
+  const merged:Record<string,InputFrame[]>={};
+  for(const set of sets)for(const [playerId,frames] of Object.entries(set)){
+    const bySequence=new Map((merged[playerId]??[]).map(frame=>[frame.seq,frame]));
+    for(const frame of frames)bySequence.set(frame.seq,frame);
+    merged[playerId]=[...bySequence.values()].sort((a,b)=>a.at-b.at||a.seq-b.seq);
+  }
+  return merged;
+}
+
 /** Bound catch-up work without dropping ordinary multi-second pulse delays. */
 export function catchUpTicks(lastTickAt:number,now:number,stepMs:number,maxTicks=600){
   if(!Number.isFinite(lastTickAt)||!Number.isFinite(now)||!Number.isFinite(stepMs)||stepMs<=0)return 0;

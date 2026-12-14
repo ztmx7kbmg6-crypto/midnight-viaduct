@@ -1,6 +1,6 @@
 import { traffic, hitTraffic, expireTraffic } from '../shared/traffic.js';
 import { ballot, finishFrame, resolveContacts, cars, clamp, neutral, simulate, spawn, STEP, type Driver, type Input, type RoomState } from '../shared/physics.js';
-import { catchUpTicks, inputAtTime, inputIsFreshAt, type InputFrame } from '../shared/input-timeline.js';
+import { catchUpTicks, inputAtTime, inputIsFreshAt, mergeInputFrames, type InputFrame } from '../shared/input-timeline.js';
 import { ARM_TIMEOUT_MS, PREPARE_TIMEOUT_MS, RACE_START_LEAD_MS, SYNC_TIMEOUT_MS, scheduleRaceStartAt } from '../shared/race-clock.js';
 import { tracks } from '../shared/tracks.js';
 
@@ -19,7 +19,6 @@ const emotes=new Set(['👍','⚡','🌙','🏁']);
 const stepMs=STEP*1000;
 let schemaReady:Promise<void>|undefined;
 const roomQueues=new Map<string,Promise<void>>();
-const inputWrites=new Map<string,Set<Promise<void>>>();
 const liveInputFrames=new Map<string,Record<string,InputFrame[]>>();
 let lastRoomCleanup=0;
 const allowedOrigins=new Set(['https://ztmx7kbmg6-crypto.github.io']);
@@ -125,15 +124,6 @@ async function serializeRoom<T>(code:string,work:()=>Promise<T>):Promise<T>{
   await previous;
   try{return await work();}finally{release();if(roomQueues.get(code)===queued)roomQueues.delete(code);}
 }
-function trackInputWrite(code:string,playerId:string,write:()=>Promise<void>){
- const key=`${code}:${playerId}`,pending=inputWrites.get(key)??new Set<Promise<void>>();
- const current=write();pending.add(current);inputWrites.set(key,pending);
- return current.finally(()=>{pending.delete(current);if(!pending.size&&inputWrites.get(key)===pending)inputWrites.delete(key);});
-}
-async function flushInputWrites(code:string){
- const prefix=`${code}:`,pending=[...inputWrites].filter(([key])=>key.startsWith(prefix)).flatMap(([,writes])=>[...writes]);
- if(pending.length)await Promise.all(pending.map(write=>write.catch(()=>{})));
-}
 function send(member:Member,message:unknown){try{member.socket.send(JSON.stringify(message));}catch{/* close event removes the member */}}
 function sendRoom(room:Room,type='room'){const serverNow=Date.now();for(const member of room.members)send(member,{type,room:room.model,serverNow});}
 function clean(value:unknown,max:number){return typeof value==='string'?Array.from(value.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').trim()).slice(0,max).join(''):'';}
@@ -202,7 +192,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
   const seq=msg.seq,now=Date.now();const clockReached=room.model.phase==='countdown'&&!!room.model.startAt&&now>=room.model.startAt;
   if((room.model.phase!=='race'&&!clockReached)||typeof seq!=='number'||!Number.isSafeInteger(seq)||seq<=member.lastSeq||now-member.lastInputAt<45)return;member.lastSeq=seq;member.lastInputAt=now;
   const frame={seq,input:inputFrom(msg),at:now};rememberInputFrame(room.model.code,member.id,frame);
-  await trackInputWrite(room.model.code,member.id,()=>writeInputFrame(db,room.model.code,member.id,seq,frame.input,now));return;
+  await writeInputFrame(db,room.model.code,member.id,seq,frame.input,now);return;
  }
  if(type==='ready'||type==='sync-ack'){
   const now=Date.now();
@@ -273,10 +263,8 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
        stageMs.frameSource='isolate';
        frames=recentInputFrames(cached.model.code,now,cached.lastTickAt);
      }else{
-       await flushInputWrites(cached.model.code);
-       stageMs.inputFlush=performance.now()-stageStartedAt;
-       stageStartedAt=performance.now();
-       frames=await readInputFrames(db,cached.model.code,cached.lastTickAt-2000);
+       const localFrames=recentInputFrames(cached.model.code,now,cached.lastTickAt);
+       frames=mergeInputFrames(await readInputFrames(db,cached.model.code,cached.lastTickAt-2000),localFrames);
        stageMs.frameRead=performance.now()-stageStartedAt;
      }
      const next=structuredClone(cached);
@@ -286,8 +274,9 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
        if(await commitStored(db,cached,next)){next.revision=cached.revision+1;data=next;}
        else{
          if(stageMs.frameSource==='isolate'){
-           let fallbackStartedAt=performance.now();await flushInputWrites(cached.model.code);stageMs.inputFlush+=performance.now()-fallbackStartedAt;
-           fallbackStartedAt=performance.now();frames=await readInputFrames(db,cached.model.code,cached.lastTickAt-2000);stageMs.frameRead+=performance.now()-fallbackStartedAt;stageMs.frameSource='d1';
+           const fallbackStartedAt=performance.now();
+           frames=mergeInputFrames(await readInputFrames(db,cached.model.code,cached.lastTickAt-2000),recentInputFrames(cached.model.code,Date.now(),cached.lastTickAt));
+           stageMs.frameRead+=performance.now()-fallbackStartedAt;stageMs.frameSource='d1';
          }
          data=await mutate(db,cached.model.code,d=>advance(d,now,frames,d.model.host===member.id));
        }
