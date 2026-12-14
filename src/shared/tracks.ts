@@ -179,5 +179,20 @@ for(const [i,base] of [...routes].entries()){
   }
 }
 
-export const tracks = new Map(routes.map(route => [route.id,makeTrack(route)]));
+// Keep route definitions cheap to import in the physics Worker. Build only the
+// selected track there; iterating the registry still materializes all routes.
+class TrackRegistry extends Map<string,Track> {
+  override get size(){return routes.length;}
+  override get(id:string){
+    const cached=super.get(id);if(cached)return cached;
+    const route=routes.find(item=>item.id===id);if(!route)return undefined;
+    const track=makeTrack(route);super.set(id,track);return track;
+  }
+  override has(id:string){return super.has(id)||routes.some(route=>route.id===id);}
+  override *keys():MapIterator<string>{for(const route of routes)yield route.id;}
+  override *values():MapIterator<Track>{for(const route of routes)yield this.get(route.id)!;}
+  override *entries():MapIterator<[string,Track]>{for(const route of routes)yield [route.id,this.get(route.id)!];}
+  override [Symbol.iterator]():MapIterator<[string,Track]>{return this.entries();}
+}
+export const tracks=new TrackRegistry();
 export const angleDifference = (from: number, to: number) => wrapAngle(to-from);

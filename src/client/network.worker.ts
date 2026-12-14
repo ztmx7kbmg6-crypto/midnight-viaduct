@@ -1,7 +1,8 @@
 type ConnectCommand={type:'connect';endpoint:string};
 type SendCommand={type:'send';message:object};
 type CloseCommand={type:'close'};
-type Command=ConnectCommand|SendCommand|CloseCommand;
+type InputPortCommand={type:'input-port';port:MessagePort};
+type Command=ConnectCommand|SendCommand|CloseCommand|InputPortCommand;
 type WorkerEvent={type:'open'}|{type:'packet';message:Record<string,unknown>}|{type:'error';message:string}|{type:'closed';code:number;reason:string}|{type:'metrics';pulseCount:number};
 
 const scope=self as unknown as {
@@ -15,13 +16,14 @@ let pulseActive=false;
 let roomAwaiting=false;
 let pendingRoom:Record<string,unknown>|undefined;
 let pulseCount=0;
+let inputCount=0,inputPort:MessagePort|undefined;
 const pulseTimes=new Map<number,number>();
 
 function post(message:WorkerEvent){
   try{scope.postMessage(message);}catch{/* The owning page may already be gone. */}
 }
 function deliverPacket(message:Record<string,unknown>){
-  if(message.type!=='room'){post({type:'packet',message});return;}
+  if(!message.room){post({type:'packet',message});return;}
   if(roomAwaiting){pendingRoom=message;return;}
   roomAwaiting=true;post({type:'packet',message});
 }
@@ -54,7 +56,7 @@ function connect(endpoint:string){
         const sentAt=pulseTimes.get(packet.echo);
         if(sentAt!==undefined){packet.workerRttMs=performance.now()-sentAt;pulseTimes.delete(packet.echo);}
       }
-      if(packet.type==='room')packet.workerPulseTotal=pulseCount;
+      if(packet.room){packet.workerPulseTotal=pulseCount;packet.workerInputTotal=inputCount;}
       deliverPacket(packet);
     }catch{/* Ignore malformed server frames without stopping the room. */}
   });
@@ -64,7 +66,7 @@ function connect(endpoint:string){
   current.addEventListener('close',event=>{
     if(socket!==current)return;
     if(connectTimer){clearTimeout(connectTimer);connectTimer=0;}
-    socket=undefined;terminal=true;pulseActive=false;roomAwaiting=false;pendingRoom=undefined;pulseTimes.clear();pulseCount=0;
+    socket=undefined;terminal=true;pulseActive=false;roomAwaiting=false;pendingRoom=undefined;pulseTimes.clear();pulseCount=0;inputCount=0;
     post({type:'closed',code:event.code,reason:event.reason});
   });
 }
@@ -72,6 +74,12 @@ function connect(endpoint:string){
 scope.onmessage=event=>{
   const command=event.data;
   if(command.type==='connect'){connect(command.endpoint);return;}
+  if(command.type==='input-port'){
+    inputPort?.close();inputPort=command.port;inputPort.onmessage=message=>{
+      if(socket?.readyState!==WebSocket.OPEN||socket.bufferedAmount>=64000)return;
+      try{socket.send(JSON.stringify({type:'input',...(message.data as object)}));inputCount++;}catch{/* Closing sockets discard buffered local input. */}
+    };inputPort.start();return;
+  }
   if(command.type==='close'){terminal=true;pulseActive=false;closeSocket();return;}
   if((command as {type?:string}).type==='metrics'){post({type:'metrics',pulseCount});return;}
   if((command as {type?:string}).type==='ack-room'){

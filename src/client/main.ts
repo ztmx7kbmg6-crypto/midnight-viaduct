@@ -66,12 +66,11 @@ function weather(rain:boolean,key:number){
 }
 let soloTick=0, soloDrivers:Driver[]=[];
 let id='', transport:Worker|undefined, transportOpen=false, connecting:Promise<void>|undefined, room:RoomState|undefined;
-let localPrediction:State|undefined, localDraw:State|undefined, seq=0;
-let inputs:Array<{seq:number;input:Input}>=[];
-let pendingNetworkInput:{seq:number;input:Input}|undefined;
+let localPrediction:State|undefined, localDraw:State|undefined, predictionSeq=0;
 const history=new Map<string,{tick:number;s:State}[]>();
 let syncTime=0, syncTick=0, finishOpen=false, lastPhase='lobby';
-let lights=true, lastFrame=performance.now(), simulationFrame=performance.now(), simulationAccumulator=0, uiClock=0, lastNetworkInput=0;
+let lights=true, lastFrame=performance.now(), simulationFrame=performance.now(), simulationAccumulator=0, uiClock=0, onlineInputSignature='';
+let physicsWorker:Worker|undefined;
 type PeerLink={pc:RTCPeerConnection;channel?:RTCDataChannel;poses:PeerPoseBuffer;rtts:RttWindow;rttAt:number;lastProbeSent:number;lastStats:number;signalQueue:Promise<void>};
 const peerLinks=new Map<string,PeerLink>();
 const wsRtts=new RttWindow();let wsRttAt=0,lastPeerSend=0;
@@ -147,7 +146,8 @@ function peerState(peer:Driver,expected:number):State|undefined{
 }
 function sendPeerPoses(now:number){
   if(mode!=='online'||!room||!localPrediction||room.phase!=='race'||now-lastPeerSend<50)return;
-  lastPeerSend=now;const tick=Math.max(0,Math.floor(room.tick-room.start+inputs.length));
+  lastPeerSend=now;const ack=room.players.find(player=>player.id===id)?.ack??0;
+  const tick=Math.max(0,Math.floor(room.tick-room.start+Math.max(0,predictionSeq-ack)));
   const packet=encodePeerPose(tick,localPrediction);
   for(const link of peerLinks.values())if(link.channel?.readyState==='open'&&link.channel.bufferedAmount<4096)link.channel.send(packet);
 }
@@ -263,7 +263,8 @@ courseVote.onchange=timeVote.onchange=()=>send({type:'vote',track:courseVote.val
 applyTransmission();setTrack(track);setCar(3);
 function setMode(next:typeof mode) {
   mode=next; const driving=mode!=='menu';
-  simulationFrame=performance.now();simulationAccumulator=0;pendingNetworkInput=undefined;lastNetworkInput=0;
+  simulationFrame=performance.now();simulationAccumulator=0;onlineInputSignature='';
+  if(next!=='online')stopPhysicsWorker();
   if(driving)el('hud').append(quality);
   else el('sound').before(quality);
   document.body.classList.toggle('driving',driving); el('hud').hidden=!driving;
@@ -400,8 +401,28 @@ for(const icon of ['👍','⚡','🌙','🏁']){
 function send(message:object){
   if(transportOpen&&transport)transport.postMessage({type:'send',message});
 }
+function stopPhysicsWorker(){
+  if(!physicsWorker)return;
+  physicsWorker.postMessage({type:'stop'});physicsWorker.terminate();physicsWorker=undefined;
+  onlineInputSignature='';localPrediction=undefined;localDraw=undefined;predictionSeq=0;
+}
+function ensurePhysicsWorker(){
+  if(physicsWorker||!transport)return;
+  const worker=new Worker(new URL('./physics.worker.ts',import.meta.url),{type:'module'});
+  const bridge=new MessageChannel();
+  transport.postMessage({type:'input-port',port:bridge.port2},[bridge.port2]);
+  worker.postMessage({type:'network-port',port:bridge.port1},[bridge.port1]);
+  worker.addEventListener('message',event=>{
+    const message=event.data as {type?:string;state?:State;seq?:number};
+    if(physicsWorker!==worker||message.type!=='state'||!message.state)return;
+    localPrediction=message.state;predictionSeq=message.seq??predictionSeq;
+    if(!localDraw)localDraw={...message.state};
+  });
+  physicsWorker=worker;
+}
 function disconnectTransport(worker:Worker){
   if(transport!==worker)return;
+  stopPhysicsWorker();
   transportOpen=false;transport=undefined;worker.terminate();closeAllPeers();
   const disconnected=Boolean(room);room=undefined;updateLobby();
   if(mode==='online')setMode('menu');
@@ -429,7 +450,7 @@ function connect():Promise<void>{
       }
       if(data.type==='packet'&&data.message&&typeof data.message==='object'){
         const message=data.message as Parameters<typeof receive>[0];
-        try{receive(message);}finally{if(message.type==='room'&&transport===worker)worker.postMessage({type:'ack-room'});}
+        try{receive(message);}finally{if(message.room&&transport===worker)worker.postMessage({type:'ack-room'});}
         return;
       }
       if(data.type==='error'){
@@ -453,6 +474,7 @@ async function join(existing:boolean){
   create.disabled=join.disabled=true;
   try{
     await connect();
+    ensurePhysicsWorker();
     send({type:existing?'join':'create',name:el<HTMLInputElement>('driver').value,code:el<HTMLInputElement>('code').value,track:track.route.id,day:day.value==="day",car});
   }catch(e){el('room-error').textContent=(e as Error).message;}
   finally{create.disabled=join.disabled=false;}
@@ -503,26 +525,19 @@ function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:
     day.value=room.day?'day':'night';day.dispatchEvent(new Event('change'));
     releaseGaragePreview();el('startup-status').hidden=false;el('startup-status').querySelector('span')!.textContent='オンラインレースを準備しています…';
     hideResults();roomDialog.close();setTrack(tracks.get(room.track)!);setMode('online');weather(!!room.wet,room.seed??0);
-    history.clear();seq=0;inputs=[];localPrediction=undefined;localDraw=undefined;lights=true;simulationAccumulator=0;
+    history.clear();predictionSeq=0;localPrediction=undefined;localDraw=undefined;lights=true;simulationAccumulator=0;
     void ensureRenderer().then(result=>{
       el('startup-status').hidden=true;
       if(!result&&transportOpen){send({type:'leave'});toast('WebGL 2が利用できないため、ルームを退出しました。');}
     });
   }
   if(mode==='online') {
+    ensurePhysicsWorker();
+    physicsWorker?.postMessage({type:'room',id,room});
     reactions={...room.reactions};
     for(const p of [...room.players].sort((a,b)=>Number(a.id===id)-Number(b.id===id))) {
       if(p.id===id){
-        inputs=inputs.filter(item=>item.seq>p.ack);
-        if(pendingNetworkInput&&pendingNetworkInput.seq<=p.ack)pendingNetworkInput=undefined;
-        localPrediction={...p.state};
-        if(room.phase==='race')for(const item of inputs){
-          const step=room.tick-room.start+item.seq-p.ack;
-          simulate(localPrediction,item.input,track,cars[p.car],step+1,wet);
-          hitTraffic(localPrediction,traffic(track,seed,step,localPrediction.s,8,reactions),track,reactions,step);
-          predictPlayerContact(localPrediction,p,step);
-        }
-        if(!localDraw||Math.abs(localDraw.s-localPrediction.s)>24||Math.abs(localDraw.offset-localPrediction.offset)>track.route.width*.9)localDraw={...localPrediction};
+        if(!physicsWorker){localPrediction={...p.state};if(!localDraw)localDraw={...p.state};}
       }else{
         const timeline=history.get(p.id)??[];
         if(timeline.at(-1)?.tick===room.tick)timeline.pop();
@@ -620,12 +635,6 @@ function remoteState(p:Driver,tick:number) {
   const a=states[i-1],b=states[i];
   return interpolate(a.s,b.s,(tick-a.tick)/(b.tick-a.tick));
 }
-function predictPlayerContact(state:State,self:Driver,tick:number){
-  if(mode!=='online'||!room||room.phase!=='race')return;
-  const local={...self,state};
-  const ghosts=room.players.filter(p=>p.id!==self.id).map(p=>({...p,state:{...(peerState(p,tick)??remoteState(p,tick))}}));
-  if(ghosts.length)resolveContacts([local,...ghosts],track);
-}
 function simulateStep() {
   if(mode==='solo'){
     if(finishOpen)return;
@@ -645,27 +654,23 @@ function simulateStep() {
     if(!soloDrivers.some(p=>p.state.finish))resolveContacts(soloDrivers,track);
     if(finishFrame(soloDrivers,previous,track,soloTick+1)||soloTick>60*60*15)showResults(soloDrivers);
   }
-  if(mode==='online'&&room?.phase==='race'&&localPrediction){
-    const p=room.players.find(d=>d.id===id);if(!p)return;
-    const input=readInput();
-    const frame={seq:++seq,input};
-    inputs.push(frame);if(inputs.length>180)inputs.splice(0,inputs.length-120);
-    pendingNetworkInput=frame;
-    simulate(localPrediction,input,track,cars[p.car],room.tick-room.start+inputs.length+1,wet);
-    hitTraffic(localPrediction,traffic(track,seed,room.tick-room.start+inputs.length,localPrediction.s,8,reactions),track,reactions,room.tick-room.start+inputs.length);
-    predictPlayerContact(localPrediction,p,room.tick-room.start+inputs.length);
-  }
 }
 function advanceSimulation(now=performance.now()){
   const elapsed=clamp((now-simulationFrame)/1000,0,.1);simulationFrame=now;
-  if(mode==='menu'||document.visibilityState==='hidden'){simulationAccumulator=0;pendingNetworkInput=undefined;return;}
+  if(mode==='online'){
+    simulationAccumulator=0;
+    if(room?.phase==='race'&&physicsWorker&&document.visibilityState!=='hidden'){
+      const input=readInput(),signature=JSON.stringify(input);
+      if(signature!==onlineInputSignature){onlineInputSignature=signature;physicsWorker.postMessage({type:'controls',input});}
+    }
+    return;
+  }
+  if(mode==='menu'||document.visibilityState==='hidden'){simulationAccumulator=0;return;}
   simulationAccumulator=Math.min(simulationAccumulator+elapsed,STEP*8);
   let steps=0;
   while(simulationAccumulator>=STEP&&steps<6){simulateStep();simulationAccumulator-=STEP;steps++;}
-  if(pendingNetworkInput&&now-lastNetworkInput>=50){lastNetworkInput=now;send({type:'input',seq:pendingNetworkInput.seq,...pendingNetworkInput.input});pendingNetworkInput=undefined;}
 }
-// Keep input sampling and fixed-step prediction independent of requestAnimationFrame.
-// Rendering can run below 60 FPS without stretching the vehicle simulation tick.
+// Solo simulation and online control sampling stay outside requestAnimationFrame.
 window.setInterval(()=>advanceSimulation(),8);
 function drawHud(drivers:Driver[],local:Driver,tick:number) {
   const state=local.state, sorted=ranked(drivers);
