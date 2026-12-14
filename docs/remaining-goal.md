@@ -30,13 +30,13 @@
 - 公開Worker入力受け入れ試験で、0.8操舵・0.85アクセルを押した後、neutralを送ると権威状態が操舵 `0.0000`、スロットル `0.0001`まで戻った（`npm run test:worker-input`）。
 - 公開ブラウザ回帰は車選択、走行、2人オンラインUI、SSR、手動変速、横向き含む5画面比率、最低画質選択、オンライン車選択先行、排気音再生ノード生成を通過。`npm run test:catalog`: 28台／25 GLB、20コース、時間帯と4画質を通過。公開commit `3014c29`のPages Action run 18成功。公開横向きモバイルブラウザ844×390でズーム／文字選択抑制、オンライン車選択先行、HTTP/JSエラーなしを確認。
 - 2026-12-14 Worker v22を公開デプロイ済み（Sites version 22）、health `ok:true`。v22はD1ベースのWebRTC SDP/ICEシグナリングを追加。
-- GitHub Pages commit `6f3d5d7` のAction run 20成功。公開版2ブラウザでWebRTC接続受け入れ（`npm run test:webrtc`）が通過し、両方でDataChannel `open`、36バイト姿勢packetを3個ずつ受信。ICE候補は双方`host`で直接通信を確認（同一Mac上のChromium試験）。
+- GitHub Pages commit `68f9676` のAction run 25成功。公開版2ブラウザでWebRTC接続受け入れ（`npm run test:webrtc`）が通過し、両方でDataChannel `open`、36バイト姿勢packetを受信。ICE候補は双方`host`で直接通信を確認。可視状態のping/pong低位20パーセンタイルは今回の同一Mac Chromium試験で6.3ms／2.7ms。ICE候補pair statsのRTTはnullであり、別回線性能の証明ではない。
 - v22公開Workerの入力解除E2Eは操舵0、スロットル0.000031。2人の対人接触E2Eも通過し、操舵0のゲストへ損傷を同期、横位置差分最大0.373m。新しいシグナリングが既存の権威接触・入力解除を壊していないことを確認。
 
 ## WebRTCと回線品質の実機確認
 
-- Worker v22、Pages、同一Mac上の2ブラウザで、直接host候補による姿勢DataChannelの接続と受信を確認済み。数値RTTは初回stats観測で有効値が得られず、低遅延値として扱わない。
-- 遠距離／異なるWi-Fi・携帯回線でP2PとWorker経由RTTを比較する実機測定は未実施。TURN資格情報も未設定。STUN越し直接接続が使えない環境ではWebSocketへフォールバックする。
+- DataChannel/WorkerのRTT比較にping/pong低位20パーセンタイル窓と可視タブ条件を追加。直近10サンプルで単発スケジューラ停止の外れ値を抑え、タブ非表示・フォーカス外では測定値と姿勢bufferをリセットしてWebSocketへ戻す。持続する遅延上昇は窓の更新で追従する。
+- Worker v22、Pages、同一Mac上の2ブラウザで、直接host候補による姿勢DataChannelとping/pongを確認。測定値は同一端末の試験範囲のみ。遠距離／異なるWi-Fi・携帯回線で経路優位性を比較する実機測定は未実施。TURN資格情報も未設定。
 
 ## 未達・実機確認が必要
 
