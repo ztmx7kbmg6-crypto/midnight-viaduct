@@ -233,7 +233,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
   await db.prepare('DELETE FROM mv_room_signals WHERE created_at<?').bind(now-120_000).run();return;
  }
  if(type==='pulse'){
-   const now=Date.now();if(member.pulsePending||now-member.lastSyncAt<45)return;member.lastSyncAt=now;member.pulsePending=true;
+   const now=Date.now();if(member.pulsePending||now-member.lastSyncAt<90)return;member.lastSyncAt=now;member.pulsePending=true;
   try{
    const current=await readStored(db,room.model.code);if(!current)return;
    const phase=current.model.phase;
