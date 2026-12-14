@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,extrapolateRoadState,PeerPoseBuffer,RemoteRenderContinuity,RemoteSnapshotBuffer,RttWindow,shouldUsePeerPose} from '../src/client/netcode.js';
+import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,extrapolateRoadState,peerRetryDelayMs,PeerPoseBuffer,RemoteRenderContinuity,RemoteSnapshotBuffer,RttWindow,shouldUsePeerPose} from '../src/client/netcode.js';
 import {spawn,type State} from '../src/shared/physics.js';
 
 test('peer pose uses a 36-byte binary packet and round-trips driving state',()=>{
@@ -136,4 +136,9 @@ test('RTT window rejects isolated scheduler stalls and adapts to sustained path 
   assert.ok((window.estimate??0)>=180,'rolling estimate follows a persistently slower route');
   window.add(0);window.add(Infinity);assert.equal(window.count,10);
   window.clear();assert.equal(window.estimate,undefined);
+});
+
+test('peer ICE retries back off and cap at 30 seconds',()=>{
+  assert.equal(peerRetryDelayMs(1),750);assert.equal(peerRetryDelayMs(2),1500);assert.equal(peerRetryDelayMs(3),3000);
+  assert.equal(peerRetryDelayMs(6),24000);assert.equal(peerRetryDelayMs(7),30000);assert.equal(peerRetryDelayMs(20),30000);
 });

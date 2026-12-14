@@ -5,6 +5,7 @@ import type {State} from '../shared/physics.js';
 const BYTES=36;
 const SCALE=100;
 const PROBE_MAGIC=0xa7;
+export function peerRetryDelayMs(attempt:number){return Math.min(30_000,750*2**clamp(Math.floor(attempt)-1,0,6));}
 export interface PeerPose {tick:number;state:State;receivedAt:number}
 export interface RttProbe {sentAt:number;pong:boolean}
 /** Prefer a fresh direct pose stream immediately; only demote it when fresh RTT samples prove it is slower. */

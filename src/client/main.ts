@@ -5,7 +5,7 @@ import { DrivingAudio } from './audio.js';
 import { angleDifference, routes, tracks, type Track } from '../shared/tracks.js';
 import { STEP, cars, clamp, finishDistance, spawn, steeringInput, stepButtonSteering, type Driver, type Input, type RoomState, type Reactions, type State } from '../shared/physics.js';
 import { ARM_TIMEOUT_MS, PREPARE_TIMEOUT_MS, SOLO_START_LEAD_MS, SYNC_TIMEOUT_MS, countdownLabel, epochToPerformanceStart, scheduleRaceStartAt } from '../shared/race-clock.js';
-import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,PeerPoseBuffer,RemoteRenderContinuity,RemoteSnapshotBuffer,RttWindow,shouldUsePeerPose} from './netcode.js';
+import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,peerRetryDelayMs,PeerPoseBuffer,RemoteRenderContinuity,RemoteSnapshotBuffer,RttWindow,shouldUsePeerPose} from './netcode.js';
 
 function el<T extends HTMLElement=HTMLElement>(id:string):T {return document.getElementById(id) as T;}
 let renderer:GameRender|null=null, rendererLoad:Promise<GameRender|null>|undefined;
@@ -79,15 +79,20 @@ const remoteContinuity=new Map<string,RemoteRenderContinuity>();
 let syncTime=0, syncTick=0, finishOpen=false, lastPhase='lobby';
 let lights=true, lastFrame=performance.now(), simulationFrame=performance.now(), simulationAccumulator=0, uiClock=0, onlineInputSignature='';
 let physicsWorker:Worker|undefined;
-type PeerLink={peerId:string;pc:RTCPeerConnection;channel?:RTCDataChannel;workerChannel:boolean;channelOpen:boolean;poses:PeerPoseBuffer;rtts:RttWindow;rttAt:number;lastProbeSent:number;lastStats:number;signalQueue:Promise<void>};
+type PeerLink={peerId:string;pc:RTCPeerConnection;channel?:RTCDataChannel;workerChannel:boolean;channelOpen:boolean;poses:PeerPoseBuffer;rtts:RttWindow;rttAt:number;lastProbeSent:number;lastStats:number;signalQueue:Promise<void>;retryTimer?:number};
 const peerLinks=new Map<string,PeerLink>();
 const wsRtts=new RttWindow();let wsRttAt=0,serverRttMs=0,lastPeerSend=0;
-let rtcIceServers:RTCIceServer[]=(()=>{try{const configured=import.meta.env.VITE_RTC_ICE_SERVERS;if(configured)return JSON.parse(configured) as RTCIceServer[];}catch{/* Use public STUN fallback. */}return [{urls:'stun:stun.cloudflare.com:3478'},{urls:'stun:stun.l.google.com:19302'}];})();
-let rtcIceServersReady:Promise<RTCIceServer[]>|undefined;
+const fallbackIceServers:RTCIceServer[]=[{urls:'stun:stun.cloudflare.com:3478'},{urls:'stun:stun.l.google.com:19302'}];
+let rtcIceServers:RTCIceServer[]=(()=>{try{const configured=import.meta.env.VITE_RTC_ICE_SERVERS;if(configured)return JSON.parse(configured) as RTCIceServer[];}catch{/* Use public STUN fallback. */}return fallbackIceServers;})();
+let rtcIceServersExpiresAt=import.meta.env.VITE_RTC_ICE_SERVERS?Infinity:0;
+let rtcIceServersRefresh:Promise<RTCIceServer[]>|undefined;
 function prepareRtcIceServers():Promise<RTCIceServer[]>{
-  if(rtcIceServersReady)return rtcIceServersReady;
-  const fallback=rtcIceServers;
-  rtcIceServersReady=(async()=>{
+  if(rtcIceServersRefresh)return rtcIceServersRefresh;
+  if(Date.now()<rtcIceServersExpiresAt)return Promise.resolve(rtcIceServers);
+  const fallback=fallbackIceServers;
+  const useFallback=()=>{rtcIceServers=fallback;return fallback;};
+  rtcIceServersRefresh=(async()=>{
+    rtcIceServersExpiresAt=Date.now()+10*60_000;
     const configuredEndpoint=import.meta.env.VITE_RACE_SERVER_URL||((location.protocol==='https:'?'wss://':'ws://')+location.host+'/race');
     try{
       const endpoint=new URL(configuredEndpoint,location.href);
@@ -96,20 +101,34 @@ function prepareRtcIceServers():Promise<RTCIceServer[]>{
       const controller=new AbortController(),timeout=window.setTimeout(()=>controller.abort(),1800);
       let response:Response;
       try{response=await fetch(endpoint,{method:'GET',mode:'cors',credentials:'omit',cache:'no-store',signal:controller.signal});}finally{window.clearTimeout(timeout);}
-      if(!response.ok)return fallback;
-      const body=await response.json() as {iceServers?:unknown};
-      if(!Array.isArray(body.iceServers))return fallback;
+      if(!response.ok)return useFallback();
+      const body=await response.json() as {iceServers?:unknown;expiresIn?:unknown};
+      if(!Array.isArray(body.iceServers))return useFallback();
       const turn=body.iceServers.filter((item):item is RTCIceServer=>!!item&&typeof item==='object'&&'urls'in item&&'username'in item&&'credential'in item);
-      if(!turn.length)return fallback;
+      if(!turn.length)return useFallback();
       rtcIceServers=[...turn,...fallback.filter(server=>typeof server.urls==='string'?server.urls.startsWith('stun:'):server.urls.some(url=>url.startsWith('stun:')))];
+      const expiresIn=typeof body.expiresIn==='number'&&Number.isFinite(body.expiresIn)?body.expiresIn:3600;
+      rtcIceServersExpiresAt=Date.now()+Math.max(60_000,expiresIn*1000-120_000);
       return rtcIceServers;
-    }catch{return fallback;}
-  })();
-  return rtcIceServersReady;
+    }catch{return useFallback();}
+  })().finally(()=>{rtcIceServersRefresh=undefined;});
+  return rtcIceServersRefresh;
 }
-function closePeer(id:string){const link=peerLinks.get(id);if(!link)return;if(link.workerChannel)physicsWorker?.postMessage({type:'close-peer',peerId:id});link.channel?.close();link.pc.close();link.poses.clear();peerLinks.delete(id);}
+function closePeer(id:string){const link=peerLinks.get(id);if(!link)return;if(link.retryTimer!==undefined)window.clearTimeout(link.retryTimer);if(link.workerChannel)physicsWorker?.postMessage({type:'close-peer',peerId:id});link.channel?.close();link.pc.close();link.poses.clear();peerLinks.delete(id);}
 function closeAllPeers(){for(const peerId of [...peerLinks.keys()])closePeer(peerId);wsRtts.clear();wsRttAt=0;}
 function sendSignal(to:string,payload:unknown){send({type:'rtc-signal',to,payload});}
+const peerRetryCounts=new Map<string,number>();
+function schedulePeerRetry(link:PeerLink){
+  if(link.retryTimer!==undefined)return;
+  const attempt=(peerRetryCounts.get(link.peerId)??0)+1;peerRetryCounts.set(link.peerId,attempt);
+  const wait=peerRetryDelayMs(attempt);
+  link.retryTimer=window.setTimeout(()=>{
+    link.retryTimer=undefined;
+    if(peerLinks.get(link.peerId)!==link||!room?.players.some(player=>player.id===link.peerId))return;
+    if(!['failed','disconnected','closed'].includes(link.pc.connectionState)&&!['failed','disconnected'].includes(link.pc.iceConnectionState))return;
+    void prepareRtcIceServers().then(()=>{if(peerLinks.get(link.peerId)!==link)return;closePeer(link.peerId);reconcilePeers();});
+  },wait);
+}
 function rtcLink(peerId:string):PeerLink{
   if(typeof RTCPeerConnection==='undefined')throw new Error('WebRTC is unavailable');
   const existing=peerLinks.get(peerId);if(existing)return existing;
@@ -117,15 +136,23 @@ function rtcLink(peerId:string):PeerLink{
   const link:PeerLink={peerId,pc,workerChannel:false,channelOpen:false,poses:new PeerPoseBuffer(),rtts:new RttWindow(),rttAt:0,lastProbeSent:0,lastStats:0,signalQueue:Promise.resolve()};peerLinks.set(peerId,link);
   pc.onicecandidate=e=>{if(e.candidate)sendSignal(peerId,{candidate:e.candidate.toJSON()});};
   pc.ondatachannel=e=>attachPeerChannel(link,e.channel);
-  pc.onconnectionstatechange=()=>{if(['failed','closed'].includes(pc.connectionState)){
+  pc.onconnectionstatechange=()=>{if(pc.connectionState==='connected')peerRetryCounts.delete(peerId);if(['failed','closed'].includes(pc.connectionState)){
     if(link.workerChannel)physicsWorker?.postMessage({type:'close-peer',peerId});
-    link.channel?.close();link.channel=undefined;link.channelOpen=false;link.poses.clear();
-    if(pc.connectionState==='failed'){
-      toast('直接通信が不安定です。通常同期を継続します。');
-      window.setTimeout(()=>{if(peerLinks.get(peerId)===link){closePeer(peerId);if(room?.players.some(p=>p.id===peerId))try{rtcLink(peerId);}catch{/* WebSocket fallback remains active. */}}},1200);
-    }
+    link.channel?.close();link.channel=undefined;link.channelOpen=false;link.poses.clear();link.rtts.clear();link.rttAt=0;
+    if(pc.connectionState==='failed')toast('直接通信が不安定です。通常同期を継続します。');
+    schedulePeerRetry(link);
   }};
-  pc.oniceconnectionstatechange=()=>{if(pc.iceConnectionState==='failed'){if(link.workerChannel)physicsWorker?.postMessage({type:'close-peer',peerId});link.channel?.close();link.channel=undefined;link.channelOpen=false;link.poses.clear();}};
+  pc.oniceconnectionstatechange=()=>{
+    if(pc.iceConnectionState==='connected'||pc.iceConnectionState==='completed')peerRetryCounts.delete(peerId);
+    if(pc.iceConnectionState==='failed'){
+      if(link.workerChannel)physicsWorker?.postMessage({type:'close-peer',peerId});link.channel?.close();link.channel=undefined;link.channelOpen=false;link.poses.clear();link.rtts.clear();link.rttAt=0;schedulePeerRetry(link);
+    }else if(pc.iceConnectionState==='disconnected'){
+      // Keep the open channel alive during ICE's transient recovery window;
+      // rendering immediately falls back because its pose buffer is cleared.
+      link.poses.clear();link.rtts.clear();link.rttAt=0;
+      window.setTimeout(()=>{if(peerLinks.get(peerId)===link&&pc.iceConnectionState==='disconnected')schedulePeerRetry(link);},5000);
+    }
+  };
   if(id.localeCompare(peerId)<0){
     const channel=pc.createDataChannel('pose',{ordered:false,maxRetransmits:0});attachPeerChannel(link,channel);
     void pc.createOffer().then(offer=>pc.setLocalDescription(offer)).then(()=>{if(pc.localDescription)sendSignal(peerId,{description:pc.localDescription.toJSON()});}).catch(()=>closePeer(peerId));
@@ -158,7 +185,8 @@ function reconcilePeers(){
   const ids=new Set((room?.players??[]).filter(p=>p.id!==id).map(p=>p.id));
   for(const peerId of peerLinks.keys())if(!ids.has(peerId))closePeer(peerId);
   if(!room||typeof RTCPeerConnection==='undefined')return;
-  if(!rtcIceServersReady){void prepareRtcIceServers().then(()=>reconcilePeers());return;}
+  if(rtcIceServersRefresh)return;
+  if(Date.now()>=rtcIceServersExpiresAt){void prepareRtcIceServers().then(()=>reconcilePeers());return;}
   for(const peerId of ids)try{rtcLink(peerId);}catch{/* WebSocket remains available in restricted browsers. */}
 }
 async function receiveSignal(from:string,payload:unknown){
