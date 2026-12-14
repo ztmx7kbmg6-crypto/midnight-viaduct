@@ -14,6 +14,9 @@ export class DrivingAudio {
   private musicTimer?:number;
   private musicStep=0;
   private buffers=new Map<string,AudioBuffer>();
+  private exhaustBuffer?:AudioBuffer;
+  private lastThrottle=0;
+  private lastExhaustTime=0;
   private loading?:Promise<void>;
   enabled=false;
 
@@ -66,6 +69,10 @@ export class DrivingAudio {
       try{const response=await fetch(`${import.meta.env.BASE_URL}audio/${name}.ogg`,{cache:'force-cache'});if(!response.ok)return;this.buffers.set(name,await ctx.decodeAudioData(await response.arrayBuffer()));}
       catch(error){console.warn(`Audio sample unavailable: ${name}`,error);}
     }));
+    try{
+      const response=await fetch(`${import.meta.env.BASE_URL}audio/supercar_exhaust_rev.mp3`,{cache:'force-cache'});
+      if(response.ok)this.exhaustBuffer=await ctx.decodeAudioData(await response.arrayBuffer());
+    }catch(error){console.warn('Exhaust sample unavailable',error);}
     const ranges=[['engine_idle_loop',.96],['engine_cruise_loop',.92],['engine_rev_loop',.82],['turbo_engine_loop',.9]] as const;
     for(const [name,rate] of ranges){
       const buffer=this.buffers.get(name);if(!buffer)continue;
@@ -82,6 +89,18 @@ export class DrivingAudio {
       layer.source.playbackRate.setTargetAtTime(layer.rate*(.78+rev*.76),now,.1);
       layer.gain.gain.setTargetAtTime(active?weights[i]*(.22+v.throttle*.36):0,now,.09);
     });
+    if(active&&this.exhaustBuffer&&v.throttle>.72&&this.lastThrottle<.42&&rev>.32&&now-this.lastExhaustTime>1.6){
+      const source=this.context.createBufferSource(),filter=this.context.createBiquadFilter(),gain=this.context.createGain();
+      source.buffer=this.exhaustBuffer;
+      source.playbackRate.value=.78+rev*.52;
+      filter.type='lowpass';filter.frequency.value=950+rev*2200;filter.Q.value=.72;
+      gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(.2,now+.035);
+      gain.gain.exponentialRampToValueAtTime(.0001,now+Math.max(2.5,this.exhaustBuffer.duration/source.playbackRate.value));
+      source.connect(filter).connect(gain).connect(this.engineBus!);source.start(now);
+      source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect();};
+      this.lastExhaustTime=now;
+    }
+    this.lastThrottle=v.throttle;
     this.wind!.gain.setTargetAtTime(active?Math.pow(v.speed/90,2)*.25+v.impact*.05:0,now,.14);
   }
 }

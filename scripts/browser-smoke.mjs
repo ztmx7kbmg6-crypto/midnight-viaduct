@@ -19,7 +19,9 @@ try {
   await p.goto(url+'/?quality=low',{waitUntil:'networkidle'});
   assert.equal(await p.locator('.route').count(),20);
   assert.equal(await p.locator('.car-choice').count(),28);
+  const exhaustLoaded=p.waitForResponse(response=>response.url().includes('/audio/supercar_exhaust_rev.mp3')&&response.status()===200,{timeout:30000});
   await p.locator('[data-car="5"]').click();
+  await exhaustLoaded;
   if(screenshots)await p.screenshot({path:screenshots+'/db11.png'});
   await p.locator('[data-car="3"]').click();
   if(screenshots)await p.screenshot({path:screenshots+'/menu.png'});
