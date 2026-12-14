@@ -14,7 +14,7 @@ type Command=
   |{type:'room';id:string;room:RoomState;raceStartAtPerf?:number}
   |{type:'stop'};
 type Event=
-  |{type:'state';state:State;seq:number;tick:number;poseTick:number}
+  |{type:'state';state:State;poseState:State;seq:number;tick:number;poseTick:number}
   |{type:'peer-contact-predicted';seq:number;at:number}
   |{type:'peer-channel-state';peerId:string;state:'open'|'closed'}
   |{type:'peer-pose';peerId:string;tick:number;state:State;receivedAt:number}
@@ -42,7 +42,7 @@ function postState(now:number){
   if(!state||now-lastPublished<40)return;
   lastPublished=now;
   const tick=room?Math.max(0,room.tick-room.start+pending.length):0;
-  scope.postMessage({type:'state',state:visualCorrection.apply(state,now),seq:sequence,tick,poseTick:poseSequence} satisfies Event);
+  scope.postMessage({type:'state',state:visualCorrection.apply(state,now),poseState:state,seq:sequence,tick,poseTick:poseSequence} satisfies Event);
 }
 function installRoom(next:RoomState,id:string,startAtPerf?:number){
   const selfPlayer=next.players.find(player=>player.id===id);
@@ -101,9 +101,9 @@ function sendPeerNetwork(now:number){
   }
   if((room?.phase==='race'||(room?.phase==='countdown'&&now>=raceStartAtPerf))&&state&&now-lastPeerPose>=PEER_POSE_SEND_INTERVAL_MS){
     lastPeerPose=now;
-    // P2P interpolation needs stable per-sender order; the displayed pose also
-    // eases small authoritative reconciliation errors between room snapshots.
-    const packet=encodePeerPose(poseSequence>>>0,visualCorrection.apply(state,now));
+    // Send the physical prediction. Display-only server reconciliation easing
+    // must not cancel real movement in a remote client's interpolation stream.
+    const packet=encodePeerPose(poseSequence>>>0,state);
     for(const channel of peerChannels.values())if(channel.readyState==='open'&&channel.bufferedAmount<4096){
       try{channel.send(packet);peerPoseSent++;}catch{/* close events clear stale channels */}
     }

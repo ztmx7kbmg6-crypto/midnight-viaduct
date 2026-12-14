@@ -532,7 +532,7 @@ function ensurePhysicsWorker(){
   transport.postMessage({type:'input-port',port:bridge.port2},[bridge.port2]);
   worker.postMessage({type:'network-port',port:bridge.port1},[bridge.port1]);
   worker.addEventListener('message',event=>{
-    const message=event.data as {type?:string;peerId?:string;state?:State|string;seq?:number;tick?:number;poseTick?:number;receivedAt?:number;rtt?:number};
+    const message=event.data as {type?:string;peerId?:string;state?:State|string;poseState?:State;seq?:number;tick?:number;poseTick?:number;receivedAt?:number;rtt?:number};
     if(physicsWorker!==worker)return;
     if(message.peerId){
       const link=peerLinks.get(message.peerId);if(!link)return;
@@ -553,7 +553,7 @@ function ensurePhysicsWorker(){
       return;
     }
     if(message.type!=='state'||typeof message.state!=='object'||!message.state)return;
-    localPrediction=message.state;predictionSeq=message.seq??predictionSeq;predictionPoseTick=message.poseTick??predictionPoseTick;
+    localPrediction=message.poseState??message.state;predictionSeq=message.seq??predictionSeq;predictionPoseTick=message.poseTick??predictionPoseTick;
     if(!localDraw)localDraw={...message.state};
   });
   physicsWorker=worker;
