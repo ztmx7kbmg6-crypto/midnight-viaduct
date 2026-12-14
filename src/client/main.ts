@@ -74,7 +74,31 @@ let physicsWorker:Worker|undefined;
 type PeerLink={peerId:string;pc:RTCPeerConnection;channel?:RTCDataChannel;workerChannel:boolean;channelOpen:boolean;poses:PeerPoseBuffer;rtts:RttWindow;rttAt:number;lastProbeSent:number;lastStats:number;signalQueue:Promise<void>};
 const peerLinks=new Map<string,PeerLink>();
 const wsRtts=new RttWindow();let wsRttAt=0,lastPeerSend=0;
-const rtcIceServers:RTCIceServer[]=(()=>{try{const configured=import.meta.env.VITE_RTC_ICE_SERVERS;if(configured)return JSON.parse(configured) as RTCIceServer[];}catch{/* Use public STUN fallback. */}return [{urls:'stun:stun.l.google.com:19302'}];})();
+let rtcIceServers:RTCIceServer[]=(()=>{try{const configured=import.meta.env.VITE_RTC_ICE_SERVERS;if(configured)return JSON.parse(configured) as RTCIceServer[];}catch{/* Use public STUN fallback. */}return [{urls:'stun:stun.l.google.com:19302'}];})();
+let rtcIceServersReady:Promise<RTCIceServer[]>|undefined;
+function prepareRtcIceServers():Promise<RTCIceServer[]>{
+  if(rtcIceServersReady)return rtcIceServersReady;
+  const fallback=rtcIceServers;
+  rtcIceServersReady=(async()=>{
+    const configuredEndpoint=import.meta.env.VITE_RACE_SERVER_URL||((location.protocol==='https:'?'wss://':'ws://')+location.host+'/race');
+    try{
+      const endpoint=new URL(configuredEndpoint,location.href);
+      endpoint.protocol=endpoint.protocol==='wss:'?'https:':endpoint.protocol==='ws:'?'http:':endpoint.protocol;
+      endpoint.pathname='/rtc/ice-servers';endpoint.search='';endpoint.hash='';
+      const controller=new AbortController(),timeout=window.setTimeout(()=>controller.abort(),1800);
+      let response:Response;
+      try{response=await fetch(endpoint,{method:'GET',mode:'cors',credentials:'omit',cache:'no-store',signal:controller.signal});}finally{window.clearTimeout(timeout);}
+      if(!response.ok)return fallback;
+      const body=await response.json() as {iceServers?:unknown};
+      if(!Array.isArray(body.iceServers))return fallback;
+      const turn=body.iceServers.filter((item):item is RTCIceServer=>!!item&&typeof item==='object'&&'urls'in item&&'username'in item&&'credential'in item);
+      if(!turn.length)return fallback;
+      rtcIceServers=[...turn,...fallback.filter(server=>typeof server.urls==='string'?server.urls.startsWith('stun:'):server.urls.some(url=>url.startsWith('stun:')))];
+      return rtcIceServers;
+    }catch{return fallback;}
+  })();
+  return rtcIceServersReady;
+}
 function closePeer(id:string){const link=peerLinks.get(id);if(!link)return;if(link.workerChannel)physicsWorker?.postMessage({type:'close-peer',peerId:id});link.channel?.close();link.pc.close();link.poses.clear();peerLinks.delete(id);}
 function closeAllPeers(){for(const peerId of [...peerLinks.keys()])closePeer(peerId);wsRtts.clear();wsRttAt=0;}
 function sendSignal(to:string,payload:unknown){send({type:'rtc-signal',to,payload});}
@@ -126,10 +150,13 @@ function reconcilePeers(){
   const ids=new Set((room?.players??[]).filter(p=>p.id!==id).map(p=>p.id));
   for(const peerId of peerLinks.keys())if(!ids.has(peerId))closePeer(peerId);
   if(!room||typeof RTCPeerConnection==='undefined')return;
+  if(!rtcIceServersReady){void prepareRtcIceServers().then(()=>reconcilePeers());return;}
   for(const peerId of ids)try{rtcLink(peerId);}catch{/* WebSocket remains available in restricted browsers. */}
 }
 async function receiveSignal(from:string,payload:unknown){
   if(typeof RTCPeerConnection==='undefined'||!room?.players.some(p=>p.id===from))return;
+  await prepareRtcIceServers();
+  if(!room?.players.some(p=>p.id===from))return;
   let link:PeerLink;try{link=rtcLink(from);}catch{return;}
   const data=payload as {description?:RTCSessionDescriptionInit;candidate?:RTCIceCandidateInit};
   link.signalQueue=link.signalQueue.then(async()=>{try{

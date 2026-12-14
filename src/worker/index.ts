@@ -10,16 +10,18 @@ type Member={socket:Socket;id:string;room?:Room;messageAt:number;lastSeq:number;
 interface D1Result {success:boolean;meta:{changes:number};results?:unknown[]}
 interface D1Statement {bind(...values:unknown[]):D1Statement;first<T=Record<string,unknown>>():Promise<T|null>;all<T=Record<string,unknown>>():Promise<{results:T[]}>;run():Promise<D1Result>}
 interface D1Database {prepare(sql:string):D1Statement}
-type Env={DB:D1Database};
+type Env={DB:D1Database;TURN_KEY_ID?:string;TURN_KEY_API_TOKEN?:string};
 const localRooms=new Map<string,Room>();
 const emotes=new Set(['👍','⚡','🌙','🏁']);
 const stepMs=STEP*1000;
 let schemaReady:Promise<void>|undefined;
 const roomQueues=new Map<string,Promise<void>>();
 let lastRoomCleanup=0;
+const allowedOrigins=new Set(['https://ztmx7kbmg6-crypto.github.io']);
 
 export default {async fetch(request:Request,env:Env):Promise<Response>{
   const url=new URL(request.url);
+  if(url.pathname==='/rtc/ice-servers')return turnIceServers(request,env);
   if(url.pathname==='/')return Response.redirect('https://ztmx7kbmg6-crypto.github.io/midnight-viaduct/',302);
   if(url.pathname==='/health'){
     await ensureSchema(env.DB);
@@ -54,9 +56,48 @@ async function ensureSchema(db:D1Database){
     db.prepare('CREATE TABLE IF NOT EXISTS mv_room_inputs (code TEXT NOT NULL, player_id TEXT NOT NULL, seq INTEGER NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(code,player_id))').run(),
     db.prepare('CREATE TABLE IF NOT EXISTS mv_room_events (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, emote INTEGER NOT NULL, created_at INTEGER NOT NULL)').run(),
     db.prepare('CREATE TABLE IF NOT EXISTS mv_room_signals (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, sender TEXT NOT NULL, target TEXT NOT NULL, payload TEXT NOT NULL, created_at INTEGER NOT NULL)').run(),
+    db.prepare('CREATE TABLE IF NOT EXISTS mv_turn_rate (client_hash TEXT NOT NULL, window INTEGER NOT NULL, count INTEGER NOT NULL, PRIMARY KEY(client_hash,window))').run(),
+    db.prepare('CREATE INDEX IF NOT EXISTS mv_turn_rate_window ON mv_turn_rate(window)').run(),
     db.prepare('CREATE INDEX IF NOT EXISTS mv_room_signals_target ON mv_room_signals(code,target,id)').run()
   ]).then(()=>undefined).catch(e=>{schemaReady=undefined;throw e;});
   await schemaReady;
+}
+function turnResponse(body:unknown,status:number,origin:string|null){
+  const headers=new Headers({'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store, private','Pragma':'no-cache','Vary':'Origin'});
+  if(origin&&allowedOrigins.has(origin))headers.set('Access-Control-Allow-Origin',origin);
+  return new Response(JSON.stringify(body),{status,headers});
+}
+async function turnIceServers(request:Request,env:Env):Promise<Response>{
+  const origin=request.headers.get('Origin');
+  if(!origin||!allowedOrigins.has(origin))return turnResponse({error:'origin_rejected'},403,null);
+  if(request.method!=='GET')return turnResponse({error:'method_not_allowed'},405,origin);
+  await ensureSchema(env.DB);
+  if(!env.TURN_KEY_ID||!env.TURN_KEY_API_TOKEN)return turnResponse({error:'turn_unavailable'},503,origin);
+  const address=request.headers.get('CF-Connecting-IP')??'unknown';
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(address));
+  const clientHash=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
+  const window=Math.floor(Date.now()/60_000);
+  await env.DB.prepare('INSERT INTO mv_turn_rate(client_hash,window,count) VALUES(?,?,1) ON CONFLICT(client_hash,window) DO UPDATE SET count=count+1').bind(clientHash,window).run();
+  const rate=await env.DB.prepare('SELECT count FROM mv_turn_rate WHERE client_hash=? AND window=?').bind(clientHash,window).first<{count:number}>();
+  if((rate?.count??0)>6)return turnResponse({error:'rate_limited'},429,origin);
+  if(rate?.count===1)await env.DB.prepare('DELETE FROM mv_turn_rate WHERE window<?').bind(window-2).run();
+  const endpoint=`https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(env.TURN_KEY_ID)}/credentials/generate-ice-servers`;
+  let upstream:Response;
+  try{
+    upstream=await fetch(endpoint,{method:'POST',headers:{Authorization:`Bearer ${env.TURN_KEY_API_TOKEN}`,'Content-Type':'application/json'},body:JSON.stringify({ttl:3600}),signal:AbortSignal.timeout(5000)});
+  }catch{return turnResponse({error:'turn_credentials_unavailable'},502,origin);}
+  if(!upstream.ok)return turnResponse({error:'turn_credentials_unavailable'},502,origin);
+  let value:unknown;try{value=await upstream.json();}catch{return turnResponse({error:'invalid_turn_response'},502,origin);}
+  if(!value||typeof value!=='object'||!Array.isArray((value as {iceServers?:unknown}).iceServers))return turnResponse({error:'invalid_turn_response'},502,origin);
+  const iceServers=(value as {iceServers:unknown[]}).iceServers.flatMap(item=>{
+    if(!item||typeof item!=='object')return[];
+    const row=item as {urls?:unknown;username?:unknown;credential?:unknown};
+    const urls=Array.isArray(row.urls)?row.urls.filter((entry):entry is string=>typeof entry==='string'&&/^turns?:/i.test(entry)):typeof row.urls==='string'&&/^turns?:/i.test(row.urls)?[row.urls]:[];
+    if(!urls.length||typeof row.username!=='string'||typeof row.credential!=='string')return[];
+    return[{urls,username:row.username,credential:row.credential}];
+  });
+  if(!iceServers.length)return turnResponse({error:'invalid_turn_response'},502,origin);
+  return turnResponse({iceServers,expiresIn:3600},200,origin);
 }
 async function reapRooms(db:D1Database){
   const now=Date.now();if(now-lastRoomCleanup<600_000)return;lastRoomCleanup=now;
