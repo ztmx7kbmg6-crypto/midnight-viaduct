@@ -60,7 +60,10 @@ export function steeringInput(touch:number,left:boolean,right:boolean,stick:numb
   // Give the center of the mobile slider and gamepad stick finer control.
   // Keep most steering authority available near full lock for tight corners.
   const progressive=.14*magnitude+.86*Math.pow(magnitude,1.85);
-  const motionGain=1-clamp((Math.max(0,movementSpeed)-.45)*.12,0,.30);
+  // A quick slider stroke gets a little more authority for decisive turn-in;
+  // keep the change bounded so flicking never creates an arcade snap.
+  const motion=clamp(Math.max(0,movementSpeed)/3,0,1);
+  const motionGain=1+.12*motion*motion*(3-2*motion);
   return Math.sign(raw)*progressive*.88*motionGain;
 }
 

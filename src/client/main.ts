@@ -691,7 +691,7 @@ function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:
 }
 const keys=new Set<string>(), touch=new Map<number,string>();
 let pendingGearUp=false,pendingGearDown=false,padGearUp=false,padGearDown=false,touchSteer=0;
-let lastTouchSteer=0,lastTouchSteerAt=performance.now(),touchSteerRate=0,touchSteerRateAt=performance.now();
+let lastTouchSteer=0,lastTouchSteerAt=performance.now(),touchSteerRate=0;
 let lastRawSteer=0,lastRawSteerAt=performance.now(),rawSteerRate=0;
 const bound=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyX','KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','KeyC','KeyP','Escape','Enter'];
 window.addEventListener('keydown',e=>{
@@ -716,7 +716,7 @@ window.addEventListener('keydown',e=>{
 window.addEventListener('keyup',e=>{keys.delete(e.code);if(mode==='solo')sendSoloInput();});
 function clearControls(){
   keys.clear();touch.clear();touchSteer=0;pendingGearUp=pendingGearDown=false;padGearUp=padGearDown=false;
-  lastTouchSteer=0;lastTouchSteerAt=performance.now();touchSteerRate=0;touchSteerRateAt=lastTouchSteerAt;
+  lastTouchSteer=0;lastTouchSteerAt=performance.now();touchSteerRate=0;
   lastRawSteer=0;lastRawSteerAt=lastTouchSteerAt;rawSteerRate=0;
   const pad=el<HTMLElement>('steering-pad');pad.style.setProperty('--steer','0%');pad.setAttribute('aria-valuenow','0');
   document.querySelectorAll('#hud .pressed').forEach(b=>b.classList.remove('pressed'));
@@ -733,24 +733,27 @@ const steeringPad=el<HTMLElement>('steering-pad');
 function updateTouchSteering(event:PointerEvent){
   const bounds=steeringPad.getBoundingClientRect();
   const samples=event.getCoalescedEvents?.()??[event];
+  let eventPeakRate=0;
   for(const sample of samples){
     const next=clamp((sample.clientX-bounds.left)/bounds.width*2-1,-1,1);
     const sampleAt=sample.timeStamp||performance.now();
     const dt=(sampleAt-lastTouchSteerAt)/1000;
     if(dt>.0005){
       const instantaneous=Math.abs(next-lastTouchSteer)/dt;
-      touchSteerRate=Math.max(instantaneous,touchSteerRate*Math.exp(-dt/.18));
+      eventPeakRate=Math.max(eventPeakRate,instantaneous);
     }
     lastTouchSteer=next;lastTouchSteerAt=sampleAt;touchSteer=next;
   }
-  touchSteerRateAt=performance.now();
+  // Keep the fastest segment from this actual gesture. Letting it decay while
+  // the finger is stationary would change steering under a held input.
+  if(eventPeakRate>0)touchSteerRate=eventPeakRate;
   steeringPad.style.setProperty('--steer',`${touchSteer*42}%`);
   steeringPad.setAttribute('aria-valuenow',String(Math.round(touchSteer*100)));
   if(mode==='solo')sendSoloInput();
 }
 steeringPad.onpointerdown=event=>{event.preventDefault();steeringPad.setPointerCapture(event.pointerId);steeringPad.classList.add('pressed');updateTouchSteering(event);};
 steeringPad.onpointermove=event=>{if(steeringPad.hasPointerCapture(event.pointerId))updateTouchSteering(event);};
-const releaseSteering=()=>{touchSteer=0;steeringPad.classList.remove('pressed');steeringPad.style.setProperty('--steer','0%');steeringPad.setAttribute('aria-valuenow','0');if(mode==='solo')sendSoloInput();};
+const releaseSteering=()=>{touchSteer=0;touchSteerRate=0;steeringPad.classList.remove('pressed');steeringPad.style.setProperty('--steer','0%');steeringPad.setAttribute('aria-valuenow','0');if(mode==='solo')sendSoloInput();};
 steeringPad.onpointerup=releaseSteering;steeringPad.onpointercancel=releaseSteering;steeringPad.onlostpointercapture=releaseSteering;
 steeringPad.onkeydown=event=>{if(event.key==='ArrowLeft'||event.key==='ArrowRight'){event.preventDefault();steeringPad.classList.add('pressed');touchSteer=event.key==='ArrowLeft'?-1:1;steeringPad.style.setProperty('--steer',`${touchSteer*42}%`);steeringPad.setAttribute('aria-valuenow',String(touchSteer*100));if(mode==='solo')sendSoloInput();}};
 steeringPad.onkeyup=event=>{if(event.key==='ArrowLeft'||event.key==='ArrowRight')releaseSteering();};
@@ -789,7 +792,7 @@ function readInput():Input{
     rawSteerRate=Math.max(instantaneous,rawSteerRate*Math.exp(-dt/.18));
   }
   lastRawSteer=rawSteer;lastRawSteerAt=sampleAt;
-  const touchRate=touchSteerRate*Math.exp(-Math.max(0,sampleAt-touchSteerRateAt)/180);
+  const touchRate=touchSteerRate;
   const pedal=held('gas','KeyW','ArrowUp')?(keys.has('KeyX')?.52:1):0;
   const upNow=!!pad?.buttons[3]?.pressed,downNow=!!pad?.buttons[2]?.pressed;
   const gearUp=pendingGearUp||(upNow&&!padGearUp),gearDown=pendingGearDown||(downNow&&!padGearDown);
