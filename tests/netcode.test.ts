@@ -129,6 +129,15 @@ test('WebSocket live interpolation advances from arrival time across irregular s
   assert.ok(afterGap&&afterGap.s>=next.s&&afterGap.s<6,'jitter-buffered recovery remains continuous when the next delayed snapshot arrives');
 });
 
+test('WebSocket rendering keeps progressing when newer state reuses an authoritative tick',()=>{
+  const buffer=new RemoteSnapshotBuffer(),base=spawn();
+  buffer.push({tick:9000,receivedAt:1000,state:{...base,s:0,offset:0,direction:0,speed:30}});
+  buffer.push({tick:9000,receivedAt:1100,state:{...base,s:3,offset:0,direction:0,speed:30}});
+  const first=buffer.sampleLive(1150,.5,4,10000),next=buffer.sampleLive(1167,.5,4,10000);
+  assert.ok(first&&next);
+  assert.ok(first.s>0&&next.s>first.s,'local render time, not a repeated server tick, bounds forward progress');
+});
+
 test('switching RTC and WebSocket render sources cannot teleport or move a car backward',()=>{
   const continuity=new RemoteRenderContinuity(),base=spawn();
   const direct={...base,s:1000,offset:0,direction:0,speed:30};

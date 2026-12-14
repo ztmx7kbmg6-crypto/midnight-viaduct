@@ -88,8 +88,9 @@ export class RemoteSnapshotBuffer{
   private arrivalInterval=100;
   private jitter=0;
   push(snapshot:{tick:number;state:State;receivedAt:number}){
-    const existing=this.snapshots.findIndex(item=>item.tick===snapshot.tick);
-    if(existing>=0){this.snapshots[existing]=snapshot;return;}
+    const existing=this.snapshots.filter(item=>item.tick===snapshot.tick).at(-1);
+    if(existing&&(snapshot.receivedAt<=existing.receivedAt||
+      (Math.abs(snapshot.state.s-existing.state.s)<1e-4&&Math.abs(snapshot.state.offset-existing.state.offset)<1e-4&&Math.abs(snapshot.state.direction-existing.state.direction)<1e-4&&Math.abs(snapshot.state.speed-existing.state.speed)<1e-4)))return;
     if(this.lastArrival&&snapshot.receivedAt>this.lastArrival){
       const delta=snapshot.receivedAt-this.lastArrival;
       if(delta<2000){this.arrivalInterval+=(delta-this.arrivalInterval)*.16;this.jitter+=(Math.abs(delta-this.arrivalInterval)-this.jitter)*.14;
@@ -130,19 +131,19 @@ export class RemoteSnapshotBuffer{
     // D1/Worker tick epoch can drift from the local clock and snapshots may
     // arrive in bursts; arrival-time interpolation keeps the rendered car
     // moving between authoritative updates.
-    const delay=this.interval*(1000/60),targetAt=this.lastSampleAt=Math.max(this.lastSampleAt,now-delay);
+    const delay=this.interval*(1000/60),targetAt=this.lastSampleAt=Math.max(this.lastSampleAt,now-delay),renderTick=now*60/1000;
     const timeline=[...this.snapshots].sort((a,b)=>a.receivedAt-b.receivedAt);
-    if(targetAt<=timeline[0].receivedAt)return this.remember(timeline[0].state,timeline[0].tick);
+    if(targetAt<=timeline[0].receivedAt)return this.remember(timeline[0].state,renderTick);
     const i=timeline.findIndex(item=>item.receivedAt>=targetAt);
     if(i>0){
       const a=timeline[i-1],b=timeline[i],f=clamp((targetAt-a.receivedAt)/Math.max(1,b.receivedAt-a.receivedAt),0,1),out={...b.state};
       for(const key of ['s','offset','direction','speed','slip','steer','rpm','roll','pitch','heave','bounce','impact','railCooldown','panel','damage','heat','slide','throttle','shiftCooldown','finish'] as const)out[key]=a.state[key]+(b.state[key]-a.state[key])*f;
       const angle=(from:number,to:number)=>{const d=((to-from+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI;return from+d*f;};
       out.yaw=angle(a.state.yaw,b.state.yaw);out.dents=[...b.state.dents];
-      return this.remember(out,a.tick+(b.tick-a.tick)*f);
+      return this.remember(out,renderTick);
     }
     const last=timeline.at(-1)!,elapsed=clamp((targetAt-last.receivedAt)/1000,0,maxExtrapolationSeconds);
-    return this.remember(extrapolateRoadState(last.state,elapsed,maxExtrapolationSeconds,maxS,maxOffset),last.tick+elapsed*60);
+    return this.remember(extrapolateRoadState(last.state,elapsed,maxExtrapolationSeconds,maxS,maxOffset),renderTick);
   }
   clear(){this.snapshots=[];this.lastArrival=0;this.lastSampleTick=-Infinity;this.lastSampleAt=-Infinity;this.lastOutputTick=-Infinity;this.lastSample=undefined;this.interval=6;this.arrivalInterval=100;this.jitter=0;}
 }
