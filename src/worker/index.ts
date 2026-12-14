@@ -294,9 +294,9 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
      }
    }else if(shouldAdvance){
      data=await mutate(db,cached.model.code,d=>advance(d,now,{},d.model.host===member.id));
-   }else if(allPlayersLocal){
-     // Every driver is connected to this isolate. The host pulse broadcasts
-     // each committed snapshot, so guest heartbeats need no D1 read.
+   }else if(allPlayersLocal&&phase==='race'){
+     // Race membership is fixed for joining. The host pulse broadcasts each
+     // committed snapshot, so local guest heartbeats need no D1 read.
      stageMs.frameSource='isolate';
      data=cached;
    }else{
