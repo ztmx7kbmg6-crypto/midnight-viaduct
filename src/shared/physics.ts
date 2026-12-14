@@ -59,8 +59,8 @@ export function steeringInput(touch:number,left:boolean,right:boolean,stick:numb
   const magnitude=Math.abs(raw);
   // Give the center of the mobile slider and gamepad stick finer control.
   // Keep most steering authority available near full lock for tight corners.
-  const progressive=.22*magnitude+.78*Math.pow(magnitude,1.65);
-  return Math.sign(raw)*progressive*.92;
+  const progressive=.14*magnitude+.86*Math.pow(magnitude,1.85);
+  return Math.sign(raw)*progressive*.88;
 }
 
 export function simulate(v:State,input:Input,track:Track,car:Car,tick:number,wet=false) {
@@ -127,7 +127,7 @@ export function simulate(v:State,input:Input,track:Track,car:Car,tick:number,wet
   // remains neutral, so the car never follows a curve by itself.
   const curveStart=track.at(v.s+4).heading,curveEnd=track.at(v.s+20).heading;
   const curveRadius=1/Math.max(.0001,Math.abs(angleDifference(curveStart,curveEnd))/16);
-  const curveAssist=clamp(3.2/curveRadius,0,.12);
+  const curveAssist=clamp(4.8/curveRadius,0,.20);
   const steeringIntoCurve=Math.sign(v.steer)===Math.sign(angleDifference(curveStart,curveEnd))?curveAssist:0;
   const requested=v.speed*Math.tan(wheelAngle(v.steer*(1+steeringIntoCurve),v.speed))/2.67;
   const limit=grip/Math.max(2,v.speed);
@@ -146,6 +146,14 @@ export function simulate(v:State,input:Input,track:Track,car:Car,tick:number,wet
   v.yaw=v.direction+driftAngle+(ARCADE_HANDLING.driftYawGain*v.slide*v.steer-driftAngle)*STEP*ARCADE_HANDLING.driftYawResponse;
   v.slip=Math.sin(v.direction)*v.speed;
   const edge=track.route.width/2-1;
+  const railSide=Math.sign(v.offset);
+  const railClearance=edge-Math.abs(v.offset);
+  const turning=Math.abs(v.steer)>.06||Math.abs(v.direction)>.08;
+  const movingTowardRail=v.steer*railSide>0||v.direction*railSide>0;
+  if(railSide!==0&&turning&&movingTowardRail&&railClearance<1.25){
+    const proximity=clamp((1.25-railClearance)/1.25,0,1);
+    v.offset-=railSide*.006*proximity;
+  }
   v.impact=Math.max(0,v.impact-STEP*5);
   if(Math.abs(v.offset)>edge || Math.abs(v.direction)>1.45){
     const side=Math.sign(Math.abs(v.offset)>edge?v.offset:v.direction);
@@ -195,9 +203,9 @@ export function pose(v:State,track:Track) {
 
 export function wheelAngle(command:number,speed:number){
   const speedMps=Math.max(0,speed);
-  // Linear mobile/keyboard input controls wheel angle continuously. Available
-  // lock tapers smoothly at speed to avoid a twitchy high-speed response.
-  const lock=.52*(.22+.78*Math.exp(-speedMps/55));
+  // Speed reduces available lock smoothly; the lower peak lock also makes
+  // tight corrections easier to meter without removing arcade cornering room.
+  const lock=.44*(.18+.82*Math.exp(-speedMps/60));
   return clamp(command,-1,1)*lock;
 }
 
