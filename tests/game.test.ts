@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 import { WebSocket } from 'ws';
-import { finishDistance,finishFrame, ballot, resolveContacts, cars, neutral, simulate, spawn, aiInput, wheelAngle, type RoomState } from '../src/shared/physics.js';
+import { finishDistance,finishFrame, ballot, resolveContacts, cars, neutral, simulate, spawn, aiInput, wheelAngle, steeringInput, type RoomState } from '../src/shared/physics.js';
 import { makeTrack, tracks, angleDifference } from '../src/shared/tracks.js';
 import * as T from 'three';
 import {normalizeVehicle,scanWheelCenters} from '../src/client/vehicle-transform.js';
@@ -376,6 +376,13 @@ test('analog wheel angle is continuous and progressively tighter steering lock i
   assert.ok(wheelAngle(.25,20)>0&&wheelAngle(.25,20)<wheelAngle(.5,20));
   assert.ok(wheelAngle(1,8)>wheelAngle(1,65),'slow corners should have more available steering lock');
   assert.equal(wheelAngle(0,30),0,'centered steering must remain exactly straight');
+});
+
+test('right-side steering controls produce rightward road-coordinate input',()=>{
+  assert.equal(steeringInput(.8,false,false,0),-.8);
+  assert.equal(steeringInput(0,false,true,0),1);
+  assert.equal(steeringInput(0,true,false,0),-1);
+  assert.equal(steeringInput(0,false,false,-.6),.6);
 });
 
 test('guardrail contact sheds only one modest speed step and nudges the car away without straightening it',()=>{

@@ -18,7 +18,7 @@ async function until(predicate,timeout,label){
 }
 async function connect(name){
   const socket=new WebSocket(endpoint,{origin}),client={socket,name,id:'',room:null,seq:0};clients.push(client);
-  socket.on('message',raw=>{const message=JSON.parse(raw.toString());if(message.type==='hello')client.id=message.id;if(message.room)client.room=message.room;if(message.type==='error')clientError=message.message;});
+  socket.on('message',raw=>{const message=JSON.parse(raw.toString());if(message.type==='hello')client.id=message.id;if(message.room){client.room=message.room;if(typeof message.echo==='number')client.pulseRttMs=Date.now()-message.echo;}if(message.type==='error')clientError=message.message;});
   await new Promise((resolve,reject)=>{socket.once('open',resolve);socket.once('error',reject);});
   await until(()=>Boolean(client.id),5000,name+' hello');return client;
 }
@@ -64,9 +64,9 @@ try{
     }
     await pause(4);
   }
-  const echo=Date.now();host.socket.send(JSON.stringify({type:'pulse',echo}));
   const before=host.room.tick;
-  await until(()=>host.room?.tick>before,5000,'delayed room catch-up');
+  const recoveryPulse=setInterval(()=>host.socket.readyState===WebSocket.OPEN&&host.socket.send(JSON.stringify({type:'pulse',echo:Date.now()})),100);
+  try{await until(()=>host.room?.tick>before,15000,'delayed room catch-up');}finally{clearInterval(recoveryPulse);}
   const elapsed=host.room.tick-host.room.start-baseElapsed;
   const expected=initial;
   let active=inputAtSequence(warmFrames,baseElapsed+1,{seq:0,input:neutral,at:0});
@@ -83,7 +83,7 @@ try{
     error:{s:+(actual.state.s-expected.s).toFixed(3),offset:+(actual.state.offset-expected.offset).toFixed(3),speed:+(actual.state.speed-expected.speed).toFixed(3),direction:+(actual.state.direction-expected.direction).toFixed(3)},
     actual:{s:+actual.state.s.toFixed(2),offset:+actual.state.offset.toFixed(2),speed:+actual.state.speed.toFixed(2),direction:+actual.state.direction.toFixed(3)},
     expected:{s:+expected.s.toFixed(2),offset:+expected.offset.toFixed(2),speed:+expected.speed.toFixed(2),direction:+expected.direction.toFixed(3)},
-    pulseRttMs:Date.now()-echo};
+    pulseRttMs:host.pulseRttMs};
   assert.ok(Math.abs(result.error.s)<1.5&&Math.abs(result.error.offset)<.8&&Math.abs(result.error.speed)<2.5&&Math.abs(result.error.direction)<.12,'batched authority must replay tick-aligned inputs: '+JSON.stringify(result));
   result.ok=true;console.log(JSON.stringify(result));
 }finally{

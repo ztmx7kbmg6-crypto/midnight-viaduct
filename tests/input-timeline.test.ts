@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {inputAtSequence,inputIsFresh,type InputFrame} from '../src/shared/input-timeline.js';
+import {alignInputSequence,inputAtSequence,inputIsFresh,type InputFrame} from '../src/shared/input-timeline.js';
 import {neutral} from '../src/shared/physics.js';
 
 const frame=(seq:number,steer:number,gas=1):InputFrame=>({seq,at:seq*1000/60,input:{...neutral,steer,gas}});
@@ -23,4 +23,11 @@ test('input timeline holds between samples and neutralizes after a prolonged gap
   assert.equal(inputIsFresh(active,16),true);
   assert.equal(inputIsFresh(active,17),false);
   assert.equal(inputAtSequence(frames,2,{seq:0,at:0,input:neutral}).seq,0);
+});
+
+test('race entry aligns client input ticks to authoritative time plus measured round-trip delay',()=>{
+  assert.equal(alignInputSequence(0,12,500,0),42);
+  assert.equal(alignInputSequence(90,12,500,0),90);
+  assert.equal(alignInputSequence(0,12,500,48),48);
+  assert.equal(alignInputSequence(0,12,-10,0),12);
 });

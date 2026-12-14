@@ -1,5 +1,6 @@
 import {hitTraffic,traffic} from '../shared/traffic.js';
 import {cars,clamp,simulate,type Input,type RoomState,type Reactions,type State} from '../shared/physics.js';
+import {alignInputSequence} from '../shared/input-timeline.js';
 import {tracks,type Track} from '../shared/tracks.js';
 import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe} from './netcode.js';
 
@@ -8,7 +9,7 @@ type Command=
   |{type:'peer-channel';peerId:string;channel:RTCDataChannel}
   |{type:'close-peer';peerId:string}
   |{type:'controls';input:Input}
-  |{type:'room';id:string;room:RoomState}
+  |{type:'room';id:string;room:RoomState;rttMs?:number}
   |{type:'stop'};
 type Event=
   |{type:'state';state:State;seq:number;tick:number}
@@ -25,6 +26,7 @@ let state:State|undefined;
 let input:Input={gas:0,brake:0,steer:0,lights:true,manual:false,gearUp:false,gearDown:false};
 let reactions:Reactions={};
 let wet=false,seed=0,sequence=0,roomStart=-1;
+let raceSequenceInitialized=false;
 let pending:Array<{seq:number;input:Input}>=[];
 let accumulator=0,lastFrame=performance.now(),lastNetworkInput=0,lastPublished=0;
 const peerChannels=new Map<string,RTCDataChannel>();
@@ -36,14 +38,18 @@ function postState(now:number){
   const tick=room?Math.max(0,room.tick-room.start+pending.length):0;
   scope.postMessage({type:'state',state,seq:sequence,tick} satisfies Event);
 }
-function installRoom(next:RoomState,id:string){
+function installRoom(next:RoomState,id:string,rttMs=0){
   const selfPlayer=next.players.find(player=>player.id===id);
   if(!selfPlayer)return;
   const newRace=roomStart!==next.start&&(next.phase==='countdown'||next.phase==='race');
-  if(newRace){roomStart=next.start;sequence=0;pending=[];input={gas:0,brake:0,steer:0,lights:true,manual:false,gearUp:false,gearDown:false};}
+  if(newRace){roomStart=next.start;sequence=0;raceSequenceInitialized=false;pending=[];input={gas:0,brake:0,steer:0,lights:true,manual:false,gearUp:false,gearDown:false};}
   playerId=id;room=next;track=tracks.get(next.track);wet=!!next.wet;seed=next.seed??0;reactions={...next.reactions};
   pending=pending.filter(frame=>frame.seq>selfPlayer.ack);
   sequence=Math.max(sequence,selfPlayer.ack);
+  if(next.phase==='race'&&!raceSequenceInitialized){
+    sequence=alignInputSequence(sequence,next.tick-next.start,rttMs,selfPlayer.ack);
+    raceSequenceInitialized=true;
+  }
   state={...selfPlayer.state};
   if(track&&next.phase==='race')for(const frame of pending){
     const step=next.tick-next.start+frame.seq-selfPlayer.ack;
@@ -119,7 +125,7 @@ scope.onmessage=(event:MessageEvent<Command>)=>{
   if(command.type==='peer-channel'){attachPeerChannel(command.peerId,command.channel);return;}
   if(command.type==='close-peer'){peerChannels.get(command.peerId)?.close();peerChannels.delete(command.peerId);peerProbeAt.delete(command.peerId);return;}
   if(command.type==='controls'){input={...command.input};return;}
-  if(command.type==='room'){installRoom(command.room,command.id);return;}
+  if(command.type==='room'){installRoom(command.room,command.id,command.rttMs);return;}
   if(command.type==='stop'){for(const channel of peerChannels.values())channel.close();peerChannels.clear();peerProbeAt.clear();room=undefined;state=undefined;pending=[];accumulator=0;return;}
 };
 globalThis.setInterval(()=>{const now=performance.now();step(now);sendPeerNetwork(now);},8);

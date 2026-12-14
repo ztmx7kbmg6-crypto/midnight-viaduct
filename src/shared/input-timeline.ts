@@ -6,6 +6,12 @@ export interface InputFrame {
   at:number;
 }
 
+/** Align local input sequence numbers with the delayed authoritative race clock. */
+export function alignInputSequence(localSequence:number,serverElapsed:number,rttMs=0,ack=0){
+  const delayTicks=Math.round(Math.min(2000,Math.max(0,rttMs))*0.06);
+  return Math.max(Math.floor(localSequence),Math.floor(ack),Math.max(0,Math.floor(serverElapsed))+delayTicks);
+}
+
 /** Resolve the command that was active at a client simulation tick. */
 export function inputAtSequence(
   frames:readonly InputFrame[],

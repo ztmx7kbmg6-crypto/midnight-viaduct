@@ -18,6 +18,7 @@ const emotes=new Set(['👍','⚡','🌙','🏁']);
 const stepMs=STEP*1000;
 let schemaReady:Promise<void>|undefined;
 const roomQueues=new Map<string,Promise<void>>();
+const inputWriteQueues=new Map<string,Promise<void>>();
 let lastRoomCleanup=0;
 const allowedOrigins=new Set(['https://ztmx7kbmg6-crypto.github.io']);
 
@@ -121,6 +122,15 @@ async function serializeRoom<T>(code:string,work:()=>Promise<T>):Promise<T>{
   await previous;
   try{return await work();}finally{release();if(roomQueues.get(code)===queued)roomQueues.delete(code);}
 }
+function queueInputWrite(code:string,playerId:string,write:()=>Promise<void>){
+ const key=`${code}:${playerId}`,previous=inputWriteQueues.get(key)??Promise.resolve();
+ const current=previous.catch(()=>{}).then(write);inputWriteQueues.set(key,current);
+ return current.finally(()=>{if(inputWriteQueues.get(key)===current)inputWriteQueues.delete(key);});
+}
+async function flushInputWrites(code:string){
+ const prefix=`${code}:`,pending=[...inputWriteQueues].filter(([key])=>key.startsWith(prefix)).map(([,write])=>write);
+ if(pending.length)await Promise.all(pending);
+}
 function send(member:Member,message:unknown){try{member.socket.send(JSON.stringify(message));}catch{/* close event removes the member */}}
 function sendRoom(room:Room,type='room'){for(const member of room.members)send(member,{type,room:room.model});}
 function clean(value:unknown,max:number){return typeof value==='string'?Array.from(value.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').trim()).slice(0,max).join(''):'';}
@@ -171,7 +181,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
  let room=member.room;if(!room)return;
  if(type==='input'){
   const seq=msg.seq,now=Date.now();if(room.model.phase!=='race'||typeof seq!=='number'||!Number.isSafeInteger(seq)||seq<=member.lastSeq||now-member.lastInputAt<45)return;member.lastSeq=seq;member.lastInputAt=now;
-  await writeInputFrame(db,room.model.code,member.id,seq,inputFrom(msg),now);return;
+  await queueInputWrite(room.model.code,member.id,()=>writeInputFrame(db,room.model.code,member.id,seq,inputFrom(msg),now));return;
  }
  if(type==='rtc-signal'){
   if(typeof msg.to!=='string'||msg.to===member.id||!msg.payload||typeof msg.payload!=='object'||Array.isArray(msg.payload))return;
@@ -186,7 +196,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
   try{
    const current=await readStored(db,room.model.code);if(!current)return;
    const data=current.model.host===member.id&&['countdown','race'].includes(current.model.phase)
-     ?await (async()=>{const frames=await readInputFrames(db,current.model.code);return mutate(db,current.model.code,d=>{advance(d,now,frames);});})()
+     ?await (async()=>{await flushInputWrites(current.model.code);const frames=await readInputFrames(db,current.model.code);return mutate(db,current.model.code,d=>{advance(d,now,frames);});})()
      :current;
    if(data){room.data=data;room.model=data.model;send(member,{type:'room',room:data.model,echo:typeof msg.echo==='number'&&Number.isFinite(msg.echo)?msg.echo:undefined});await deliverEvents(member,db,room.model.code);if(now-member.lastSignalPollAt>=100){member.lastSignalPollAt=now;await deliverSignals(member,db,room.model.code);}}
   }finally{member.pulsePending=false;}return;

@@ -3,7 +3,7 @@ import {traffic} from '../shared/traffic.js';
 import type { GameRender } from './render.js';
 import { DrivingAudio } from './audio.js';
 import { angleDifference, routes, tracks, type Track } from '../shared/tracks.js';
-import { STEP, cars, clamp, finishDistance, spawn, type Driver, type Input, type RoomState, type Reactions, type State } from '../shared/physics.js';
+import { STEP, cars, clamp, finishDistance, spawn, steeringInput, type Driver, type Input, type RoomState, type Reactions, type State } from '../shared/physics.js';
 import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,PeerPoseBuffer,RttWindow} from './netcode.js';
 
 function el<T extends HTMLElement=HTMLElement>(id:string):T {return document.getElementById(id) as T;}
@@ -76,7 +76,7 @@ let lights=true, lastFrame=performance.now(), simulationFrame=performance.now(),
 let physicsWorker:Worker|undefined;
 type PeerLink={peerId:string;pc:RTCPeerConnection;channel?:RTCDataChannel;workerChannel:boolean;channelOpen:boolean;poses:PeerPoseBuffer;rtts:RttWindow;rttAt:number;lastProbeSent:number;lastStats:number;signalQueue:Promise<void>};
 const peerLinks=new Map<string,PeerLink>();
-const wsRtts=new RttWindow();let wsRttAt=0,lastPeerSend=0;
+const wsRtts=new RttWindow();let wsRttAt=0,serverRttMs=0,lastPeerSend=0;
 let rtcIceServers:RTCIceServer[]=(()=>{try{const configured=import.meta.env.VITE_RTC_ICE_SERVERS;if(configured)return JSON.parse(configured) as RTCIceServer[];}catch{/* Use public STUN fallback. */}return [{urls:'stun:stun.cloudflare.com:3478'},{urls:'stun:stun.l.google.com:19302'}];})();
 let rtcIceServersReady:Promise<RTCIceServer[]>|undefined;
 function prepareRtcIceServers():Promise<RTCIceServer[]>{
@@ -569,7 +569,7 @@ function updateLobby(){
 function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:string;message?:string;emote?:boolean;from?:string;payload?:unknown;echo?:number;workerRttMs?:number}){
   if(msg.type==='hello') id=msg.id!;
   if(msg.type==='rtc-signal'&&msg.from)void receiveSignal(msg.from,msg.payload);
-  if(typeof msg.workerRttMs==='number'&&Number.isFinite(msg.workerRttMs)){wsRtts.add(clamp(msg.workerRttMs,1,10000));wsRttAt=performance.now();}
+  if(typeof msg.workerRttMs==='number'&&Number.isFinite(msg.workerRttMs)){serverRttMs=clamp(msg.workerRttMs,1,10000);wsRtts.add(serverRttMs);wsRttAt=performance.now();}
   if(msg.type==='error'){
     el('room-error').textContent=msg.message!;
     waitingForRoomStart=false;window.clearTimeout(roomStartTimer);
@@ -603,7 +603,7 @@ function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:
   }
   if(mode==='online') {
     ensurePhysicsWorker();
-    physicsWorker?.postMessage({type:'room',id,room});
+    physicsWorker?.postMessage({type:'room',id,room,rttMs:serverRttMs});
     reactions={...room.reactions};
     for(const p of [...room.players].sort((a,b)=>Number(a.id===id)-Number(b.id===id))) {
       if(p.id===id){
@@ -702,7 +702,7 @@ function readInput():Input{
   pendingGearUp=pendingGearDown=false;padGearUp=upNow;padGearDown=downNow;
   return {gas:Math.max(pedal,pad?.buttons[7]?.value??0),
     brake:Math.max(Number(held('brake','KeyS','ArrowDown')),pad?.buttons[6]?.value??0),
-    steer:clamp(touchSteer+Number(held('left','KeyA','ArrowLeft'))-Number(held('right','KeyD','ArrowRight'))+stick,-1,1),
+    steer:steeringInput(touchSteer,held('left','KeyA','ArrowLeft'),held('right','KeyD','ArrowRight'),stick),
     lights:true,
     manual:transmission.value==='manual',gearUp:transmission.value==='manual'&&gearUp,gearDown:transmission.value==='manual'&&gearDown};
 }
