@@ -72,7 +72,7 @@ try{
     await Promise.all(pages.map(page=>page.waitForFunction(()=>window.__rtc.connections.length>=2&&window.__rtc.states.includes('closed')&&window.__rtc.states.filter(state=>state==='open').length>=2,null,{polling:100,timeout:25000})));
   }
   await host.locator('#start-room').click();
-  await Promise.all(pages.map(page=>page.waitForFunction(()=>document.body.classList.contains('driving'),null,{polling:100,timeout:15000})));
+  await Promise.all(pages.map(page=>page.waitForFunction(()=>document.body.classList.contains('driving'),null,{polling:100,timeout:startTimeout})));
   await Promise.all(pages.map(page=>page.waitForFunction(()=>window.__rtc?.roomPhases.some(phase=>phase.startsWith('race:'))&&window.__rtc.wsPulses>0,null,{polling:100,timeout:startTimeout})));
   await Promise.all(pages.map(page=>page.evaluate(()=>window.__rtc.physicsWorker?.postMessage({type:'controls',input:{gas:1,brake:0,steer:0,lights:true,manual:false,gearUp:false,gearDown:false}}))));
   if(process.env.TEST_DROP_FIRST_DISPLAY_READY==='1'){
