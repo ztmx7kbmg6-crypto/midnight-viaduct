@@ -168,7 +168,7 @@ test('authoritative room snapshot buffer smooths jitter, absorbs loss and preven
     previous=sample.s;lastState=sample;
   }
   assert.ok(lastState);assert.ok(largestFrameStep<1.4,`jitter/loss caused a large per-frame jump (${largestFrameStep.toFixed(2)} m)`);
-  assert.ok(buffer.bufferTicks>=3&&buffer.bufferTicks<=12);
+  assert.ok(buffer.bufferTicks>=3&&buffer.bufferTicks<=9,'WebSocket fallback latency buffer is capped at 150 ms');
   const before=buffer.sample(500,.5,10,1000);assert.ok(before);
   const future=buffer.sample(900,.5,10,1000);assert.ok(future);assert.ok(future.s-before.s<=30*.5+1e-6,'fallback prediction is bounded to half a second');
   buffer.clear();assert.equal(buffer.sample(900),undefined);

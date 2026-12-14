@@ -6,6 +6,7 @@ const BYTES=36;
 const SCALE=100;
 const PROBE_MAGIC=0xa7;
 export const PEER_POSE_SEND_INTERVAL_MS=25;
+export const WEBSOCKET_RENDER_BUFFER_MAX_TICKS=9;
 export function peerRetryDelayMs(attempt:number){return Math.min(30_000,750*2**clamp(Math.floor(attempt)-1,0,6));}
 export interface PeerPose {tick:number;state:State;receivedAt:number}
 export interface RttProbe {sentAt:number;pong:boolean}
@@ -97,7 +98,7 @@ export class RemoteSnapshotBuffer{
       if(delta<2000){this.arrivalInterval+=(delta-this.arrivalInterval)*.16;this.jitter+=(Math.abs(delta-this.arrivalInterval)-this.jitter)*.14;
         // Keep the WebSocket fallback responsive on high-jitter links while
         // retaining enough history to interpolate the common 100–200 ms gaps.
-        const desired=clamp((this.arrivalInterval+this.jitter*1.5)/(1000/60),3,12);this.interval+=clamp(desired-this.interval,-.35,.8);}
+        const desired=clamp((this.arrivalInterval+this.jitter*1.5)/(1000/60),3,WEBSOCKET_RENDER_BUFFER_MAX_TICKS);this.interval+=clamp(desired-this.interval,-.35,.8);}
       this.lastArrival=snapshot.receivedAt;
     }else if(!this.lastArrival)this.lastArrival=snapshot.receivedAt;
     this.snapshots.push(snapshot);this.snapshots.sort((a,b)=>a.tick-b.tick);
