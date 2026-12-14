@@ -165,7 +165,6 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
   if(!data)return fail(member,'ルームを作成できませんでした。もう一度お試しください。');
   const added=await mutate(db,data.model.code,stored=>{if(!['lobby','results'].includes(stored.model.phase)||stored.model.players.length>=5)return false;const slot=[0,1,2,3,4].find(i=>!stored.model.players.some(p=>p.slot===i));if(slot===undefined)return false;const vote=typeof msg.track==='string'&&tracks.has(msg.track)?msg.track:stored.model.track;stored.model.players.push({id:member.id,vote,day:msg.day===true,name:clean(msg.name,18)||'Driver',car,slot,ack:0,state:spawn(slot)});stored.inputs[member.id]={seq:0,input:neutral,at:Date.now()};});
   if(!added||!added.model.players.some(p=>p.id===member.id))return fail(member,'レース中または満員のため参加できません。');
-  await writeInput(db,added.model.code,member.id,0,neutral,Date.now());
   member.lastEventId=(await db.prepare('SELECT COALESCE(MAX(id),0) AS id FROM mv_room_events WHERE code=?').bind(added.model.code).first<{id:number}>())?.id??0;
   const room=bindRoom(member,added,db);member.lastSeq=0;if(member.closed){member.disconnect?.();return;}sendRoom(room);return;
  }
