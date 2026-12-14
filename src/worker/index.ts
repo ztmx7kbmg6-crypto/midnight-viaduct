@@ -259,7 +259,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database,ctx
   if(typeof msg.echo==='number'&&Number.isFinite(msg.echo))member.lastPulseEcho=msg.echo;
   try{
    const workStartedAt=performance.now();
-   const stageMs:{inputFlush:number;frameRead:number;roomWrite:number;frameSource:'isolate'|'d1'}={inputFlush:0,frameRead:0,roomWrite:0,frameSource:'d1'};
+   const stageMs:{inputFlush:number;frameRead:number;roomRead:number;roomWrite:number;frameSource:'isolate'|'d1'}={inputFlush:0,frameRead:0,roomRead:0,roomWrite:0,frameSource:'d1'};
    const cached=room.data;
    const phase=cached.model.phase;
    const lifecycle=['preparing','syncing','arming'].includes(phase);
@@ -314,7 +314,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database,ctx
      data=cached;
    }else{
      // Guest snapshots may be behind the room cache in another Worker isolate.
-     if(now-member.lastRoomReadAt>=DISTRIBUTED_ROOM_POLL_MS){member.lastRoomReadAt=now;data=await readStored(db,cached.model.code);}
+     if(now-member.lastRoomReadAt>=DISTRIBUTED_ROOM_POLL_MS){member.lastRoomReadAt=now;const roomReadStartedAt=performance.now();data=await readStored(db,cached.model.code);stageMs.roomRead=performance.now()-roomReadStartedAt;}
    }
    if(data){room.data=data;room.model=data.model;const serverNow=Date.now();if(hostSimulation&&allPlayersLocal){for(const peer of room.members)send(peer,{type:'room',room:data.model,serverNow,serverWorkMs:peer===member&&typeof msg.echo==='number'?performance.now()-workStartedAt:undefined,serverStagesMs:peer===member&&typeof msg.echo==='number'?stageMs:undefined,echo:peer.lastPulseEcho});}else send(member,{type:'room',room:data.model,serverNow,serverWorkMs:typeof msg.echo==='number'?performance.now()-workStartedAt:undefined,serverStagesMs:typeof msg.echo==='number'?stageMs:undefined,echo:typeof msg.echo==='number'&&Number.isFinite(msg.echo)?msg.echo:undefined});const polls:Promise<void>[]=[];if(now-member.lastEventPollAt>=2500){member.lastEventPollAt=now;polls.push(deliverEvents(member,db,room.model.code));}if(now-member.lastSignalPollAt>=1500){member.lastSignalPollAt=now;polls.push(deliverSignals(member,db,room.model.code));}await Promise.all(polls);}
   }finally{
