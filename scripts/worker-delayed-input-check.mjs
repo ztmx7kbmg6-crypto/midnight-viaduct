@@ -79,7 +79,7 @@ try{
     hitTraffic(expected,traffic(track,seed,tick,expected.s,8,reactions),track,reactions,tick);
   }
   const actual=host.room.players.find(player=>player.id===host.id);
-  const result={ok:false,track:host.room.track,wet,steps:elapsed,queuedFrames:frames.length,ack:actual.ack,
+  const result={ok:false,track:host.room.track,wet,steps:elapsed,baseElapsed,warmSeq,queuedFrames:frames.length,firstFrame:frames[0]&&{seq:frames[0].seq,wall:frames[0].wall,input:frames[0].input},lastFrame:frames.at(-1)&&{seq:frames.at(-1).seq,wall:frames.at(-1).wall,input:frames.at(-1).input},ack:actual.ack,
     error:{s:+(actual.state.s-expected.s).toFixed(3),offset:+(actual.state.offset-expected.offset).toFixed(3),speed:+(actual.state.speed-expected.speed).toFixed(3),direction:+(actual.state.direction-expected.direction).toFixed(3)},
     actual:{s:+actual.state.s.toFixed(2),offset:+actual.state.offset.toFixed(2),speed:+actual.state.speed.toFixed(2),direction:+actual.state.direction.toFixed(3)},
     expected:{s:+expected.s.toFixed(2),offset:+expected.offset.toFixed(2),speed:+expected.speed.toFixed(2),direction:+expected.direction.toFixed(3)},

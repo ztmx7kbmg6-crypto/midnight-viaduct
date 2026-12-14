@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {alignInputSequence,inputAtSequence,inputIsFresh,type InputFrame} from '../src/shared/input-timeline.js';
+import {alignInputSequence,catchUpTicks,inputAtSequence,inputIsFresh,type InputFrame} from '../src/shared/input-timeline.js';
 import {neutral} from '../src/shared/physics.js';
 
 const frame=(seq:number,steer:number,gas=1):InputFrame=>({seq,at:seq*1000/60,input:{...neutral,steer,gas}});
@@ -30,4 +30,11 @@ test('race entry aligns client input ticks to authoritative time plus measured r
   assert.equal(alignInputSequence(90,12,500,0),90);
   assert.equal(alignInputSequence(0,12,500,48),48);
   assert.equal(alignInputSequence(0,12,-10,0),12);
+});
+
+test('server catch-up keeps advancing after a slow online pulse instead of dropping elapsed ticks',()=>{
+  assert.equal(catchUpTicks(1000,2000,1000/60),60);
+  assert.equal(catchUpTicks(1000,4000,1000/60),180);
+  assert.equal(catchUpTicks(1000,51000,1000/60),600);
+  assert.equal(catchUpTicks(1000,900,1000/60),0);
 });

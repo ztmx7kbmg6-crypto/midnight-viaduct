@@ -1,6 +1,6 @@
 import { traffic, hitTraffic, expireTraffic } from '../shared/traffic.js';
 import { ballot, finishFrame, resolveContacts, cars, clamp, neutral, simulate, spawn, STEP, type Driver, type Input, type RoomState } from '../shared/physics.js';
-import { inputAtSequence, inputIsFresh, type InputFrame } from '../shared/input-timeline.js';
+import { catchUpTicks, inputAtSequence, inputIsFresh, type InputFrame } from '../shared/input-timeline.js';
 import { tracks } from '../shared/tracks.js';
 
 type Socket=WebSocket&{accept():void};
@@ -219,7 +219,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
  }
 }
 function advance(data:Stored,now:number,framesByPlayer:Record<string,InputFrame[]>){
- const model=data.model;if(!['countdown','race'].includes(model.phase))return;let count=Math.min(60,Math.floor((now-data.lastTickAt)/stepMs));if(count<1)return;data.lastTickAt+=count*stepMs;
+ const model=data.model;if(!['countdown','race'].includes(model.phase))return;let count=catchUpTicks(data.lastTickAt,now,stepMs);if(count<1)return;data.lastTickAt+=count*stepMs;
  const indexes:Record<string,number>={};
  while(count--){model.tick++;if(model.phase==='countdown'&&model.tick>=model.start)model.phase='race';if(model.phase==='race'){
   const track=tracks.get(model.track)!;const elapsed=model.tick-model.start;expireTraffic(model.reactions!,elapsed);const previous=model.players.map(p=>p.state.s);
