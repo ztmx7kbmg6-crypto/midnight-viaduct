@@ -539,7 +539,9 @@ function ensurePhysicsWorker(){
         link.channelOpen=message.state==='open';if(!link.channelOpen)link.poses.clear();return;
       }
       if(message.type==='peer-pose'&&typeof message.state==='object'&&message.state&&Number.isFinite(message.tick)&&Number.isFinite(message.receivedAt)){
-        link.poses.push({tick:message.tick!,state:message.state,receivedAt:message.receivedAt!});
+        // Worker and Window performance clocks are separate time origins.
+        // Re-stamp on receipt before the main-thread freshness/jitter checks.
+        link.poses.push({tick:message.tick!,state:message.state,receivedAt:performance.now()});
         if(!link.workerChannel)physicsWorker?.postMessage({type:'peer-pose',peerId:link.peerId,tick:message.tick!,state:message.state});
         return;
       }
