@@ -199,6 +199,8 @@ TEST_URL=http://127.0.0.1:5185 npm run test:browser
 
 公開Workerの完走・接触・リザルト・再戦を通すには `npm run test:worker` を実行します。既定では公開サーバーを使用し、2台の仮想ドライバーで約数分走行します。接続先を変える場合は `RACE_SERVER_URL` と `RACE_ORIGIN` を設定します。
 
+公開WebRTC経路はChromeを使って `npm run test:webrtc` で検査できます。公開ページから2ブラウザでルームを作り、Workerシグナリング、DataChannel接続、バイナリ姿勢受信を確認します。ICE経路・RTTも出力します。実測値はLAN／端末／回線で変わり、同一端末の結果を遠距離の性能保証として扱わないでください。
+
 ### 追加の素材と描画設定
 
 Poly HavenのCC0素材を同梱。再取得は `node scripts/materials.mjs` で行います。2Kの路面と1Kの鋼板・コンクリートに、それぞれ色、OpenGL法線、粗さを適用します。 [Asphalt 02](https://polyhaven.com/a/asphalt_02) · [Precast Concrete Wall](https://polyhaven.com/a/precast_concrete_wall) · [Metal Plate 02](https://polyhaven.com/a/metal_plate_02) · [Concrete Wall 004](https://polyhaven.com/a/concrete_wall_004) · [利用条件](https://polyhaven.com/license)
