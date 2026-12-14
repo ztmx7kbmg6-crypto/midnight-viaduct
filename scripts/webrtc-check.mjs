@@ -85,7 +85,7 @@ try{
     }
     assert.ok(counters.every(row=>row.sent>=2&&row.received>0),'P2P pose packets did not arrive: '+JSON.stringify(counters));
   }
-  await Promise.all(pages.map(page=>page.evaluate(()=>{window.__rtc.frames=0;window.__rtc.workerPulseBaseline=window.__rtc.workerPulseTotal;window.__rtc.workerPulseBaselineAt=performance.now();window.__rtc.workerInputBaseline=window.__rtc.workerInputTotal;window.__rtc.workerInputBaselineAt=performance.now();window.__rtc.workerSentBaseline=window.__rtc.workerSentTotal;window.__rtc.workerReceivedBaseline=window.__rtc.workerReceivedTotal;window.__rtc.workerMetricsBaselineAt=window.__rtc.workerMetricsAt;window.__rtc.wsPulses=0;window.__rtc.wsInputs=0;window.__rtc.sentPoses=0;window.__rtc.packets=0;window.__rtc.probes=[];window.__rtc.wsRtts=[];})));
+  await Promise.all(pages.map(page=>page.evaluate(()=>{window.__raceNetDiagnostics={};window.__rtc.frames=0;window.__rtc.workerPulseBaseline=window.__rtc.workerPulseTotal;window.__rtc.workerPulseBaselineAt=performance.now();window.__rtc.workerInputBaseline=window.__rtc.workerInputTotal;window.__rtc.workerInputBaselineAt=performance.now();window.__rtc.workerSentBaseline=window.__rtc.workerSentTotal;window.__rtc.workerReceivedBaseline=window.__rtc.workerReceivedTotal;window.__rtc.workerMetricsBaselineAt=window.__rtc.workerMetricsAt;window.__rtc.wsPulses=0;window.__rtc.wsInputs=0;window.__rtc.sentPoses=0;window.__rtc.packets=0;window.__rtc.probes=[];window.__rtc.wsRtts=[];})));
   const blackoutMs=Number(process.env.TEST_RTC_BLACKOUT_MS??0);
   if(blackoutMs>0){
     await Promise.all(pages.map(page=>page.evaluate(durationMs=>window.__rtc.physicsWorker?.postMessage({type:'test-blackout',durationMs}),blackoutMs)));
@@ -94,8 +94,8 @@ try{
   if(process.env.TEST_FORCE_CONTACT==='1')await Promise.all(pages.map(page=>page.evaluate(()=>{const driveTowardCenter=()=>{const state=window.__rtc.localState;if(!state)return;const steer=Math.max(-.5,Math.min(.5,-state.offset*.18));window.__rtc.physicsWorker?.postMessage({type:'controls',input:{gas:1,brake:0,steer,lights:true,manual:false,gearUp:false,gearDown:false}});};driveTowardCenter();window.__rtc.contactTimer=setInterval(driveTowardCenter,50);})));
   await new Promise(resolve=>setTimeout(resolve,process.env.TEST_FORCE_CONTACT==='1'?8000:Math.max(3000,blackoutMs+1800)));
   await Promise.all(pages.map(page=>page.evaluate(()=>clearInterval(window.__rtc.contactTimer))));
-  if(!allowNoRtc){const packetDeadline=Date.now()+10000;
-    while(Date.now()<packetDeadline){const counts=await Promise.all(pages.map(page=>page.evaluate(()=>window.__rtc.packets)));if(counts.every(count=>count>0))break;await new Promise(resolve=>setTimeout(resolve,150));}}
+  if(!allowNoRtc){const packetDeadline=Date.now()+3000;
+    while(Date.now()<packetDeadline){const counts=await Promise.all(pages.map(page=>page.evaluate(()=>window.__rtc.packets+Math.max(0,window.__rtc.workerReceivedTotal-window.__rtc.workerReceivedBaseline))));if(counts.every(count=>count>0))break;await new Promise(resolve=>setTimeout(resolve,100));}}
   const result=await Promise.all(pages.map(page=>page.evaluate(async()=>{
     const route=[];for(const pc of window.__rtc.connections){const report=await pc.getStats();let selected;
       for(const stat of report.values())if(stat.type==='transport'&&stat.selectedCandidatePairId)selected=report.get(stat.selectedCandidatePairId);
@@ -123,6 +123,8 @@ try{
   })));
   if(process.env.TEST_DISABLE_RTC==='1')assert.ok(result.every(row=>row.channelCount===0&&row.remoteSnapshotCount>=3&&row.remoteTravelMeters>0),'WebSocket-only fallback did not deliver moving remote snapshots: '+JSON.stringify(result));
   if(!allowNoRtc)assert.ok(result.filter(row=>row.expectedPosePath==='webrtc').every(row=>row.renderDiagnostics.some(d=>d.peerFrames>0)),'fresh P2P poses were received but never selected for remote rendering: '+JSON.stringify(result.map(row=>({expectedPosePath:row.expectedPosePath,renderDiagnostics:row.renderDiagnostics}))));
+  const impairedPoseTest=blackoutMs>0||Number(process.env.TEST_RTC_DELAY_MS??0)>0||Number(process.env.TEST_RTC_JITTER_MS??0)>0||Number(process.env.TEST_RTC_LOSS_RATE??0)>0;
+  if(!allowNoRtc&&!impairedPoseTest)assert.ok(result.filter(row=>row.expectedPosePath==='webrtc').every(row=>row.renderDiagnostics.some(d=>d.frames>=120&&d.peerFrames/d.frames>=.9)),'healthy low-RTT peer poses should remain the render source for at least 90% of race frames: '+JSON.stringify(result.map(row=>({expectedPosePath:row.expectedPosePath,renderDiagnostics:row.renderDiagnostics}))));
   if(Number(process.env.TEST_RTC_DELAY_MS??0)>0||Number(process.env.TEST_RTC_JITTER_MS??0)>0||Number(process.env.TEST_RTC_LOSS_RATE??0)>0)assert.ok(result.some(row=>row.rtcImpairment.delayed>0||row.rtcImpairment.dropped>0),'requested RTC impairment was not applied inside the physics worker: '+JSON.stringify(result.map(row=>row.rtcImpairment)));
   if(blackoutMs>0)assert.ok(result.every(row=>row.rtcBlackoutAcks>0&&row.rtcImpairment.blackholed>0&&row.rtcImpairment.resumedPackets>0&&row.packets>0&&row.wsPulses>0),'RTC pose blackout did not recover while WebSocket remained live: '+JSON.stringify(result.map(row=>({acks:row.rtcBlackoutAcks,impairment:row.rtcImpairment,packets:row.packets,wsPulses:row.wsPulses}))));
   if(!allowNoRtc){const minChannels=forcedReconnect?2:1;assert.ok(result.every(row=>row.states.includes('open')&&row.channelCount>=minChannels&&( !forcedReconnect||row.connectionCount>=2&&row.states.filter(state=>state==='open').length>=2)),forcedReconnect?'P2P DataChannel did not reopen after the forced connection failure':'P2P DataChannel should be open on both clients');}
