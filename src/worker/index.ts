@@ -8,10 +8,11 @@ type Socket=WebSocket&{accept():void};
 type StoredInput={seq:number;input:Input;at:number};
 type Stored={model:RoomState;lastTickAt:number;ended:number;inputs:Record<string,StoredInput>;armingGraceUsed?:boolean;revision:number};
 type Room={model:RoomState;members:Set<Member>;data:Stored;lastPersistAt:number;lastFrameReadAt:number;frameReadPromise?:Promise<void>;inputFrames:Record<string,InputFrame[]>};
-type Member={socket:Socket;id:string;room?:Room;messageAt:number;lastSeq:number;lastSyncAt:number;lastInputAt:number;lastInputPersistAt:number;lastRoomReadAt:number;lastEventId:number;lastEventPollAt:number;signalCursor:number;lastSignalPollAt:number;lastPulseEcho?:number;queuedPulse?:Record<string,unknown>;pulsePending:boolean;closed:boolean;disconnect?:()=>void};
+type Member={socket:Socket;id:string;room?:Room;messageAt:number;lastSeq:number;lastSyncAt:number;lastInputAt:number;lastInputPersistAt:number;lastRoomReadAt:number;lastEventId:number;lastEventPollAt:number;signalCursor:number;lastSignalPollAt:number;lastPulseEcho?:number;queuedPulse?:Record<string,unknown>;pulsePending:boolean;closed:boolean;snapshotSessionDisabled?:boolean;disconnect?:()=>void};
+interface D1ReadMeta {served_by_region?:string;served_by_primary?:boolean}
 interface D1Result {success:boolean;meta:{changes:number};results?:unknown[]}
-interface D1Statement {bind(...values:unknown[]):D1Statement;first<T=Record<string,unknown>>():Promise<T|null>;all<T=Record<string,unknown>>():Promise<{results:T[]}>;run():Promise<D1Result>}
-interface D1Database {prepare(sql:string):D1Statement}
+interface D1Statement {bind(...values:unknown[]):D1Statement;first<T=Record<string,unknown>>():Promise<T|null>;all<T=Record<string,unknown>>():Promise<{results:T[];meta?:D1ReadMeta}>;run():Promise<D1Result>}
+interface D1Database {prepare(sql:string):D1Statement;withSession?(constraint?:string):D1Database}
 interface ExecutionContext {waitUntil(promise:Promise<unknown>):void}
 type Env={DB:D1Database;TURN_KEY_ID?:string;TURN_KEY_API_TOKEN?:string};
 const localRooms=new Map<string,Room>();
@@ -135,6 +136,20 @@ function clean(value:unknown,max:number){return typeof value==='string'?Array.fr
 function randomCode(){const bytes=crypto.getRandomValues(new Uint8Array(3));return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();}
 function inputFrom(p:Record<string,unknown>):Input{const n=(k:string,min:number,max:number)=>typeof p[k]==='number'&&Number.isFinite(p[k])?clamp(p[k] as number,min,max):0;return{gas:n('gas',0,1),brake:n('brake',0,1),steer:n('steer',-1,1),lights:p.lights!==false,manual:p.manual===true,gearUp:p.gearUp===true,gearDown:p.gearDown===true};}
 async function readStored(db:D1Database,code:string):Promise<Stored|null>{const row=await db.prepare('SELECT revision,data FROM mv_rooms WHERE code=?').bind(code).first<{revision:number;data:string}>();if(!row)return null;try{return {...JSON.parse(row.data) as Stored,revision:row.revision};}catch{return null;}}
+async function readSnapshotStored(member:Member,db:D1Database,code:string,stage:{roomReadRoute?:string;roomReadRegion?:string;roomReadPrimary?:boolean}):Promise<Stored|null>{
+ if(!db.withSession||member.snapshotSessionDisabled){stage.roomReadRoute='primary';return readStored(db,code);}
+ try{
+  const session=db.withSession('first-unconstrained');
+  const result=await session.prepare('SELECT revision,data FROM mv_rooms WHERE code=?').bind(code).all<{revision:number;data:string}>();
+  stage.roomReadRoute='first-unconstrained';stage.roomReadRegion=result.meta?.served_by_region;stage.roomReadPrimary=result.meta?.served_by_primary;
+  const row=result.results[0];if(!row)return null;
+  try{return {...JSON.parse(row.data) as Stored,revision:row.revision};}catch{return null;}
+ }catch(error){
+  member.snapshotSessionDisabled=true;stage.roomReadRoute='primary-session-fallback';
+  console.error('D1 snapshot session unavailable',error instanceof Error?error.message:String(error));
+  return readStored(db,code);
+ }
+}
 async function writeInputFrame(db:D1Database,code:string,id:string,seq:number,input:Input,at:number){
   await db.prepare('INSERT INTO mv_room_input_frames(code,player_id,seq,data,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(code,player_id,seq) DO NOTHING').bind(code,id,seq,JSON.stringify(input),at).run();
   if(seq%120<4)await db.prepare('DELETE FROM mv_room_input_frames WHERE code=? AND player_id=? AND seq<?').bind(code,id,Math.max(0,seq-360)).run();
@@ -259,7 +274,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database,ctx
   if(typeof msg.echo==='number'&&Number.isFinite(msg.echo))member.lastPulseEcho=msg.echo;
   try{
    const workStartedAt=performance.now();
-   const stageMs:{inputFlush:number;frameRead:number;roomRead:number;roomWrite:number;frameSource:'isolate'|'d1'}={inputFlush:0,frameRead:0,roomRead:0,roomWrite:0,frameSource:'d1'};
+   const stageMs:{inputFlush:number;frameRead:number;roomRead:number;roomReadRoute?:string;roomReadRegion?:string;roomReadPrimary?:boolean;roomSnapshotAgeMs?:number;roomWrite:number;frameSource:'isolate'|'d1'}={inputFlush:0,frameRead:0,roomRead:0,roomWrite:0,frameSource:'d1'};
    const cached=room.data;
    const phase=cached.model.phase;
    const lifecycle=['preparing','syncing','arming'].includes(phase);
@@ -314,7 +329,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database,ctx
      data=cached;
    }else{
      // Guest snapshots may be behind host state in another Worker isolate.
-     data=cached;if(now-member.lastRoomReadAt>=DISTRIBUTED_ROOM_POLL_MS){member.lastRoomReadAt=now;const roomReadStartedAt=performance.now();data=await readStored(db,cached.model.code);stageMs.roomRead=performance.now()-roomReadStartedAt;}
+     data=cached;if(now-member.lastRoomReadAt>=DISTRIBUTED_ROOM_POLL_MS){member.lastRoomReadAt=now;const roomReadStartedAt=performance.now();data=await readSnapshotStored(member,db,cached.model.code,stageMs);stageMs.roomRead=performance.now()-roomReadStartedAt;if(data)stageMs.roomSnapshotAgeMs=Math.max(0,now-data.lastTickAt);}
    }
    if(data){room.data=data;room.model=data.model;const serverNow=Date.now();if(hostSimulation&&allPlayersLocal){for(const peer of room.members)send(peer,{type:'room',room:data.model,serverNow,serverWorkMs:peer===member&&typeof msg.echo==='number'?performance.now()-workStartedAt:undefined,serverStagesMs:peer===member&&typeof msg.echo==='number'?stageMs:undefined,echo:peer.lastPulseEcho});}else send(member,{type:'room',room:data.model,serverNow,serverWorkMs:typeof msg.echo==='number'?performance.now()-workStartedAt:undefined,serverStagesMs:typeof msg.echo==='number'?stageMs:undefined,echo:typeof msg.echo==='number'&&Number.isFinite(msg.echo)?msg.echo:undefined});const polls:Promise<void>[]=[];if(now-member.lastEventPollAt>=2500){member.lastEventPollAt=now;polls.push(deliverEvents(member,db,room.model.code));}if(now-member.lastSignalPollAt>=1500){member.lastSignalPollAt=now;polls.push(deliverSignals(member,db,room.model.code));}await Promise.all(polls);}
   }finally{
