@@ -74,7 +74,7 @@
 - `npm run test:countdown`: Chrome 2倍CPU制限の2クライアントで共通開始表示の差0.26ms、両方で3/2/1/GOの独立したCSSタイミングと開始前表示を確認。`npm run check`成功。`npm test`は42/43で、従来からあるiroha乾燥路AI接触テストが唯一失敗。ローカルNodeの5人ルーム試験では全員準備・通信同期・画面同期後の一斉開始が成功。
 - 公開済み: source commit `a50317b43ac84c4cf561bab55eadc631caf52f1c`、Pages Deploy run `49294067342`成功。常設Worker version35も公開し、version source commit `2ef369c13290055cb6296669dca3a81f9020f832`。
 - `npm run test:worker-countdown`で本番Workerを2クライアント接続し、preparing/syncing/arming/countdown/race全遷移、整数秒epoch、両者一致、両者のdisplayReadyを確認。`npm run test:browser`も全通過。クロックオフセットが大きい実端末、実ネットワーク、スリープ復帰時は引き続き実機確認が必要。
-- 追加の本番入力試験ではD1 pulse RTTが約650msとなり、3秒内に権威状態が十分進まない事象を再現。原因を追うとWorkerのcatch-upループが一度のpulseで1物理tickだけ進め、残りの経過tickをスキップしていた。全catch-up tickを処理するよう修正し、D1競合を抑えるためpulseを10Hzへ制限（入力サンプルは維持）したWorker v37を準備中。公開後に同じ本番入力解除試験を再実行する。
+- 追加の本番入力試験ではD1 pulse RTTが約650msとなり、3秒内に権威状態が十分進まない事象を再現。原因を追うとWorkerのcatch-upループが一度のpulseで1物理tickだけ進め、残りの経過tickをスキップしていた。全catch-up tickを処理するよう修正し、D1競合を抑えるためpulseを10Hzへ制限（入力サンプルは維持）したWorker v37を公開。`npm run test:worker-input`で本番権威状態のアクセル・操舵と解除を確認。`npm run test:worker-latency`では遅延後143tickのcatch-up、最新入力ack、33.78m前進を確認。測定pulse RTTは534msで、ネットワーク往復時間の短縮は未達。ローカル予測と遠隔補間で見た目を滑らかにし、サーバーは入力時刻順に追いつく。次にDB経路の処理時間を下げられるかを継続調査する。
 
 ## 未達・実機確認が必要
 
