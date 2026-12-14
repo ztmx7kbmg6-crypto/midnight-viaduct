@@ -145,6 +145,15 @@ wss.on('connection',(socket:WebSocket)=>{
         player.day=msg.day===true;
         broadcast(room,{type:'room',room:room.model});
         break;
+      case 'rtc-signal': {
+        if(typeof msg.to!=='string'||msg.to===member.id||msg.payload===undefined)return;
+        let payload:string;
+        try{payload=JSON.stringify(msg.payload);}catch{return;}
+        if(payload.length>32_768)return;
+        const target=[...room.members].find(candidate=>candidate.id===msg.to);
+        if(target)send(target.socket,{type:'rtc-signal',from:member.id,payload:msg.payload});
+        break;
+      }
       case 'start':
         if (room.model.host!==member.id || !['lobby','results'].includes(room.model.phase)) return;
         room.model.track=ballot(room.model.players.map(p=>p.vote!),[...tracks.keys()]);

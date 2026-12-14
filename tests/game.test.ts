@@ -107,7 +107,7 @@ test('automatic drift follows steering lift and wet roads break rear grip sooner
   assert.ok(dryTurn.angle>.04,'rear slip should rotate the body relative to its path');
   assert.ok(wetTurn.slide>dryTurn.slide,'wet pavement should induce more rear slip under the same inputs');
 });
-interface Packet {type:string; id?:string; room?:RoomState; message?:string; text?:string; emote?:boolean}
+interface Packet {type:string; id?:string; from?:string; to?:string; payload?:unknown; room?:RoomState; message?:string; text?:string; emote?:boolean}
 let server:ChildProcess, endpoint:string;
 const sockets:WebSocket[]=[];
 before(async()=>{
@@ -164,7 +164,7 @@ test('production websocket rejects a missing or foreign origin',async()=>{
     });
   }
 });
-test('five drivers can race, with authoritative snapshots, chat, emotes and host transfer',async()=>{
+test('five drivers can race with authoritative snapshots, chat, emotes, WebRTC signaling and host transfer',async()=>{
   const clients=await Promise.all(Array.from({length:6},()=>driver()));
   const [owner, guest, third, fourth, fifth, extra]=clients;
   owner.send({type:'create',track:'b',name:'Test leader',car:0});
@@ -176,6 +176,11 @@ test('five drivers can race, with authoritative snapshots, chat, emotes and host
   }
   extra.send({type:'join',code:created.code,name:'Sixth'});
   assert.match((await extra.wait(p=>p.type==='error')).message!,/満員/);
+  const offer={description:{type:'offer',sdp:'v=0\r\na=mid:0\r\n'}};
+  guest.send({type:'rtc-signal',to:owner.id,payload:offer});
+  const relayed=await owner.wait(p=>p.type==='rtc-signal');
+  assert.equal(relayed.from,guest.id);
+  assert.deepEqual(relayed.payload,offer);
   guest.send({type:'chat',text:'おつかれさま'});
   assert.equal((await fourth.wait(p=>p.type==='chat')).text,'おつかれさま');
   fifth.send({type:'emote',text:'🏁'});
