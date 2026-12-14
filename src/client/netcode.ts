@@ -60,6 +60,14 @@ export function decodePeerPose(data:ArrayBuffer,base:State,receivedAt=performanc
   return {tick:v.getUint32(0,true),state,receivedAt};
 }
 
+/** Predict the road-relative pose through short server snapshot gaps. */
+export function extrapolateRoadState(state:State,seconds:number,maxSeconds=1.5,maxS=Infinity,maxOffset=Infinity):State{
+  const dt=clamp(seconds,0,maxSeconds);
+  const along=Math.cos(state.direction)*state.speed*dt;
+  const lateral=Math.sin(state.direction)*state.speed*dt;
+  return {...state,s:Math.min(maxS,state.s+along),offset:clamp(state.offset+lateral,-maxOffset,maxOffset)};
+}
+
 /** Arrival-jitter-aware timeline; tolerates loss/reordering and never trusts stale P2P poses. */
 export class PeerPoseBuffer{
   private poses:PeerPose[]=[];

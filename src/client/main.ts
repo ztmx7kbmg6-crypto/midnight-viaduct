@@ -5,7 +5,7 @@ import { DrivingAudio } from './audio.js';
 import { angleDifference, routes, tracks, type Track } from '../shared/tracks.js';
 import { STEP, cars, clamp, finishDistance, spawn, steeringInput, type Driver, type Input, type RoomState, type Reactions, type State } from '../shared/physics.js';
 import { ARM_TIMEOUT_MS, PREPARE_TIMEOUT_MS, SOLO_START_LEAD_MS, SYNC_TIMEOUT_MS, countdownLabel, epochToPerformanceStart, scheduleRaceStartAt } from '../shared/race-clock.js';
-import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,PeerPoseBuffer,RttWindow} from './netcode.js';
+import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,extrapolateRoadState,PeerPoseBuffer,RttWindow} from './netcode.js';
 
 function el<T extends HTMLElement=HTMLElement>(id:string):T {return document.getElementById(id) as T;}
 let renderer:GameRender|null=null, rendererLoad:Promise<GameRender|null>|undefined;
@@ -859,10 +859,8 @@ function remoteState(p:Driver,tick:number) {
   if(i===0)return states[0].s;
   if(i<0){
     const last=states.at(-1)!;
-    const dt=clamp((target-last.tick)*STEP,0,.75);
-    const along=Math.cos(last.s.direction)*last.s.speed*dt;
-    const lateral=Math.sin(last.s.direction)*last.s.speed*dt;
-    return {...last.s,s:Math.min(track.closed ? Infinity : track.length-2,last.s.s+along),offset:clamp(last.s.offset+lateral,-track.route.width/2+1,track.route.width/2-1)};
+    const dt=(target-last.tick)*STEP;
+    return extrapolateRoadState(last.s,dt,1.5,track.closed?Infinity:track.length-2,track.route.width/2-1);
   }
   const a=states[i-1],b=states[i];
   return interpolate(a.s,b.s,(tick-a.tick)/(b.tick-a.tick));

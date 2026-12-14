@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,PeerPoseBuffer,RttWindow} from '../src/client/netcode.js';
+import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,extrapolateRoadState,PeerPoseBuffer,RttWindow} from '../src/client/netcode.js';
 import {spawn} from '../src/shared/physics.js';
 
 test('peer pose uses a 36-byte binary packet and round-trips driving state',()=>{
@@ -25,6 +25,14 @@ test('peer pose buffer reorders snapshots, absorbs jitter and extrapolates packe
   const extrapolated=buffer.sample(40);
   assert.ok(extrapolated);assert.ok(extrapolated.s<=6+30*.075+1e-6,'loss extrapolation is capped at 75ms');
   assert.ok(buffer.freshestAt>=1200);
+});
+
+test('WebSocket fallback predicts road-relative motion through long snapshot gaps without leaving road bounds',()=>{
+  const state=spawn();Object.assign(state,{s:100,offset:2,direction:.2,speed:30});
+  const predicted=extrapolateRoadState(state,2,1.5,500,3);
+  assert.ok(Math.abs(predicted.s-(100+Math.cos(.2)*45))<1e-9,'prediction follows the road coordinate and caps time at 1.5 seconds');
+  assert.ok(Math.abs(predicted.offset-3)<1e-9,'lateral prediction is bounded by the road edge');
+  assert.equal(extrapolateRoadState(state,.5,1.5,100,3).s,100,'prediction stops at the finish line');
 });
 
 test('RTT probe frames echo a monotonic timestamp without being mistaken for a pose',()=>{
