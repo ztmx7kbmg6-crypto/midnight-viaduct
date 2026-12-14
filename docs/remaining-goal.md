@@ -75,6 +75,7 @@
 - 公開済み: source commit `a50317b43ac84c4cf561bab55eadc631caf52f1c`、Pages Deploy run `49294067342`成功。常設Worker version35も公開し、version source commit `2ef369c13290055cb6296669dca3a81f9020f832`。
 - `npm run test:worker-countdown`で本番Workerを2クライアント接続し、preparing/syncing/arming/countdown/race全遷移、整数秒epoch、両者一致、両者のdisplayReadyを確認。`npm run test:browser`も全通過。クロックオフセットが大きい実端末、実ネットワーク、スリープ復帰時は引き続き実機確認が必要。
 - 追加の本番入力試験ではD1 pulse RTTが約650msとなり、3秒内に権威状態が十分進まない事象を再現。原因を追うとWorkerのcatch-upループが一度のpulseで1物理tickだけ進め、残りの経過tickをスキップしていた。全catch-up tickを処理するよう修正し、D1競合を抑えるためpulseを10Hzへ制限（入力サンプルは維持）したWorker v37を公開。`npm run test:worker-input`で本番権威状態のアクセル・操舵と解除を確認。`npm run test:worker-latency`では遅延後143tickのcatch-up、最新入力ack、33.78m前進を確認。測定pulse RTTは534msで、ネットワーク往復時間の短縮は未達。ローカル予測と遠隔補間で見た目を滑らかにし、サーバーは入力時刻順に追いつく。次にDB経路の処理時間を下げられるかを継続調査する。
+- 2026-12-14、Worker host pulseのDB往復を短縮するため、room cacheのrevisionを使った条件付き更新を先に試すよう変更。通常パスはroom行のSELECT+UPDATEからUPDATE単独にし、競合時のみread/mutateへfallback。入力履歴のD1読込とタイムラインcatch-upは保持。Worker v38候補。`npm run check`成功、他42件通過。既知のiroha乾燥AIテスト1件は継続失敗。公開後に本番RTT・入力・catch-upを再計測する。
 
 ## 未達・実機確認が必要
 

@@ -235,17 +235,28 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
  if(type==='pulse'){
    const now=Date.now();if(member.pulsePending||now-member.lastSyncAt<90)return;member.lastSyncAt=now;member.pulsePending=true;
   try{
-   const current=await readStored(db,room.model.code);if(!current)return;
-   const phase=current.model.phase;
+   const cached=room.data;
+   const phase=cached.model.phase;
    const lifecycle=['preparing','syncing','arming'].includes(phase);
-   const startDue=phase==='countdown'&&!!current.model.startAt&&now>=current.model.startAt;
-   const hostSimulation=current.model.host===member.id&&(phase==='race'||startDue);
+   const startDue=phase==='countdown'&&!!cached.model.startAt&&now>=cached.model.startAt;
+   const hostSimulation=cached.model.host===member.id&&(phase==='race'||startDue);
    const shouldAdvance=lifecycle||startDue||hostSimulation;
-   const data=shouldAdvance?await (async()=>{
-     let frames:Record<string,InputFrame[]>={};
-     if(hostSimulation){await flushInputWrites(current.model.code);frames=await readInputFrames(db,current.model.code);}
-     return mutate(db,current.model.code,d=>advance(d,now,frames,d.model.host===member.id));
-   })():current;
+   let data:Stored|null=cached;
+   if(hostSimulation){
+     await flushInputWrites(cached.model.code);
+     const frames=await readInputFrames(db,cached.model.code);
+     const next=structuredClone(cached);
+     advance(next,now,frames,true);
+     if(next.model.tick!==cached.model.tick||next.model.phase!==cached.model.phase||next.model.players.some((player,index)=>player.ack!==cached.model.players[index]?.ack)){
+       if(await commitStored(db,cached,next)){next.revision=cached.revision+1;data=next;}
+       else data=await mutate(db,cached.model.code,d=>advance(d,now,frames,d.model.host===member.id));
+     }
+   }else if(shouldAdvance){
+     data=await mutate(db,cached.model.code,d=>advance(d,now,{},d.model.host===member.id));
+   }else{
+     // Guest snapshots may be behind the room cache in another Worker isolate.
+     data=await readStored(db,cached.model.code);
+   }
    if(data){room.data=data;room.model=data.model;send(member,{type:'room',room:data.model,serverNow:Date.now(),echo:typeof msg.echo==='number'&&Number.isFinite(msg.echo)?msg.echo:undefined});await deliverEvents(member,db,room.model.code);if(now-member.lastSignalPollAt>=100){member.lastSignalPollAt=now;await deliverSignals(member,db,room.model.code);}}
   }finally{member.pulsePending=false;}return;
  }
