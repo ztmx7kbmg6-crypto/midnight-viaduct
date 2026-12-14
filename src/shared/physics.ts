@@ -98,7 +98,11 @@ export function simulate(v:State,input:Input,track:Track,car:Car,tick:number,wet
   // Velocity is expressed in the moving road frame. Subtract its exact rotation:
   // without steering the world-space direction remains unchanged.
   const pace=Math.min(1,v.speed/12);
-  const grip=14.8*car.grip*downforce*load*(wet?.78:1)*(1-.31*v.slide);
+  // Arcade tire envelope: retain useful lateral authority at speed and while
+  // the rear is rotating. The previous .31 slide penalty made steering fade
+  // exactly when a drift was initiated, which felt like the front tires had
+  // disconnected. Wet grip remains a meaningful, but recoverable, reduction.
+  const grip=17.2*car.grip*downforce*load*(wet?.82:1)*(1-.17*v.slide);
   const requested=v.speed*Math.tan(wheelAngle(v.steer,v.speed))/2.67;
   const limit=grip/Math.max(2,v.speed);
   const rate=limit*Math.tanh(requested/limit);
@@ -156,7 +160,10 @@ export function pose(v:State,track:Track) {
 }
 
 export function wheelAngle(command:number,speed:number){
-  return command*Math.min(.56,64/(speed*speed+82));
+  // Steering lock tapers approximately with speed, rather than speed squared.
+  // The old curve reduced wheel angle to <0.01 rad at highway speeds, so even
+  // full steering could not request a useful corner before the tire limit.
+  return command*Math.min(.56,12/(Math.max(0,speed)+8));
 }
 
 const profiles=new WeakMap<Track,Float32Array>();

@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 import { WebSocket } from 'ws';
-import { finishDistance,finishFrame, ballot, resolveContacts, cars, neutral, simulate, spawn, aiInput, type RoomState } from '../src/shared/physics.js';
+import { finishDistance,finishFrame, ballot, resolveContacts, cars, neutral, simulate, spawn, aiInput, wheelAngle, type RoomState } from '../src/shared/physics.js';
 import { makeTrack, tracks, angleDifference } from '../src/shared/tracks.js';
 import * as T from 'three';
 import {normalizeVehicle,scanWheelCenters} from '../src/client/vehicle-transform.js';
@@ -296,6 +296,17 @@ test('throttle lift preserves momentum and initiates automatic drift in a bend',
   assert.ok(v.slide>0);
   for(let i=2;i<80;i++)simulate(v,neutral,track,car,i);
   assert.ok(v.slide<.04);
+});
+
+test('high-speed steering retains authority and automatic drift develops a visible chassis angle',()=>{
+  const track=tracks.get('b')!;
+  assert.ok(wheelAngle(1,40)>.2,'highway steering angle must not collapse with speed squared');
+  const v={...spawn(),speed:45,throttle:1,s:100};
+  for(let tick=1;tick<=80;tick++)
+    simulate(v,{...neutral,steer:.65,gas:tick<20?1:.12},track,cars[0],tick);
+  assert.ok(v.slide>.35,'lift-off and steering should build a stable drift state');
+  assert.ok(Math.abs(v.yaw-v.direction)>.06,'the chassis should visibly rotate relative to its travel direction');
+  assert.ok(v.speed>20,'the drift should preserve momentum instead of stopping the car');
 });
 import {traffic,hitTraffic} from '../src/shared/traffic.js';
 import {pose} from '../src/shared/physics.js';
