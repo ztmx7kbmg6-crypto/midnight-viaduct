@@ -1,13 +1,21 @@
 import {hitTraffic,traffic} from '../shared/traffic.js';
 import {cars,clamp,simulate,type Input,type RoomState,type Reactions,type State} from '../shared/physics.js';
 import {tracks,type Track} from '../shared/tracks.js';
+import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe} from './netcode.js';
 
 type Command=
   |{type:'network-port';port:MessagePort}
+  |{type:'peer-channel';peerId:string;channel:RTCDataChannel}
+  |{type:'close-peer';peerId:string}
   |{type:'controls';input:Input}
   |{type:'room';id:string;room:RoomState}
   |{type:'stop'};
-type Event={type:'state';state:State;seq:number;tick:number};
+type Event=
+  |{type:'state';state:State;seq:number;tick:number}
+  |{type:'peer-channel-state';peerId:string;state:'open'|'closed'}
+  |{type:'peer-pose';peerId:string;tick:number;state:State;receivedAt:number}
+  |{type:'peer-rtt';peerId:string;rtt:number;receivedAt:number}
+  |{type:'peer-metrics';sent:number;received:number};
 const scope=self as unknown as {onmessage:((event:MessageEvent<Command>)=>void)|null;postMessage(message:Event):void};
 let network:MessagePort|undefined;
 let room:RoomState|undefined;
@@ -19,6 +27,9 @@ let reactions:Reactions={};
 let wet=false,seed=0,sequence=0,roomStart=-1;
 let pending:Array<{seq:number;input:Input}>=[];
 let accumulator=0,lastFrame=performance.now(),lastNetworkInput=0,lastPublished=0;
+const peerChannels=new Map<string,RTCDataChannel>();
+const peerProbeAt=new Map<string,number>();
+let lastPeerPose=0,lastPeerMetrics=0,peerPoseSent=0,peerPoseReceived=0;
 function postState(now:number){
   if(!state||now-lastPublished<40)return;
   lastPublished=now;
@@ -39,6 +50,49 @@ function installRoom(next:RoomState,id:string){
     simulate(state,frame.input,track,cars[selfPlayer.car],step+1,wet);
     hitTraffic(state,traffic(track,seed,step,state.s,8,reactions),track,reactions,step);
   }
+}
+function attachPeerChannel(peerId:string,channel:RTCDataChannel){
+  peerChannels.get(peerId)?.close();peerChannels.set(peerId,channel);channel.binaryType='arraybuffer';
+  channel.onopen=()=>scope.postMessage({type:'peer-channel-state',peerId,state:'open'});
+  channel.onclose=()=>{
+    if(peerChannels.get(peerId)===channel)peerChannels.delete(peerId);
+    peerProbeAt.delete(peerId);scope.postMessage({type:'peer-channel-state',peerId,state:'closed'});
+  };
+  channel.onerror=()=>scope.postMessage({type:'peer-channel-state',peerId,state:'closed'});
+  channel.onmessage=event=>{
+    if(!(event.data instanceof ArrayBuffer))return;
+    const probe=decodeRttProbe(event.data);
+    if(probe){
+      if(!probe.pong){try{channel.send(encodeRttProbe(probe.sentAt,true));}catch{/* closing */}}
+      else if(peerProbeAt.get(peerId)===probe.sentAt){
+        peerProbeAt.delete(peerId);
+        const rtt=performance.now()-probe.sentAt;
+        if(rtt>0&&rtt<10000)scope.postMessage({type:'peer-rtt',peerId,rtt,receivedAt:performance.now()});
+      }
+      return;
+    }
+    const peer=room?.players.find(player=>player.id===peerId);if(!peer)return;
+    const pose=decodePeerPose(event.data,peer.state,performance.now());
+    if(pose){peerPoseReceived++;scope.postMessage({type:'peer-pose',peerId,...pose});}
+  };
+  if(channel.readyState==='open')scope.postMessage({type:'peer-channel-state',peerId,state:'open'});
+}
+function sendPeerNetwork(now:number){
+  for(const [peerId,channel] of peerChannels){
+    if(channel.readyState!=='open')continue;
+    const lastProbe=peerProbeAt.get(peerId)??0;
+    if(now-lastProbe>=1000){peerProbeAt.set(peerId,now);try{channel.send(encodeRttProbe(now));}catch{/* closing */}}
+  }
+  if(room?.phase==='race'&&state&&now-lastPeerPose>=50){
+    lastPeerPose=now;
+    const ack=room.players.find(player=>player.id===playerId)?.ack??0;
+    const tick=Math.max(0,Math.floor(room.tick-room.start+Math.max(0,sequence-ack)));
+    const packet=encodePeerPose(tick,state);
+    for(const channel of peerChannels.values())if(channel.readyState==='open'&&channel.bufferedAmount<4096){
+      try{channel.send(packet);peerPoseSent++;}catch{/* close events clear stale channels */}
+    }
+  }
+  if(now-lastPeerMetrics>=1000){lastPeerMetrics=now;scope.postMessage({type:'peer-metrics',sent:peerPoseSent,received:peerPoseReceived});}
 }
 function step(now:number){
   const elapsed=clamp((now-lastFrame)/1000,0,.1);lastFrame=now;
@@ -63,8 +117,10 @@ function step(now:number){
 scope.onmessage=(event:MessageEvent<Command>)=>{
   const command=event.data;
   if(command.type==='network-port'){network=command.port;network.start();return;}
+  if(command.type==='peer-channel'){attachPeerChannel(command.peerId,command.channel);return;}
+  if(command.type==='close-peer'){peerChannels.get(command.peerId)?.close();peerChannels.delete(command.peerId);peerProbeAt.delete(command.peerId);return;}
   if(command.type==='controls'){input={...command.input};return;}
   if(command.type==='room'){installRoom(command.room,command.id);return;}
-  if(command.type==='stop'){room=undefined;state=undefined;pending=[];accumulator=0;return;}
+  if(command.type==='stop'){for(const channel of peerChannels.values())channel.close();peerChannels.clear();peerProbeAt.clear();room=undefined;state=undefined;pending=[];accumulator=0;return;}
 };
-globalThis.setInterval(()=>step(performance.now()),8);
+globalThis.setInterval(()=>{const now=performance.now();step(now);sendPeerNetwork(now);},8);

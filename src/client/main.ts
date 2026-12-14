@@ -71,28 +71,29 @@ const history=new Map<string,{tick:number;s:State}[]>();
 let syncTime=0, syncTick=0, finishOpen=false, lastPhase='lobby';
 let lights=true, lastFrame=performance.now(), simulationFrame=performance.now(), simulationAccumulator=0, uiClock=0, onlineInputSignature='';
 let physicsWorker:Worker|undefined;
-type PeerLink={pc:RTCPeerConnection;channel?:RTCDataChannel;poses:PeerPoseBuffer;rtts:RttWindow;rttAt:number;lastProbeSent:number;lastStats:number;signalQueue:Promise<void>};
+type PeerLink={peerId:string;pc:RTCPeerConnection;channel?:RTCDataChannel;workerChannel:boolean;channelOpen:boolean;poses:PeerPoseBuffer;rtts:RttWindow;rttAt:number;lastProbeSent:number;lastStats:number;signalQueue:Promise<void>};
 const peerLinks=new Map<string,PeerLink>();
 const wsRtts=new RttWindow();let wsRttAt=0,lastPeerSend=0;
 const rtcIceServers:RTCIceServer[]=(()=>{try{const configured=import.meta.env.VITE_RTC_ICE_SERVERS;if(configured)return JSON.parse(configured) as RTCIceServer[];}catch{/* Use public STUN fallback. */}return [{urls:'stun:stun.l.google.com:19302'}];})();
-function closePeer(id:string){const link=peerLinks.get(id);if(!link)return;link.channel?.close();link.pc.close();link.poses.clear();peerLinks.delete(id);}
+function closePeer(id:string){const link=peerLinks.get(id);if(!link)return;if(link.workerChannel)physicsWorker?.postMessage({type:'close-peer',peerId:id});link.channel?.close();link.pc.close();link.poses.clear();peerLinks.delete(id);}
 function closeAllPeers(){for(const peerId of [...peerLinks.keys()])closePeer(peerId);wsRtts.clear();wsRttAt=0;}
 function sendSignal(to:string,payload:unknown){send({type:'rtc-signal',to,payload});}
 function rtcLink(peerId:string):PeerLink{
   if(typeof RTCPeerConnection==='undefined')throw new Error('WebRTC is unavailable');
   const existing=peerLinks.get(peerId);if(existing)return existing;
   const pc=new RTCPeerConnection({iceServers:rtcIceServers,bundlePolicy:'max-bundle'});
-  const link:PeerLink={pc,poses:new PeerPoseBuffer(),rtts:new RttWindow(),rttAt:0,lastProbeSent:0,lastStats:0,signalQueue:Promise.resolve()};peerLinks.set(peerId,link);
+  const link:PeerLink={peerId,pc,workerChannel:false,channelOpen:false,poses:new PeerPoseBuffer(),rtts:new RttWindow(),rttAt:0,lastProbeSent:0,lastStats:0,signalQueue:Promise.resolve()};peerLinks.set(peerId,link);
   pc.onicecandidate=e=>{if(e.candidate)sendSignal(peerId,{candidate:e.candidate.toJSON()});};
   pc.ondatachannel=e=>attachPeerChannel(link,e.channel);
   pc.onconnectionstatechange=()=>{if(['failed','closed'].includes(pc.connectionState)){
-    link.channel?.close();link.channel=undefined;link.poses.clear();
+    if(link.workerChannel)physicsWorker?.postMessage({type:'close-peer',peerId});
+    link.channel?.close();link.channel=undefined;link.channelOpen=false;link.poses.clear();
     if(pc.connectionState==='failed'){
       toast('直接通信が不安定です。通常同期を継続します。');
       window.setTimeout(()=>{if(peerLinks.get(peerId)===link){closePeer(peerId);if(room?.players.some(p=>p.id===peerId))try{rtcLink(peerId);}catch{/* WebSocket fallback remains active. */}}},1200);
     }
   }};
-  pc.oniceconnectionstatechange=()=>{if(pc.iceConnectionState==='failed'){link.channel?.close();link.channel=undefined;link.poses.clear();}};
+  pc.oniceconnectionstatechange=()=>{if(pc.iceConnectionState==='failed'){if(link.workerChannel)physicsWorker?.postMessage({type:'close-peer',peerId});link.channel?.close();link.channel=undefined;link.channelOpen=false;link.poses.clear();}};
   if(id.localeCompare(peerId)<0){
     const channel=pc.createDataChannel('pose',{ordered:false,maxRetransmits:0});attachPeerChannel(link,channel);
     void pc.createOffer().then(offer=>pc.setLocalDescription(offer)).then(()=>{if(pc.localDescription)sendSignal(peerId,{description:pc.localDescription.toJSON()});}).catch(()=>closePeer(peerId));
@@ -100,7 +101,13 @@ function rtcLink(peerId:string):PeerLink{
   return link;
 }
 function attachPeerChannel(link:PeerLink,channel:RTCDataChannel){
+  if(physicsWorker){
+    try{physicsWorker.postMessage({type:'peer-channel',peerId:link.peerId,channel},[channel]);link.channel=undefined;link.workerChannel=true;link.channelOpen=false;return;}
+    catch{/* Firefox and older WebKit keep the channel on the page thread. */}
+  }
   link.channel=channel;channel.binaryType='arraybuffer';channel.bufferedAmountLowThreshold=2048;
+  link.channelOpen=channel.readyState==='open';
+  channel.onopen=()=>{link.channelOpen=true;};
   channel.onmessage=e=>{
     if(!(e.data instanceof ArrayBuffer)||!room)return;
     const probe=decodeRttProbe(e.data);
@@ -113,7 +120,7 @@ function attachPeerChannel(link:PeerLink,channel:RTCDataChannel){
     const peer=room.players.find(p=>p.id!==id&&peerLinks.get(p.id)===link);if(!peer)return;
     const pose=decodePeerPose(e.data,peer.state,performance.now());if(pose)link.poses.push(pose);
   };
-  channel.onclose=()=>{if(link.channel===channel){link.channel=undefined;link.poses.clear();}};
+  channel.onclose=()=>{if(link.channel===channel){link.channel=undefined;link.channelOpen=false;link.poses.clear();}};
 }
 function reconcilePeers(){
   const ids=new Set((room?.players??[]).filter(p=>p.id!==id).map(p=>p.id));
@@ -137,7 +144,7 @@ async function receiveSignal(from:string,payload:unknown){
   await link.signalQueue;
 }
 function peerState(peer:Driver,expected:number):State|undefined{
-  const link=peerLinks.get(peer.id);if(!link?.channel||link.channel.readyState!=='open'||performance.now()-link.poses.freshestAt>260)return;
+  const link=peerLinks.get(peer.id);if(!link||!(link.workerChannel?link.channelOpen:link.channel?.readyState==='open')||performance.now()-link.poses.freshestAt>260)return;
   const now=performance.now(),p2p=link.rtts.estimate,ws=wsRtts.estimate,p2pFresh=now-link.rttAt<3500,wsFresh=now-wsRttAt<2500;
   if(!p2pFresh)return;
   if(wsFresh&&p2p!==undefined&&ws!==undefined&&p2p>ws*1.2)return;
@@ -149,7 +156,7 @@ function sendPeerPoses(now:number){
   lastPeerSend=now;const ack=room.players.find(player=>player.id===id)?.ack??0;
   const tick=Math.max(0,Math.floor(room.tick-room.start+Math.max(0,predictionSeq-ack)));
   const packet=encodePeerPose(tick,localPrediction);
-  for(const link of peerLinks.values())if(link.channel?.readyState==='open'&&link.channel.bufferedAmount<4096)link.channel.send(packet);
+  for(const link of peerLinks.values())if(!link.workerChannel&&link.channel?.readyState==='open'&&link.channel.bufferedAmount<4096)link.channel.send(packet);
 }
 function pollPeerRtt(now:number){
   if(document.visibilityState==='hidden')return;
@@ -425,8 +432,22 @@ function ensurePhysicsWorker(){
   transport.postMessage({type:'input-port',port:bridge.port2},[bridge.port2]);
   worker.postMessage({type:'network-port',port:bridge.port1},[bridge.port1]);
   worker.addEventListener('message',event=>{
-    const message=event.data as {type?:string;state?:State;seq?:number};
-    if(physicsWorker!==worker||message.type!=='state'||!message.state)return;
+    const message=event.data as {type?:string;peerId?:string;state?:State|string;seq?:number;tick?:number;receivedAt?:number;rtt?:number};
+    if(physicsWorker!==worker)return;
+    if(message.peerId){
+      const link=peerLinks.get(message.peerId);if(!link)return;
+      if(message.type==='peer-channel-state'){
+        link.channelOpen=message.state==='open';if(!link.channelOpen)link.poses.clear();return;
+      }
+      if(message.type==='peer-pose'&&typeof message.state==='object'&&message.state&&Number.isFinite(message.tick)&&Number.isFinite(message.receivedAt)){
+        link.poses.push({tick:message.tick!,state:message.state,receivedAt:message.receivedAt!});return;
+      }
+      if(message.type==='peer-rtt'&&Number.isFinite(message.rtt)){
+        link.rtts.add(message.rtt!);link.rttAt=message.receivedAt??performance.now();return;
+      }
+      return;
+    }
+    if(message.type!=='state'||typeof message.state!=='object'||!message.state)return;
     localPrediction=message.state;predictionSeq=message.seq??predictionSeq;
     if(!localDraw)localDraw={...message.state};
   });
