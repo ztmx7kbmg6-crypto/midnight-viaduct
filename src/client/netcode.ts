@@ -191,6 +191,7 @@ export class PeerPoseBuffer{
     if(this.poses.length>24)this.poses.splice(0,this.poses.length-18);
   }
   get bufferTicks(){return this.interval;}
+  get latestState(){return this.poses.at(-1)?.state;}
   // Poses are sorted by sender tick for interpolation, but an unordered data
   // channel can deliver an older tick after a newer one. Freshness is about
   // the newest arrival, not the timestamp attached to the highest tick.
