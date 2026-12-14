@@ -279,18 +279,38 @@ function advance(data:Stored,now:number,framesByPlayer:Record<string,InputFrame[
   model.phase='race';model.start=model.tick;data.lastTickAt=model.startAt;
   if(!isHost)return true;
  }else if(model.phase!=='race'||!isHost)return false;
- const count=catchUpTicks(data.lastTickAt,now,stepMs);if(count<1)return true;const firstTickAt=data.lastTickAt+stepMs;data.lastTickAt+=count*stepMs;
+ const count=catchUpTicks(data.lastTickAt,now,stepMs);
+ if(count<1)return true;
+ const firstTickAt=data.lastTickAt+stepMs;
+ data.lastTickAt+=count*stepMs;
  const indexes:Record<string,number>={};
- for(let advanced=0;advanced<count;advanced++){model.tick++;{
-  const track=tracks.get(model.track)!;const elapsed=model.tick-model.start;const tickTime=firstTickAt+advanced*stepMs;expireTraffic(model.reactions!,elapsed);const previous=model.players.map(p=>p.state.s);
+ for(let advanced=0;advanced<count;advanced++){
+  model.tick++;
+  const track=tracks.get(model.track)!;
+  const elapsed=model.tick-model.start;
+  const tickTime=firstTickAt+advanced*stepMs;
+  expireTraffic(model.reactions!,elapsed);
+  const previous=model.players.map(p=>p.state.s);
   for(const p of model.players){
    let stored=data.inputs[p.id]??{seq:0,input:neutral,at:0};
-   const frames=framesByPlayer[p.id]??[];let index=indexes[p.id]??0;
-   stored=inputAtTime(frames,tickTime,stored);while(index<frames.length&&frames[index].at<=tickTime)index++;indexes[p.id]=index;
-   data.inputs[p.id]=stored;p.ack=stored.seq;
-   const fresh=inputIsFreshAt(stored,tickTime);const command=fresh?stored.input:{...neutral,manual:stored.input.manual,lights:stored.input.lights};
-   simulate(p.state,command,track,cars[p.car],elapsed+1,!!model.wet);hitTraffic(p.state,traffic(track,model.seed!,elapsed,p.state.s,8,model.reactions),track,model.reactions!,elapsed);
+   const frames=framesByPlayer[p.id]??[];
+   let index=indexes[p.id]??0;
+   stored=inputAtTime(frames,tickTime,stored);
+   while(index<frames.length&&frames[index].at<=tickTime)index++;
+   indexes[p.id]=index;
+   data.inputs[p.id]=stored;
+   p.ack=stored.seq;
+   const fresh=inputIsFreshAt(stored,tickTime);
+   const command=fresh?stored.input:{...neutral,manual:stored.input.manual,lights:stored.input.lights};
+   simulate(p.state,command,track,cars[p.car],elapsed+1,!!model.wet);
+   hitTraffic(p.state,traffic(track,model.seed!,elapsed,p.state.s,8,model.reactions),track,model.reactions!,elapsed);
   }
-  if(!model.players.some(p=>p.state.finish))resolveContacts(model.players,track);if(finishFrame(model.players,previous,track,elapsed+1)||elapsed>60*60*15)model.phase='results';
- }if(model.phase==='results'){data.ended=model.start;return true;}return true;}
+  if(!model.players.some(p=>p.state.finish))resolveContacts(model.players,track);
+  if(finishFrame(model.players,previous,track,elapsed+1)||elapsed>60*60*15){
+   model.phase='results';
+   data.ended=model.start;
+   return true;
+  }
+ }
+ return true;
 }
