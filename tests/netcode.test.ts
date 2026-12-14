@@ -55,6 +55,24 @@ test('live peer interpolation follows local arrival time when sender ticks have 
   assert.ok(rendered.s>1&&rendered.s<2,'sampling stays near the live peer timeline rather than falling back to the unrelated room tick epoch');
 });
 
+test('live peer interpolation advances on render frames between 30 Hz pose packets',()=>{
+  const buffer=new PeerPoseBuffer(),base=spawn(),packetInterval=1000/33;
+  let nextPacketAt=0,lastS:number|undefined,nearZeroFrames=0,activeFrames=0;
+  for(let now=0;now<=3000;now+=1000/60){
+    while(nextPacketAt<=now){
+      const senderTick=Math.round(nextPacketAt*60/1000);
+      buffer.push({tick:senderTick,receivedAt:nextPacketAt,state:{...base,s:nextPacketAt*.02,speed:20,direction:0,offset:0}});
+      nextPacketAt+=packetInterval;
+    }
+    const state=buffer.sampleLive(now,.18);
+    if(!state)continue;
+    if(lastS!==undefined&&now>100){activeFrames++;if(Math.abs(state.s-lastS)<.005)nearZeroFrames++;}
+    lastS=state.s;
+  }
+  assert.ok(activeFrames>150);
+  assert.ok(nearZeroFrames<=2,`rendered pose stopped between packets on ${nearZeroFrames}/${activeFrames} frames`);
+});
+
 test('peer pose interpolation stays continuous with jitter, 15% loss and reordered delivery',()=>{
   const buffer=new PeerPoseBuffer(),base=spawn();
   const delays=[8,52,17,93,11,36,64,20];
