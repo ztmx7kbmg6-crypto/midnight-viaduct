@@ -7,11 +7,12 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { WebSocket, WebSocketServer } from 'ws';
 import { ballot,finishFrame,resolveContacts,cars, clamp, neutral, simulate, spawn, type Driver, type Input, type RoomState } from '../shared/physics.js';
+import { ARM_TIMEOUT_MS, PREPARE_TIMEOUT_MS, RACE_START_LEAD_MS, SYNC_TIMEOUT_MS, scheduleRaceStartAt } from '../shared/race-clock.js';
 import { tracks } from '../shared/tracks.js';
 
 interface Frame { seq:number; input:Input }
 interface Member { socket:WebSocket; id:string; room?:Room; alive:boolean; inputTime:number; messageTime:number; budget:number; budgetTime:number; pending:Frame[]; latestSeq:number; input:Input }
-interface Room { model:RoomState; members:Set<Member>; ended:number }
+interface Room { model:RoomState; members:Set<Member>; ended:number; lastClockAt:number }
 const rooms = new Map<string,Room>();
 const port = Number(process.env.PORT ?? 5173);
 const production = process.env.NODE_ENV === 'production';
@@ -62,6 +63,9 @@ function send(socket:WebSocket,data:unknown) {
 function broadcast(room:Room,data:unknown) {
   for (const m of room.members) send(m.socket,data);
 }
+function broadcastRoom(room:Room,type='room'){
+  broadcast(room,{type,room:room.model,serverNow:Date.now()});
+}
 function leave(member:Member) {
   const room=member.room;
   if (!room) return;
@@ -71,7 +75,11 @@ function leave(member:Member) {
   room.model.players=room.model.players.filter(p=>p.id!==member.id);
   if (room.members.size===0) { rooms.delete(room.model.code); return; }
   if (room.model.host===member.id) room.model.host=room.model.players[0].id;
-  broadcast(room,{type:'room',room:room.model});
+  if(['preparing','syncing','arming','countdown'].includes(room.model.phase)){
+    room.model.phase='lobby';room.model.prepareDeadlineAt=undefined;room.model.startAt=undefined;
+    for(const player of room.model.players){player.ready=false;player.synced=false;player.displayReady=false;}
+  }
+  broadcastRoom(room);
 }
 function clean(value:unknown,max:number) {
   return typeof value==='string' ? Array.from(value.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').trim()).slice(0,max).join('') : '';
@@ -113,7 +121,7 @@ wss.on('connection',(socket:WebSocket)=>{
         if (!tracks.has(track)) return fail('コースを選択してください。');
         let code:string;
         do { code=randomBytes(3).toString('hex').toUpperCase(); } while (rooms.has(code));
-        room={model:{code,track,host:member.id,phase:'lobby',tick:0,start:0,players:[]},members:new Set(),ended:0};
+        room={model:{code,track,host:member.id,phase:'lobby',tick:0,start:0,players:[]},members:new Set(),ended:0,lastClockAt:0};
         rooms.set(code,room);
       } else {
         if (typeof msg.code!=='string') return fail('ルームコードを入力してください。');
@@ -127,13 +135,16 @@ wss.on('connection',(socket:WebSocket)=>{
       room.model.players.push({id:member.id,vote:typeof msg.track==="string" && tracks.has(msg.track)?msg.track:room.model.track,day:msg.day===true,name:clean(msg.name,18)||'Driver',car:c,slot,ack:0,state:spawn(slot)});
       room.members.add(member);
       member.room=room;
-      broadcast(room,{type:'room',room:room.model});
+      broadcastRoom(room);
       return;
     }
     const room=member.room;
     if (!room) return;
     const player=room.model.players.find(p=>p.id===member.id)!;
     switch (type) {
+      case 'pulse':
+        send(socket,{type:'room',room:room.model,serverNow:Date.now(),echo:typeof msg.echo==='number'&&Number.isFinite(msg.echo)?msg.echo:undefined});
+        break;
       case 'leave':
         leave(member);
         send(socket,{type:'left'});
@@ -143,7 +154,46 @@ wss.on('connection',(socket:WebSocket)=>{
         if(typeof msg.track!=='string'||!tracks.has(msg.track)) return;
         player.vote=msg.track;
         player.day=msg.day===true;
-        broadcast(room,{type:'room',room:room.model});
+        broadcastRoom(room);
+        break;
+      case 'ready':
+      case 'sync-ack': {
+        const now=Date.now();
+        if(type==='ready'&&room.model.phase==='preparing')player.ready=true;
+        else if(type==='sync-ack'&&room.model.phase==='syncing')player.synced=true;
+        else return;
+        if(type==='ready'&&room.model.phase==='preparing'&&room.model.players.length>=2&&room.model.players.every(p=>p.ready)){
+          room.model.phase='syncing';room.model.prepareDeadlineAt=now+SYNC_TIMEOUT_MS;
+          for(const p of room.model.players)p.synced=false;
+        }
+        if(room.model.phase==='syncing'&&room.model.players.length>=2&&room.model.players.every(p=>p.synced)){
+          room.model.phase='arming';room.model.prepareDeadlineAt=now+ARM_TIMEOUT_MS;room.model.startAt=scheduleRaceStartAt(now,RACE_START_LEAD_MS);
+          for(const p of room.model.players)p.displayReady=false;
+        }
+        broadcastRoom(room);break;
+      }
+      case 'display-ready': {
+        const requestedStart=msg.startAt;
+        if(room.model.phase!=='arming'||typeof requestedStart!=='number'||room.model.startAt!==requestedStart)return;
+        if(player.displayReady)return;
+        player.displayReady=true;
+        if(room.model.players.length>=2&&room.model.players.every(p=>p.displayReady)){
+          const now=Date.now();
+          if(!room.model.startAt||room.model.startAt-now<4000){
+            room.model.startAt=scheduleRaceStartAt(now,RACE_START_LEAD_MS);
+            for(const p of room.model.players)p.displayReady=false;
+          }else{
+            room.model.phase='countdown';room.model.prepareDeadlineAt=undefined;room.model.start=room.model.tick;
+          }
+        }
+        broadcastRoom(room);break;
+      }
+      case 'ready-fail':
+        if(!['preparing','syncing','arming'].includes(room.model.phase))return;
+        room.model.phase='lobby';room.model.prepareDeadlineAt=undefined;room.model.startAt=undefined;
+        for(const p of room.model.players){p.ready=false;p.synced=false;p.displayReady=false;}
+        broadcastRoom(room);
+        broadcast(room,{type:'error',message:'参加者の端末でゲームを準備できませんでした。画質を下げるか、もう一度お試しください。'});
         break;
       case 'rtc-signal': {
         if(typeof msg.to!=='string'||msg.to===member.id||msg.payload===undefined)return;
@@ -161,15 +211,18 @@ wss.on('connection',(socket:WebSocket)=>{
         room.model.reactions={};
         room.model.seed=1+Math.floor(Math.random()*1e8);
         room.model.wet=Math.random()<.35;
-        room.model.start=room.model.tick+180;
-        room.model.phase='countdown';
-        for (const p of room.model.players) Object.assign(p,{state:spawn(p.slot),ack:0});
+        room.model.start=room.model.tick;
+        room.model.startAt=undefined;
+        room.model.phase='preparing';
+        room.model.prepareDeadlineAt=Date.now()+PREPARE_TIMEOUT_MS;
+        for (const p of room.model.players) Object.assign(p,{state:spawn(p.slot),ack:0,ready:false,synced:false,displayReady:false});
         for (const m of room.members) { m.pending.length=0; m.input=neutral; m.inputTime=0; }
-        broadcast(room,{type:'room',room:room.model});
+        broadcastRoom(room);
         break;
       case 'input': {
         const seq=msg.seq;
-        if (room.model.phase!=='race' || !Number.isSafeInteger(seq) || typeof seq!=='number'
+        const startReached=room.model.phase==='countdown'&&!!room.model.startAt&&Date.now()>=room.model.startAt;
+        if ((room.model.phase!=='race'&&!startReached) || !Number.isSafeInteger(seq) || typeof seq!=='number'
           || seq<=member.latestSeq) return;
         member.latestSeq=seq;
         // Inputs are state, not actions. Replace stale queued states so a delayed
@@ -193,9 +246,23 @@ wss.on('connection',(socket:WebSocket)=>{
 function tickRooms() {
   for (const {model,members} of rooms.values()) {
     if(model.phase==='results')continue;
+    const room=rooms.get(model.code)!;
+    const now=Date.now();
+    if(model.phase==='preparing'||model.phase==='syncing'||model.phase==='arming'){
+      if(model.prepareDeadlineAt&&now>=model.prepareDeadlineAt){
+        model.phase='lobby';model.prepareDeadlineAt=undefined;model.startAt=undefined;
+        for(const p of model.players){p.ready=false;p.synced=false;p.displayReady=false;}
+        broadcastRoom(room);
+      }
+      continue;
+    }
+    if(model.phase==='countdown'){
+      if(model.startAt&&now>=model.startAt){model.phase='race';model.start=model.tick;room.lastClockAt=0;broadcastRoom(room);}
+      else if(now-room.lastClockAt>=100){room.lastClockAt=now;broadcastRoom(room);}
+      continue;
+    }
+    if(model.phase==='lobby')continue;
     model.tick++;
-    if (model.phase==='lobby') continue;
-    if (model.phase==='countdown' && model.tick>=model.start) model.phase='race';
     if (model.phase==='race') {
       const track=tracks.get(model.track)!;
       expireTraffic(model.reactions!,model.tick-model.start);
@@ -212,10 +279,10 @@ function tickRooms() {
       if (!model.players.some(p=>p.state.finish)) resolveContacts(model.players,track);
       if (finishFrame(model.players,previous,track,model.tick-model.start+1) || model.tick-model.start>60*60*15) model.phase='results';
     }
-    if (model.tick%3===0 && model.phase!=='results') broadcast(rooms.get(model.code)!,{type:'snapshot',room:model});
+    if (model.tick%3===0 && model.phase!=='results') broadcastRoom(room,'snapshot');
     if (model.phase==='results') {
       const room=rooms.get(model.code)!;
-      if (room.ended!==model.start) { room.ended=model.start; broadcast(room,{type:'room',room:model}); }
+      if (room.ended!==model.start) { room.ended=model.start; broadcastRoom(room); }
     }
   }
 }

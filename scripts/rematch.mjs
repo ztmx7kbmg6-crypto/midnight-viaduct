@@ -4,6 +4,7 @@ import {traffic} from '../src/shared/traffic.ts';
 import {WebSocket} from 'ws';
 import assert from 'node:assert/strict';
 import {setTimeout as wait} from 'node:timers/promises';
+import {acknowledgeRace} from './race-handshake.mjs';
 const endpoint=new URL('/race',process.env.TEST_URL??'http://localhost:5173');
 endpoint.protocol=endpoint.protocol==='https:'?'wss:':'ws:';
 const origin=new URL(endpoint);
@@ -18,7 +19,7 @@ async function client(index,code){
       driver.id=packet.id;
       send({type:code?'join':'create',code,track:'daikoku-2',car:3,name:'Pilot '+index});
     }
-    if(packet.room)driver.room=packet.room;
+    if(packet.room){driver.room=packet.room;acknowledgeRace(socket,driver,packet.room);}
   });
   await until(()=>driver.room,5000);
   return driver;
@@ -37,7 +38,7 @@ try{
   const code=host.room.code;
   for(let i=1;i<5;i++)drivers.push(await client(i,code));
   host.send({type:'start'});
-  await until(()=>host.room.phase==='race',6000);
+  await until(()=>host.room.phase==='race',18000);
   let seq=0;
   const throttle=setInterval(()=>{
     const {players,track,wet,tick,start,seed}=host.room;
@@ -62,7 +63,7 @@ try{
   const ids=field.map(p=>p.id);
   for(const d of drivers)assert.deepEqual(d.room.players.map(p=>p.state),field.map(p=>p.state));
   host.send({type:'start'});
-  await until(()=>drivers.every(d=>d.room.phase==='race'),6000);
+  await until(()=>drivers.every(d=>d.room.phase==='race'),18000);
   for(const driver of drivers){
     assert.equal(driver.room.code,code);
     assert.equal(driver.room.track,'b');

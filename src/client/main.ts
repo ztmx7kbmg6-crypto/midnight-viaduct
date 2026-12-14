@@ -4,6 +4,7 @@ import type { GameRender } from './render.js';
 import { DrivingAudio } from './audio.js';
 import { angleDifference, routes, tracks, type Track } from '../shared/tracks.js';
 import { STEP, cars, clamp, finishDistance, spawn, steeringInput, type Driver, type Input, type RoomState, type Reactions, type State } from '../shared/physics.js';
+import { ARM_TIMEOUT_MS, PREPARE_TIMEOUT_MS, SOLO_START_LEAD_MS, SYNC_TIMEOUT_MS, countdownLabel, epochToPerformanceStart, scheduleRaceStartAt } from '../shared/race-clock.js';
 import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,PeerPoseBuffer,RttWindow} from './netcode.js';
 
 function el<T extends HTMLElement=HTMLElement>(id:string):T {return document.getElementById(id) as T;}
@@ -67,8 +68,11 @@ function weather(rain:boolean,key:number){
   renderer?.setWeather(wet);
   el('weather').textContent=wet?'曇り  /  WET':'晴れ  /  DRY';
 }
-let soloTick=0, soloDrivers:Driver[]=[],soloWorker:Worker|undefined,soloInputSignature='';
+let soloTick=0, soloDrivers:Driver[]=[],soloWorker:Worker|undefined,soloInputSignature='',soloRaceStartAt=0;
 let id='', transport:Worker|undefined, transportOpen=false, connecting:Promise<void>|undefined, room:RoomState|undefined;
+let serverClockOffset=0,hasServerClock=false,onlinePreparedFor=0,onlinePrepareInFlight=0,lastReadySentAt=0;
+let countdownDisplayStartAt=0;
+let lastDisplayReadySentFor=0;
 let localPrediction:State|undefined, localDraw:State|undefined, predictionSeq=0;
 const history=new Map<string,{tick:number;s:State}[]>();
 let syncTime=0, syncTick=0, finishOpen=false, lastPhase='lobby';
@@ -379,14 +383,16 @@ function startSolo() {
   el('startup-status').hidden=false;
   releaseGaragePreview();
   void startSoloWhenReady().finally(()=>{
-    startingSolo=false;button.disabled=false;button.textContent='選択した設定でスタート　↗';el('startup-status').hidden=true;
+    startingSolo=false;button.disabled=false;button.textContent='選択した設定でスタート　↗';
+    el('startup-status').querySelector('span')!.textContent='スタート時刻に同期しています…';
+    el('startup-status').hidden=mode!=='solo'||Date.now()>=soloRaceStartAt-3000;
   });
 }
 let startingSolo=false;
 async function startSoloWhenReady(){
   if(!await ensureRenderer()){toast('WebGL 2が利用できないため、レースを開始できません。');return;}
   if(room){send({type:'leave'});room=undefined;updateLobby();}
-  hideResults(); soloTick=-180; lights=true; simulationAccumulator=0;
+  hideResults(); soloTick=0; lights=true; simulationAccumulator=0;
   soloDrivers=[{id:'you',name:'YOU',car,slot:0,ack:0,state:spawn(0)},
     ...['Rei','Kai','Mio','Ren'].map((name,i)=>({id:'bot-'+i,name,car:(car+i+1)%cars.length,slot:i+1,ack:0,state:spawn(i+1)}))];
   weather(Math.random()<.35,1+Math.floor(Math.random()*1e8));
@@ -397,7 +403,9 @@ async function startSoloWhenReady(){
     soloTick=event.data.tick;soloDrivers=event.data.drivers;reactions=event.data.reactions;
     if(event.data.finished){worker.terminate();soloWorker=undefined;showResults(soloDrivers);}
   };
-  worker.postMessage({type:'start',track:track.route.id,car,wet,seed});
+  soloRaceStartAt=scheduleRaceStartAt(Date.now(),SOLO_START_LEAD_MS);
+  armCountdownDisplay(soloRaceStartAt,Date.now());
+  worker.postMessage({type:'start',track:track.route.id,car,wet,seed,startAt:soloRaceStartAt});
 }
 async function exitRace() {
   if(room && mode==='online') send({type:'leave'});
@@ -440,7 +448,7 @@ el('start-room').onclick=()=>{
   el('room-error').textContent='対戦を開始しています。画面が切り替わるまでお待ちください。';
   send({type:'start'});
   window.clearTimeout(roomStartTimer);
-  roomStartTimer=window.setTimeout(()=>{if(waitingForRoomStart){waitingForRoomStart=false;button.disabled=false;button.textContent='レースを開始 ↗';el('room-error').textContent='開始応答がありません。通信状態を確認してから、もう一度お試しください。';}},15000);
+  roomStartTimer=window.setTimeout(()=>{if(waitingForRoomStart){waitingForRoomStart=false;button.disabled=false;button.textContent='レースを開始 ↗';el('room-error').textContent='端末準備または通信同期がタイムアウトしました。全員の接続を確認してください。';}},PREPARE_TIMEOUT_MS+SYNC_TIMEOUT_MS+ARM_TIMEOUT_MS+5000);
 };
 el('copy-code').onclick=async()=>{
   if(!room) return;
@@ -549,16 +557,37 @@ async function join(existing:boolean){
   }catch(e){el('room-error').textContent=(e as Error).message;}
   finally{create.disabled=join.disabled=false;}
 }
+function sendRoomHandshake(){
+  if(!room||!transportOpen||!onlinePreparedFor||onlinePreparedFor!==(room.prepareDeadlineAt??room.start))return;
+  const now=performance.now();
+  if(room.phase==='preparing'&&now-lastReadySentAt>=400){lastReadySentAt=now;send({type:'ready'});}
+}
+function armCountdownDisplay(startAt:number,clockNow:number){
+  if(!startAt||countdownDisplayStartAt===startAt)return;
+  countdownDisplayStartAt=startAt;
+  const count=el<HTMLElement>('count');
+  const firstDelay=startAt-clockNow-3000;
+  count.replaceChildren(...['3','2','1','GO'].map((label,index)=>{
+    const span=document.createElement('span');span.textContent=label;
+    span.style.setProperty('--countdown-delay',`${firstDelay+index*1000}ms`);
+    return span;
+  }));
+  count.classList.add('wall-clock-countdown');
+  // Commit the compositor animation before the server accepts this device's
+  // display-ready acknowledgement.
+  void count.offsetHeight;
+}
 function updateLobby(){
   el('lobby-form').hidden=Boolean(room);el('lobby-room').hidden=!room;el('radio').hidden=!room;
   if(!room){el('chat-log').replaceChildren();return;}
   el('room-code').textContent=room.code;
   const start=el<HTMLButtonElement>('start-room');
-  start.hidden=room.phase==='race'||room.phase==='countdown';
+  const raceStarting=['preparing','syncing','arming','countdown','race'].includes(room.phase);
+  start.hidden=raceStarting;
   start.disabled=waitingForRoomStart||room.host!==id||room.players.length<2;
-  start.textContent=waitingForRoomStart?'開始中…':'レースを開始 ↗';
+  start.textContent=room.phase==='preparing'?'端末を準備しています…':room.phase==='syncing'?'通信を同期しています…':waitingForRoomStart?'開始中…':'レースを開始 ↗';
   el('votes').hidden=start.hidden||room.players.length<2;
-  el('room-wait').hidden=room.players.length>1||room.phase==='race'||room.phase==='countdown';
+  el('room-wait').hidden=room.players.length>1||raceStarting;
   const self=room.players.find(p=>p.id===id);
   courseVote.value=self?.vote??room.track;
   timeVote.value=self?.day?'day':'night';
@@ -566,7 +595,7 @@ function updateLobby(){
     const li=document.createElement('li');li.textContent=p.name+(p.id===room!.host?' ◆':'')+'  /  '+cars[p.car].name+' · '+tracks.get(p.vote!)?.route.jp+' '+(p.day?'昼':'夜');return li;
   }));
 }
-function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:string;message?:string;emote?:boolean;from?:string;payload?:unknown;echo?:number;workerRttMs?:number}){
+function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:string;message?:string;emote?:boolean;from?:string;payload?:unknown;echo?:number;workerRttMs?:number;serverNow?:number;clientClockAtReceive?:number;serverClockAtReceive?:number}){
   if(msg.type==='hello') id=msg.id!;
   if(msg.type==='rtc-signal'&&msg.from)void receiveSignal(msg.from,msg.payload);
   if(typeof msg.workerRttMs==='number'&&Number.isFinite(msg.workerRttMs)){serverRttMs=clamp(msg.workerRttMs,1,10000);wsRtts.add(serverRttMs);wsRttAt=performance.now();}
@@ -584,26 +613,67 @@ function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:
     if(mode==='online'&&!roomDialog.open)toast(line.textContent);
   }
   if(!msg.room) return;
+  const previousPhase=room?.phase;
+  const receivedAt=performance.now();
+  if(typeof msg.clientClockAtReceive==='number'&&Number.isFinite(msg.clientClockAtReceive)&&typeof msg.serverClockAtReceive==='number'&&Number.isFinite(msg.serverClockAtReceive)){
+    const serverAtNow=msg.serverClockAtReceive+Math.max(0,Date.now()-msg.clientClockAtReceive);
+    const estimate=serverAtNow-Date.now();
+    serverClockOffset=hasServerClock?serverClockOffset*.72+estimate*.28:estimate;
+    hasServerClock=true;
+  }else if(typeof msg.serverNow==='number'&&Number.isFinite(msg.serverNow)){
+    const estimate=msg.serverNow-Date.now()+Math.min(500,Math.max(0,(msg.workerRttMs??0)/2));
+    serverClockOffset=hasServerClock?serverClockOffset*.72+estimate*.28:estimate;
+    hasServerClock=true;
+  }
   room=msg.room;
+  if(room.startAt&&['arming','countdown','race'].includes(room.phase)&&Date.now()+serverClockOffset<room.startAt+1000)
+    armCountdownDisplay(room.startAt,Date.now()+serverClockOffset);
   reconcilePeers();
   if(room.phase==='countdown'||room.phase==='race'||room.phase==='results'){
     waitingForRoomStart=false;window.clearTimeout(roomStartTimer);
   }
+  if((previousPhase==='preparing'||previousPhase==='syncing')&&room.phase==='lobby'){
+    waitingForRoomStart=false;window.clearTimeout(roomStartTimer);onlinePreparedFor=0;onlinePrepareInFlight=0;
+    el('startup-status').hidden=true;el('room-error').textContent='端末準備または通信同期がタイムアウトしました。全員の接続を確認して再度お試しください。';
+    if(mode==='online'){setMode('menu');if(!roomDialog.open)roomDialog.showModal();}
+  }
   syncTime=performance.now();syncTick=room.tick;
   if(msg.type==='room'||lastPhase!==room.phase)updateLobby();
-  if((room.phase==='countdown'||room.phase==='race')&&mode!=='online'){
+  if(['preparing','syncing','arming','countdown','race','results'].includes(room.phase)&&mode!=='online'){
     day.value=room.day?'day':'night';day.dispatchEvent(new Event('change'));
     releaseGaragePreview();el('startup-status').hidden=false;el('startup-status').querySelector('span')!.textContent='オンラインレースを準備しています…';
     hideResults();roomDialog.close();setTrack(tracks.get(room.track)!);setMode('online');weather(!!room.wet,room.seed??0);
     history.clear();predictionSeq=0;localPrediction=undefined;localDraw=undefined;lights=true;simulationAccumulator=0;
-    void ensureRenderer().then(result=>{
-      el('startup-status').hidden=true;
-      if(!result&&transportOpen){send({type:'leave'});toast('WebGL 2が利用できないため、ルームを退出しました。');}
-    });
   }
   if(mode==='online') {
     ensurePhysicsWorker();
-    physicsWorker?.postMessage({type:'room',id,room});
+    const serverNow=Date.now()+serverClockOffset;
+    const raceStartAtPerf=room.startAt?epochToPerformanceStart(room.startAt,serverNow,receivedAt):0;
+    physicsWorker?.postMessage({type:'room',id,room,raceStartAtPerf});
+    if(room.phase==='preparing'||room.phase==='syncing'||room.phase==='arming'){
+      const key=room.prepareDeadlineAt??room.start;
+      el('startup-status').hidden=false;
+      el('startup-status').querySelector('span')!.textContent=room.phase==='preparing'?'全車の端末準備を確認しています…':room.phase==='syncing'?'全車の通信を同期しています…':'全車の画面表示を同期しています…';
+      if(room.phase==='arming'&&room.startAt&&lastDisplayReadySentFor!==room.startAt){
+        armCountdownDisplay(room.startAt,Date.now()+serverClockOffset);
+        lastDisplayReadySentFor=room.startAt;send({type:'display-ready',startAt:room.startAt});
+      }
+      if(onlinePreparedFor!==key&&onlinePrepareInFlight!==key){
+        onlinePrepareInFlight=key;
+        void ensureRenderer().then(result=>{
+          if(room?.prepareDeadlineAt!==key||mode!=='online')return;
+          onlinePrepareInFlight=0;
+          if(!result){send({type:'ready-fail'});return;}
+          ensurePhysicsWorker();onlinePreparedFor=key;
+          lastReadySentAt=0;
+          sendRoomHandshake();
+        });
+      }else if(onlinePreparedFor===key)sendRoomHandshake();
+    }else if(room.phase==='countdown'||room.phase==='race'){
+      el('startup-status').querySelector('span')!.textContent='スタート時刻に同期しています…';
+      el('startup-status').hidden=room.phase!=='countdown'||!room.startAt||Date.now()+serverClockOffset>=room.startAt-3000;
+      if(room.prepareDeadlineAt){onlinePreparedFor=room.prepareDeadlineAt;sendRoomHandshake();}
+    }
     reactions={...room.reactions};
     for(const p of [...room.players].sort((a,b)=>Number(a.id===id)-Number(b.id===id))) {
       if(p.id===id){
@@ -759,7 +829,8 @@ function advanceSimulation(now=performance.now()){
   const elapsed=clamp((now-simulationFrame)/1000,0,.1);simulationFrame=now;
   if(mode==='online'){
     simulationAccumulator=0;
-    if(room?.phase==='race'&&physicsWorker&&document.visibilityState!=='hidden'){
+    const raceClockReached=room?.phase==='countdown'&&!!room.startAt&&Date.now()+serverClockOffset>=room.startAt;
+    if((room?.phase==='race'||raceClockReached)&&physicsWorker&&document.visibilityState!=='hidden'){
       const input=readInput(),signature=JSON.stringify(input);
       if(signature!==onlineInputSignature){onlineInputSignature=signature;physicsWorker.postMessage({type:'controls',input});}
     }
@@ -787,8 +858,17 @@ function drawHud(drivers:Driver[],local:Driver,tick:number) {
   el('speed').textContent=String(Math.round(state.speed*3.6)).padStart(3,'0');
   el('needle').style.transform='rotate('+(-132+clamp(state.rpm/9000,0,1)*264)+'deg)';
   el('progress').style.width=clamp(state.s/finishDistance(track)*100,0,100)+'%';
-  const count=tick<0?String(Math.min(3,Math.ceil(-tick/60))):tick<57?'GO':state.finish&&!finishOpen?'FINISH':'';
-  el('count').textContent=count;
+  const startAt=mode==='online'?room?.startAt:soloRaceStartAt;
+  const countdown=countdownLabel(mode==='online'?Date.now()+serverClockOffset:Date.now(),startAt??0);
+  const synchronizing=mode==='online'&&(room?.phase==='preparing'||room?.phase==='syncing');
+  const countElement=el<HTMLElement>('count');
+  const awaitingStartClock=!!startAt&&(mode==='solo'||room?.phase==='arming'||room?.phase==='countdown')&&Date.now()+(mode==='online'?serverClockOffset:0)<startAt-3000;
+  if(awaitingStartClock){el('startup-status').querySelector('span')!.textContent='スタート時刻に同期しています…';el('startup-status').hidden=false;}
+  else if(mode==='solo'||room?.phase==='arming'||room?.phase==='countdown'||room?.phase==='race')el('startup-status').hidden=true;
+  const countdownAnimating=countElement.classList.contains('wall-clock-countdown')&&startAt===countdownDisplayStartAt&&Date.now()+(mode==='online'?serverClockOffset:0)<=countdownDisplayStartAt+1000;
+  if(synchronizing){countdownDisplayStartAt=0;countElement.classList.remove('wall-clock-countdown');countElement.textContent='SYNC';}
+  else if(countdownAnimating){/* Compositor-timed labels continue while the main thread is busy rendering. */}
+  else{countElement.classList.remove('wall-clock-countdown');countElement.textContent=countdown||(state.finish&&!finishOpen?'FINISH':'');}
   ink.clearRect(0,0,map.width,map.height);
   ink.lineJoin='round';ink.lineCap='round';ink.lineWidth=4;ink.strokeStyle='#b2beca93';
   ink.beginPath();

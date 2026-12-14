@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {tracks} from '../src/shared/tracks.ts';
 import {aiInput} from '../src/shared/physics.ts';
 import {traffic} from '../src/shared/traffic.ts';
+import {acknowledgeRace} from './race-handshake.mjs';
 const url=process.env.TEST_URL??'http://localhost:5173';
 const endpoint=new URL('/race',url);
 endpoint.protocol=endpoint.protocol==='https:'?'wss:':'ws:';
@@ -13,7 +14,7 @@ const robot=new WebSocket(endpoint,{origin:url});
 const send=msg=>robot.send(JSON.stringify(msg));
 const track=tracks.get('b');
 const errors=[];
-let room,timer;
+let room,timer;const robotClient={};
 async function until(fn,ms=15000){
   for(const end=Date.now()+ms;Date.now()<end;){
     if(fn())return;
@@ -24,7 +25,7 @@ async function until(fn,ms=15000){
 robot.on('message',raw=>{
   const msg=JSON.parse(raw.toString());
   if(msg.type==='hello')send({type:'create',name:'Pilot',track:'b',car:3,day:true});
-  if(msg.room)room=msg.room;
+  if(msg.room){room=msg.room;acknowledgeRace(robot,robotClient,msg.room);}
 });
 try{
   await until(()=>room);

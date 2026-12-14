@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {WebSocket} from 'ws';
 import {tracks} from '../src/shared/tracks.ts';
 import {aiInput,cars} from '../src/shared/physics.ts';
+import {acknowledgeRace} from './race-handshake.mjs';
 
 const endpoint=new URL(process.env.RACE_SERVER_URL??'wss://midnight-viaduct-online.satinydock256.chatgpt.site/race');
 const origin=process.env.RACE_ORIGIN??'https://ztmx7kbmg6-crypto.github.io';
@@ -14,7 +15,7 @@ async function connect(name){
   socket.on('message',raw=>{
     const packet=JSON.parse(raw.toString());client.packets.push(packet);
     if(packet.type==='hello')client.id=packet.id;
-    if(packet.room)client.room=packet.room;
+    if(packet.room){client.room=packet.room;acknowledgeRace(socket,client,packet.room);}
     for(const player of packet.room?.players??[]){
       const dent=Math.max(...player.state.dents);client.maxDent=Math.max(client.maxDent,dent);
       if(packet.room.phase==='race'&&packet.room.tick-packet.room.start<300)client.earlyDent=Math.max(client.earlyDent,dent);
@@ -43,7 +44,7 @@ try{
   await until(()=>host.room?.players.length===2&&guest.room?.players.length===2,5000,'two-player lobby');
   host.socket.send(JSON.stringify({type:'start'}));
   assert.ok(host.errors.some(message=>message.includes('待っています'))===false,'two players should be allowed to start');
-  await until(()=>clients.every(c=>c.room?.phase==='race'),10000,'race start');
+  await until(()=>clients.every(c=>c.room?.phase==='race'),18000,'race start');
   const track=tracks.get('c1-2');
   let sequence=0,lastProgress=Date.now();
   inputTimer=setInterval(()=>{
@@ -71,7 +72,7 @@ try{
   guest.socket.send(JSON.stringify({type:'vote',track:'c1-2',day:true}));
   await until(()=>clients.every(c=>c.room?.players.every(p=>p.vote==='c1-2'&&p.day)),5000,'rematch lobby votes');
   host.socket.send(JSON.stringify({type:'start'}));
-  await until(()=>clients.every(c=>c.room?.phase==='race'),10000,'rematch race start');
+  await until(()=>clients.every(c=>c.room?.phase==='race'),18000,'rematch race start');
   assert.ok(clients.every(c=>c.room.players.every(p=>!p.state.finish&&p.state.damage===0)),'rematch should reset finish and damage state');
   assert.equal(host.room.track,'c1-2');
   assert.equal(host.room.day,true);

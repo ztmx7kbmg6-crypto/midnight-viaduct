@@ -3,12 +3,12 @@ import {finishFrame,resolveContacts,STEP,cars,aiInput,finishDistance,simulate,sp
 import {tracks,type Track} from '../shared/tracks.js';
 
 type Command=
-  |{type:'start';track:string;car:number;wet:boolean;seed:number}
+  |{type:'start';track:string;car:number;wet:boolean;seed:number;startAt:number}
   |{type:'input';input:Input}
   |{type:'stop'};
 type Event={type:'state';tick:number;drivers:Driver[];reactions:Reactions;finished:boolean};
 const scope=self as unknown as {onmessage:((event:MessageEvent<Command>)=>void)|null;postMessage(message:Event):void};
-let track:Track|undefined,drivers:Driver[]=[],wet=false,seed=0,tick=-180,input:Input={gas:0,brake:0,steer:0,lights:true,manual:false,gearUp:false,gearDown:false};
+let track:Track|undefined,drivers:Driver[]=[],wet=false,seed=0,tick=0,startAt=0,input:Input={gas:0,brake:0,steer:0,lights:true,manual:false,gearUp:false,gearDown:false};
 let reactions:Reactions={},accumulator=0,last=performance.now(),lastPublish=0,finished=false,gearUpQueued=false,gearDownQueued=false;
 function publish(now:number){
   if(now-lastPublish<50)return;
@@ -16,7 +16,7 @@ function publish(now:number){
   scope.postMessage({type:'state',tick,drivers,reactions,finished});
 }
 function simulateTick(){
-  if(!track||finished)return;
+  if(!track||finished||Date.now()<startAt)return;
   tick++;
   if(tick<0)return;
   expireTraffic(reactions,tick);
@@ -42,7 +42,7 @@ scope.onmessage=(event:MessageEvent<Command>)=>{
     input={...command.input,gearUp:false,gearDown:false};return;
   }
   if(command.type==='stop'){track=undefined;drivers=[];reactions={};finished=true;return;}
-  track=tracks.get(command.track);wet=command.wet;seed=command.seed;tick=-180;finished=false;accumulator=0;last=performance.now();lastPublish=0;gearUpQueued=gearDownQueued=false;reactions={};
+  track=tracks.get(command.track);wet=command.wet;seed=command.seed;startAt=command.startAt;tick=0;finished=false;accumulator=0;last=performance.now();lastPublish=0;gearUpQueued=gearDownQueued=false;reactions={};
   drivers=[{id:'you',name:'YOU',car:command.car,slot:0,ack:0,state:spawn(0)},
     ...['Rei','Kai','Mio','Ren'].map((name,index)=>({id:'bot-'+index,name,car:(command.car+index+1)%cars.length,slot:index+1,ack:0,state:spawn(index+1)}))];
   publish(performance.now());

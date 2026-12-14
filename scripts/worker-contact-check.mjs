@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {WebSocket} from 'ws';
 import {angleDifference,tracks} from '../src/shared/tracks.ts';
+import {acknowledgeRace} from './race-handshake.mjs';
 
 const endpoint=new URL(process.env.RACE_SERVER_URL??'wss://midnight-viaduct-online.satinydock256.chatgpt.site/race');
 const origin=process.env.RACE_ORIGIN??'https://ztmx7kbmg6-crypto.github.io';
@@ -8,7 +9,7 @@ const clients=[];const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));le
 async function until(predicate,timeout,label){const end=Date.now()+timeout;while(Date.now()<end){if(clientError)throw new Error('Worker rejected contact probe: '+clientError);if(predicate())return;await pause(20);}throw new Error('Timed out: '+label);}
 async function connect(name){
   const socket=new WebSocket(endpoint,{origin}),client={socket,name,id:'',room:null,seq:0};clients.push(client);
-  socket.on('message',raw=>{const message=JSON.parse(raw.toString());if(message.type==='hello')client.id=message.id;if(message.room){client.room=message.room;if(typeof message.echo==='number')client.pulseRttMs=Date.now()-message.echo;}if(message.type==='error')clientError=message.message;});
+  socket.on('message',raw=>{const message=JSON.parse(raw.toString());if(message.type==='hello')client.id=message.id;if(message.room){client.room=message.room;acknowledgeRace(socket,client,message.room);if(typeof message.echo==='number')client.pulseRttMs=Date.now()-message.echo;}if(message.type==='error')clientError=message.message;});
   await new Promise((resolve,reject)=>{socket.once('open',resolve);socket.once('error',reject);});
   await until(()=>Boolean(client.id),5000,name+' hello');return client;
 }
@@ -23,7 +24,7 @@ try{
   await until(()=>host.room?.players.length===2&&guest.room?.players.length===2,5000,'two-player lobby');
   try{
     host.socket.send(JSON.stringify({type:'start'}));
-    await until(()=>host.room?.phase==='race'&&guest.room?.phase==='race',8000,'race start');
+    await until(()=>host.room?.phase==='race'&&guest.room?.phase==='race',18000,'race start');
     const track=tracks.get(host.room.track);
     for(const client of clients)client.seq=Math.max(0,client.room.tick-client.room.start);
     const baseline=new Map(host.room.players.map(player=>[player.id,[...player.state.dents]]));

@@ -17,6 +17,7 @@ let roomAwaiting=false;
 let pendingRoom:Record<string,unknown>|undefined;
 let pulseCount=0;
 let inputCount=0,inputPort:MessagePort|undefined;
+let clientId='',syncAckKey='',lastSyncAckAt=0,latestRttMs=0;
 const pulseTimes=new Map<number,number>();
 
 function post(message:WorkerEvent){
@@ -26,6 +27,20 @@ function deliverPacket(message:Record<string,unknown>){
   if(!message.room){post({type:'packet',message});return;}
   if(roomAwaiting){pendingRoom=message;return;}
   roomAwaiting=true;post({type:'packet',message});
+}
+function acknowledgeSync(room:Record<string,unknown>){
+  const phase=room.phase;
+  if(phase!=='syncing'){syncAckKey='';lastSyncAckAt=0;return;}
+  const deadline=room.prepareDeadlineAt;
+  if(typeof deadline!=='number'||!clientId)return;
+  const key=String(deadline);
+  if(syncAckKey!==key){syncAckKey=key;lastSyncAckAt=0;}
+  const players=Array.isArray(room.players)?room.players as Array<Record<string,unknown>>:[];
+  if(players.find(player=>player.id===clientId)?.synced===true)return;
+  const now=performance.now();if(now-lastSyncAckAt<350)return;
+  if(socket?.readyState===WebSocket.OPEN){
+    try{socket.send(JSON.stringify({type:'sync-ack'}));lastSyncAckAt=now;}catch{/* The server will be retried while the socket remains open. */}
+  }
 }
 function closeSocket(){
   if(connectTimer){clearTimeout(connectTimer);connectTimer=0;}
@@ -51,10 +66,16 @@ function connect(endpoint:string){
       const message=JSON.parse(event.data) as unknown;
       if(!message||typeof message!=='object'||Array.isArray(message))return;
       const packet=message as Record<string,unknown>;
+      if(packet.type==='hello'&&typeof packet.id==='string')clientId=packet.id;
+      if(packet.room&&typeof packet.room==='object'&&!Array.isArray(packet.room))acknowledgeSync(packet.room as Record<string,unknown>);
       if(packet.type==='left')pulseActive=false;
       if(packet.type==='room'&&typeof packet.echo==='number'){
         const sentAt=pulseTimes.get(packet.echo);
-        if(sentAt!==undefined){packet.workerRttMs=performance.now()-sentAt;pulseTimes.delete(packet.echo);}
+        if(sentAt!==undefined){const rtt=performance.now()-sentAt;packet.workerRttMs=rtt;latestRttMs=rtt;pulseTimes.delete(packet.echo);}
+      }
+      if(typeof packet.serverNow==='number'&&Number.isFinite(packet.serverNow)){
+        packet.clientClockAtReceive=Date.now();
+        packet.serverClockAtReceive=packet.serverNow+Math.min(500,Math.max(0,(typeof packet.workerRttMs==='number'?packet.workerRttMs:latestRttMs)/2));
       }
       if(packet.room){packet.workerPulseTotal=pulseCount;packet.workerInputTotal=inputCount;}
       deliverPacket(packet);
@@ -66,7 +87,7 @@ function connect(endpoint:string){
   current.addEventListener('close',event=>{
     if(socket!==current)return;
     if(connectTimer){clearTimeout(connectTimer);connectTimer=0;}
-    socket=undefined;terminal=true;pulseActive=false;roomAwaiting=false;pendingRoom=undefined;pulseTimes.clear();pulseCount=0;inputCount=0;
+    socket=undefined;terminal=true;pulseActive=false;roomAwaiting=false;pendingRoom=undefined;pulseTimes.clear();pulseCount=0;inputCount=0;clientId='';syncAckKey='';lastSyncAckAt=0;latestRttMs=0;
     post({type:'closed',code:event.code,reason:event.reason});
   });
 }

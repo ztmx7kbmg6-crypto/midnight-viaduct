@@ -8,7 +8,7 @@ type Command=
   |{type:'peer-channel';peerId:string;channel:RTCDataChannel}
   |{type:'close-peer';peerId:string}
   |{type:'controls';input:Input}
-  |{type:'room';id:string;room:RoomState}
+  |{type:'room';id:string;room:RoomState;raceStartAtPerf?:number}
   |{type:'stop'};
 type Event=
   |{type:'state';state:State;seq:number;tick:number}
@@ -25,6 +25,7 @@ let state:State|undefined;
 let input:Input={gas:0,brake:0,steer:0,lights:true,manual:false,gearUp:false,gearDown:false};
 let reactions:Reactions={};
 let wet=false,seed=0,sequence=0,roomStart=-1;
+let raceStartAtPerf=0;
 let pending:Array<{seq:number;input:Input}>=[];
 let accumulator=0,lastFrame=performance.now(),lastNetworkInput=0,lastPublished=0;
 const peerChannels=new Map<string,RTCDataChannel>();
@@ -36,19 +37,21 @@ function postState(now:number){
   const tick=room?Math.max(0,room.tick-room.start+pending.length):0;
   scope.postMessage({type:'state',state,seq:sequence,tick} satisfies Event);
 }
-function installRoom(next:RoomState,id:string){
+function installRoom(next:RoomState,id:string,startAtPerf?:number){
   const selfPlayer=next.players.find(player=>player.id===id);
   if(!selfPlayer)return;
   const newRace=roomStart!==next.start&&(next.phase==='countdown'||next.phase==='race');
-  if(newRace){roomStart=next.start;sequence=0;pending=[];input={gas:0,brake:0,steer:0,lights:true,manual:false,gearUp:false,gearDown:false};}
+  if(newRace){roomStart=next.start;raceStartAtPerf=startAtPerf??performance.now();sequence=0;pending=[];input={gas:0,brake:0,steer:0,lights:true,manual:false,gearUp:false,gearDown:false};}
   playerId=id;room=next;track=tracks.get(next.track);wet=!!next.wet;seed=next.seed??0;reactions={...next.reactions};
   pending=pending.filter(frame=>frame.seq>selfPlayer.ack);
   sequence=Math.max(sequence,selfPlayer.ack);
-  state={...selfPlayer.state};
-  if(track&&next.phase==='race')for(const frame of pending){
+  const continueLocalCountdownRace=next.phase==='countdown'&&roomStart===next.start&&performance.now()>=raceStartAtPerf&&!!state;
+  if(!continueLocalCountdownRace)state={...selfPlayer.state};
+  const predictedState=state;
+  if(track&&predictedState&&next.phase==='race'&&!continueLocalCountdownRace)for(const frame of pending){
     const step=next.tick-next.start+frame.seq-selfPlayer.ack;
-    simulate(state,frame.input,track,cars[selfPlayer.car],step+1,wet);
-    hitTraffic(state,traffic(track,seed,step,state.s,8,reactions),track,reactions,step);
+    simulate(predictedState,frame.input,track,cars[selfPlayer.car],step+1,wet);
+    hitTraffic(predictedState,traffic(track,seed,step,predictedState.s,8,reactions),track,reactions,step);
   }
 }
 function attachPeerChannel(peerId:string,channel:RTCDataChannel){
@@ -82,7 +85,7 @@ function sendPeerNetwork(now:number){
     const lastProbe=peerProbeAt.get(peerId)??0;
     if(now-lastProbe>=1000){peerProbeAt.set(peerId,now);try{channel.send(encodeRttProbe(now));}catch{/* closing */}}
   }
-  if(room?.phase==='race'&&state&&now-lastPeerPose>=50){
+  if((room?.phase==='race'||(room?.phase==='countdown'&&now>=raceStartAtPerf))&&state&&now-lastPeerPose>=50){
     lastPeerPose=now;
     const ack=room.players.find(player=>player.id===playerId)?.ack??0;
     const tick=Math.max(0,Math.floor(room.tick-room.start+Math.max(0,sequence-ack)));
@@ -95,7 +98,8 @@ function sendPeerNetwork(now:number){
 }
 function step(now:number){
   const elapsed=clamp((now-lastFrame)/1000,0,.1);lastFrame=now;
-  if(!room||room.phase!=='race'||!track||!state){accumulator=0;return;}
+  const scheduledStart=room?.phase==='countdown'&&now>=raceStartAtPerf;
+  if(!room||(room.phase!=='race'&&!scheduledStart)||!track||!state){accumulator=0;return;}
   accumulator=Math.min(accumulator+elapsed,1/60*8);
   let count=0,networkFrame:{seq:number;input:Input}|undefined;
   while(accumulator>=1/60&&count<6){
@@ -119,7 +123,7 @@ scope.onmessage=(event:MessageEvent<Command>)=>{
   if(command.type==='peer-channel'){attachPeerChannel(command.peerId,command.channel);return;}
   if(command.type==='close-peer'){peerChannels.get(command.peerId)?.close();peerChannels.delete(command.peerId);peerProbeAt.delete(command.peerId);return;}
   if(command.type==='controls'){input={...command.input};return;}
-  if(command.type==='room'){installRoom(command.room,command.id);return;}
+  if(command.type==='room'){installRoom(command.room,command.id,command.raceStartAtPerf);return;}
   if(command.type==='stop'){for(const channel of peerChannels.values())channel.close();peerChannels.clear();peerProbeAt.clear();room=undefined;state=undefined;pending=[];accumulator=0;return;}
 };
 globalThis.setInterval(()=>{const now=performance.now();step(now);sendPeerNetwork(now);},8);

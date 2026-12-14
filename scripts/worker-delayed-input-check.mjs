@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {WebSocket} from 'ws';
 import {aiInput,neutral} from '../src/shared/physics.ts';
 import {tracks} from '../src/shared/tracks.ts';
+import {acknowledgeRace} from './race-handshake.mjs';
 
 const endpoint=new URL(process.env.RACE_SERVER_URL??'wss://midnight-viaduct-online.satinydock256.chatgpt.site/race');
 const origin=process.env.RACE_ORIGIN??'https://ztmx7kbmg6-crypto.github.io';
@@ -16,7 +17,7 @@ async function until(predicate,timeout,label){
 }
 async function connect(name){
   const socket=new WebSocket(endpoint,{origin}),client={socket,name,id:'',room:null,seq:0};clients.push(client);
-  socket.on('message',raw=>{const message=JSON.parse(raw.toString());if(message.type==='hello')client.id=message.id;if(message.room){client.room=message.room;if(typeof message.echo==='number')client.pulseRttMs=Date.now()-message.echo;}if(message.type==='error')clientError=message.message;});
+  socket.on('message',raw=>{const message=JSON.parse(raw.toString());if(message.type==='hello')client.id=message.id;if(message.room){client.room=message.room;acknowledgeRace(socket,client,message.room);if(typeof message.echo==='number')client.pulseRttMs=Date.now()-message.echo;}if(message.type==='error')clientError=message.message;});
   await new Promise((resolve,reject)=>{socket.once('open',resolve);socket.once('error',reject);});
   await until(()=>Boolean(client.id),5000,name+' hello');return client;
 }
@@ -32,7 +33,7 @@ try{
   timers=clients.map(client=>setInterval(()=>client.socket.readyState===WebSocket.OPEN&&client.socket.send(JSON.stringify({type:'pulse'})),100));
   await until(()=>host.room?.players.length===2&&guest.room?.players.length===2,7000,'two-player room sync');
   host.socket.send(JSON.stringify({type:'start'}));
-  await until(()=>host.room?.phase==='race'&&guest.room?.phase==='race',12000,'race start');
+  await until(()=>host.room?.phase==='race'&&guest.room?.phase==='race',18000,'race start');
   const track=tracks.get(host.room.track);
   let warmSeq=host.room.tick-host.room.start,lastWarmInput={...neutral};
   const warmFrames=[];

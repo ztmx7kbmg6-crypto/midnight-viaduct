@@ -1,6 +1,7 @@
 import { traffic, hitTraffic, expireTraffic } from '../shared/traffic.js';
 import { ballot, finishFrame, resolveContacts, cars, clamp, neutral, simulate, spawn, STEP, type Driver, type Input, type RoomState } from '../shared/physics.js';
 import { catchUpTicks, inputAtTime, inputIsFreshAt, type InputFrame } from '../shared/input-timeline.js';
+import { ARM_TIMEOUT_MS, PREPARE_TIMEOUT_MS, RACE_START_LEAD_MS, SYNC_TIMEOUT_MS, scheduleRaceStartAt } from '../shared/race-clock.js';
 import { tracks } from '../shared/tracks.js';
 
 type Socket=WebSocket&{accept():void};
@@ -132,7 +133,7 @@ async function flushInputWrites(code:string){
  if(pending.length)await Promise.all(pending.map(write=>write.catch(()=>{})));
 }
 function send(member:Member,message:unknown){try{member.socket.send(JSON.stringify(message));}catch{/* close event removes the member */}}
-function sendRoom(room:Room,type='room'){for(const member of room.members)send(member,{type,room:room.model});}
+function sendRoom(room:Room,type='room'){const serverNow=Date.now();for(const member of room.members)send(member,{type,room:room.model,serverNow});}
 function clean(value:unknown,max:number){return typeof value==='string'?Array.from(value.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').trim()).slice(0,max).join(''):'';}
 function randomCode(){const bytes=crypto.getRandomValues(new Uint8Array(3));return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();}
 function inputFrom(p:Record<string,unknown>):Input{const n=(k:string,min:number,max:number)=>typeof p[k]==='number'&&Number.isFinite(p[k])?clamp(p[k] as number,min,max):0;return{gas:n('gas',0,1),brake:n('brake',0,1),steer:n('steer',-1,1),lights:p.lights!==false,manual:p.manual===true,gearUp:p.gearUp===true,gearDown:p.gearDown===true};}
@@ -156,7 +157,7 @@ async function mutate(db:D1Database,code:string,fn:(data:Stored)=>boolean|void):
   throw new Error('D1 room revision contention');
 }
 function bindRoom(member:Member,data:Stored,db:D1Database){let room=localRooms.get(data.model.code);if(!room){room={model:data.model,members:new Set(),data};localRooms.set(data.model.code,room);}else{room.model=data.model;room.data=data;}room.members.add(member);member.room=room;return room;}
-async function leave(member:Member,db:D1Database){const room=member.room;if(!room)return;member.room=undefined;room.members.delete(member);const data=await mutate(db,room.model.code,stored=>{stored.model.players=stored.model.players.filter(p=>p.id!==member.id);delete stored.inputs[member.id];if(stored.model.host===member.id&&stored.model.players.length)stored.model.host=stored.model.players[0].id;});await db.prepare('DELETE FROM mv_room_inputs WHERE code=? AND player_id=?').bind(room.model.code,member.id).run();await db.prepare('DELETE FROM mv_room_input_frames WHERE code=? AND player_id=?').bind(room.model.code,member.id).run();if(!data||!data.model.players.length){await db.prepare('DELETE FROM mv_room_inputs WHERE code=?').bind(room.model.code).run();await db.prepare('DELETE FROM mv_room_input_frames WHERE code=?').bind(room.model.code).run();await db.prepare('DELETE FROM mv_room_events WHERE code=?').bind(room.model.code).run();await db.prepare('DELETE FROM mv_rooms WHERE code=?').bind(room.model.code).run();localRooms.delete(room.model.code);return;}room.model=data.model;room.data=data;sendRoom(room);}
+async function leave(member:Member,db:D1Database){const room=member.room;if(!room)return;member.room=undefined;room.members.delete(member);const data=await mutate(db,room.model.code,stored=>{stored.model.players=stored.model.players.filter(p=>p.id!==member.id);delete stored.inputs[member.id];if(stored.model.host===member.id&&stored.model.players.length)stored.model.host=stored.model.players[0].id;if(['preparing','syncing','arming','countdown'].includes(stored.model.phase)){stored.model.phase='lobby';stored.model.prepareDeadlineAt=undefined;stored.model.startAt=undefined;for(const p of stored.model.players){p.ready=false;p.synced=false;p.displayReady=false;}}});await db.prepare('DELETE FROM mv_room_inputs WHERE code=? AND player_id=?').bind(room.model.code,member.id).run();await db.prepare('DELETE FROM mv_room_input_frames WHERE code=? AND player_id=?').bind(room.model.code,member.id).run();if(!data||!data.model.players.length){await db.prepare('DELETE FROM mv_room_inputs WHERE code=?').bind(room.model.code).run();await db.prepare('DELETE FROM mv_room_input_frames WHERE code=?').bind(room.model.code).run();await db.prepare('DELETE FROM mv_room_events WHERE code=?').bind(room.model.code).run();await db.prepare('DELETE FROM mv_rooms WHERE code=?').bind(room.model.code).run();localRooms.delete(room.model.code);return;}room.model=data.model;room.data=data;sendRoom(room);}
 function fail(member:Member,message:string){send(member,{type:'error',message});}
 async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
  const type=msg.type;
@@ -180,8 +181,48 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
  }
  let room=member.room;if(!room)return;
  if(type==='input'){
-  const seq=msg.seq,now=Date.now();if(room.model.phase!=='race'||typeof seq!=='number'||!Number.isSafeInteger(seq)||seq<=member.lastSeq||now-member.lastInputAt<45)return;member.lastSeq=seq;member.lastInputAt=now;
+  const seq=msg.seq,now=Date.now();const clockReached=room.model.phase==='countdown'&&!!room.model.startAt&&now>=room.model.startAt;
+  if((room.model.phase!=='race'&&!clockReached)||typeof seq!=='number'||!Number.isSafeInteger(seq)||seq<=member.lastSeq||now-member.lastInputAt<45)return;member.lastSeq=seq;member.lastInputAt=now;
   await trackInputWrite(room.model.code,member.id,()=>writeInputFrame(db,room.model.code,member.id,seq,inputFrom(msg),now));return;
+ }
+ if(type==='ready'||type==='sync-ack'){
+  const now=Date.now();
+  const data=await mutate(db,room.model.code,stored=>{
+   const phase=stored.model.phase;
+   if(type==='ready'&&phase==='preparing'){
+    const p=stored.model.players.find(player=>player.id===member.id);if(!p||p.ready)return false;p.ready=true;
+    if(stored.model.players.length>=2&&stored.model.players.every(player=>player.ready)){
+     stored.model.phase='syncing';stored.model.prepareDeadlineAt=now+SYNC_TIMEOUT_MS;for(const player of stored.model.players)player.synced=false;
+    }
+   }else if(type==='sync-ack'&&phase==='syncing'){
+    const p=stored.model.players.find(player=>player.id===member.id);if(!p||p.synced)return false;p.synced=true;
+    if(stored.model.players.length>=2&&stored.model.players.every(player=>player.synced)){
+     stored.model.phase='arming';stored.model.prepareDeadlineAt=now+ARM_TIMEOUT_MS;stored.model.startAt=scheduleRaceStartAt(now,RACE_START_LEAD_MS);
+     for(const player of stored.model.players)player.displayReady=false;
+    }
+   }else return false;
+  });
+  if(data){room.model=data.model;room.data=data;sendRoom(room);}return;
+ }
+ if(type==='display-ready'){
+  const requestedStart=msg.startAt;
+  const data=await mutate(db,room.model.code,stored=>{
+   if(stored.model.phase!=='arming'||typeof requestedStart!=='number'||stored.model.startAt!==requestedStart)return false;
+   const p=stored.model.players.find(player=>player.id===member.id);if(!p||p.displayReady)return false;p.displayReady=true;
+   if(stored.model.players.length>=2&&stored.model.players.every(player=>player.displayReady)){
+    const now=Date.now();
+    if(!stored.model.startAt||stored.model.startAt-now<4000){stored.model.startAt=scheduleRaceStartAt(now,RACE_START_LEAD_MS);for(const player of stored.model.players)player.displayReady=false;}
+    else{stored.model.phase='countdown';stored.model.prepareDeadlineAt=undefined;stored.model.start=stored.model.tick;}
+   }
+  });if(data){room.model=data.model;room.data=data;sendRoom(room);}return;
+ }
+ if(type==='ready-fail'){
+  const data=await mutate(db,room.model.code,stored=>{
+   if(stored.model.phase!=='preparing'&&stored.model.phase!=='syncing'&&stored.model.phase!=='arming')return false;
+   stored.model.phase='lobby';stored.model.startAt=undefined;stored.model.prepareDeadlineAt=undefined;
+   for(const p of stored.model.players){p.ready=false;p.synced=false;p.displayReady=false;}
+  });
+  if(data){room.model=data.model;room.data=data;sendRoom(room);for(const peer of room.members)send(peer,{type:'error',message:'参加者の端末でゲームを準備できませんでした。画質を下げるか、もう一度お試しください。'});}return;
  }
  if(type==='rtc-signal'){
   if(typeof msg.to!=='string'||msg.to===member.id||!msg.payload||typeof msg.payload!=='object'||Array.isArray(msg.payload))return;
@@ -195,10 +236,17 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
    const now=Date.now();if(member.pulsePending||now-member.lastSyncAt<45)return;member.lastSyncAt=now;member.pulsePending=true;
   try{
    const current=await readStored(db,room.model.code);if(!current)return;
-   const data=current.model.host===member.id&&['countdown','race'].includes(current.model.phase)
-     ?await (async()=>{await flushInputWrites(current.model.code);const frames=await readInputFrames(db,current.model.code);return mutate(db,current.model.code,d=>{advance(d,now,frames);});})()
-     :current;
-   if(data){room.data=data;room.model=data.model;send(member,{type:'room',room:data.model,echo:typeof msg.echo==='number'&&Number.isFinite(msg.echo)?msg.echo:undefined});await deliverEvents(member,db,room.model.code);if(now-member.lastSignalPollAt>=100){member.lastSignalPollAt=now;await deliverSignals(member,db,room.model.code);}}
+   const phase=current.model.phase;
+   const lifecycle=['preparing','syncing','arming'].includes(phase);
+   const startDue=phase==='countdown'&&!!current.model.startAt&&now>=current.model.startAt;
+   const hostSimulation=current.model.host===member.id&&(phase==='race'||startDue);
+   const shouldAdvance=lifecycle||startDue||hostSimulation;
+   const data=shouldAdvance?await (async()=>{
+     let frames:Record<string,InputFrame[]>={};
+     if(hostSimulation){await flushInputWrites(current.model.code);frames=await readInputFrames(db,current.model.code);}
+     return mutate(db,current.model.code,d=>advance(d,now,frames,d.model.host===member.id));
+   })():current;
+   if(data){room.data=data;room.model=data.model;send(member,{type:'room',room:data.model,serverNow:Date.now(),echo:typeof msg.echo==='number'&&Number.isFinite(msg.echo)?msg.echo:undefined});await deliverEvents(member,db,room.model.code);if(now-member.lastSignalPollAt>=100){member.lastSignalPollAt=now;await deliverSignals(member,db,room.model.code);}}
   }finally{member.pulsePending=false;}return;
  }
  const latest=await readStored(db,room.model.code);if(!latest)return fail(member,'ルームが終了しました。');
@@ -212,16 +260,28 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database){
  if(type==='start'){
   if(room.model.host!==member.id||!['lobby','results'].includes(room.model.phase))return;
   if(room.model.players.length<2)return fail(member,'対戦相手を待っています。二人以上でレースを開始できます。');
-  const data=await mutate(db,room.model.code,d=>{if(d.model.host!==member.id||d.model.players.length<2||!['lobby','results'].includes(d.model.phase))return false;d.model.track=ballot(d.model.players.map(p=>p.vote!),[...tracks.keys()]);d.model.day=ballot(d.model.players.map(p=>!!p.day),[false,true]);d.model.reactions={};d.model.seed=1+Math.floor(Math.random()*1e8);d.model.wet=Math.random()<.35;d.model.start=d.model.tick+180;d.model.phase='countdown';d.lastTickAt=Date.now();d.ended=-1;for(const p of d.model.players)Object.assign(p,{state:spawn(p.slot),ack:0});for(const p of d.model.players)d.inputs[p.id]={seq:0,input:neutral,at:Date.now()};});if(data){await db.prepare('DELETE FROM mv_room_input_frames WHERE code=?').bind(room.model.code).run();room.model=data.model;room.data=data;sendRoom(room);}return;
+  const data=await mutate(db,room.model.code,d=>{if(d.model.host!==member.id||d.model.players.length<2||!['lobby','results'].includes(d.model.phase))return false;const now=Date.now();d.model.track=ballot(d.model.players.map(p=>p.vote!),[...tracks.keys()]);d.model.day=ballot(d.model.players.map(p=>!!p.day),[false,true]);d.model.reactions={};d.model.seed=1+Math.floor(Math.random()*1e8);d.model.wet=Math.random()<.35;d.model.start=d.model.tick;d.model.startAt=undefined;d.model.phase='preparing';d.model.prepareDeadlineAt=now+PREPARE_TIMEOUT_MS;d.lastTickAt=now;d.ended=-1;for(const p of d.model.players){Object.assign(p,{state:spawn(p.slot),ack:0,ready:false,synced:false,displayReady:false});d.inputs[p.id]={seq:0,input:neutral,at:now};}});if(data){await db.prepare('DELETE FROM mv_room_input_frames WHERE code=?').bind(room.model.code).run();room.model=data.model;room.data=data;sendRoom(room);}return;
  }
  if(type==='chat'||type==='emote'){
   const now=Date.now();if(now-member.messageAt<700)return;const text=clean(msg.text,140);if(!text||(type==='emote'&&!emotes.has(text)))return;member.messageAt=now;await db.prepare('INSERT INTO mv_room_events(code,name,text,emote,created_at) VALUES(?,?,?,?,?)').bind(room.model.code,player.name,text,Number(type==='emote'),now).run();return;
  }
 }
-function advance(data:Stored,now:number,framesByPlayer:Record<string,InputFrame[]>){
- const model=data.model;if(!['countdown','race'].includes(model.phase))return;const count=catchUpTicks(data.lastTickAt,now,stepMs);if(count<1)return;const firstTickAt=data.lastTickAt+stepMs;data.lastTickAt+=count*stepMs;
+function advance(data:Stored,now:number,framesByPlayer:Record<string,InputFrame[]>,isHost:boolean){
+ const model=data.model;
+ if(model.phase==='preparing'||model.phase==='syncing'||model.phase==='arming'){
+  if(!model.prepareDeadlineAt||now<model.prepareDeadlineAt)return false;
+  model.phase='lobby';model.prepareDeadlineAt=undefined;model.startAt=undefined;data.lastTickAt=now;
+  for(const p of model.players){p.ready=false;p.synced=false;p.displayReady=false;}
+  return true;
+ }
+ if(model.phase==='countdown'){
+  if(!model.startAt||now<model.startAt)return false;
+  model.phase='race';model.start=model.tick;data.lastTickAt=model.startAt;
+  if(!isHost)return true;
+ }else if(model.phase!=='race'||!isHost)return false;
+ const count=catchUpTicks(data.lastTickAt,now,stepMs);if(count<1)return true;const firstTickAt=data.lastTickAt+stepMs;data.lastTickAt+=count*stepMs;
  const indexes:Record<string,number>={};
- for(let advanced=0;advanced<count;advanced++){model.tick++;if(model.phase==='countdown'&&model.tick>=model.start)model.phase='race';if(model.phase==='race'){
+ for(let advanced=0;advanced<count;advanced++){model.tick++;{
   const track=tracks.get(model.track)!;const elapsed=model.tick-model.start;const tickTime=firstTickAt+advanced*stepMs;expireTraffic(model.reactions!,elapsed);const previous=model.players.map(p=>p.state.s);
   for(const p of model.players){
    let stored=data.inputs[p.id]??{seq:0,input:neutral,at:0};
@@ -232,5 +292,5 @@ function advance(data:Stored,now:number,framesByPlayer:Record<string,InputFrame[
    simulate(p.state,command,track,cars[p.car],elapsed+1,!!model.wet);hitTraffic(p.state,traffic(track,model.seed!,elapsed,p.state.s,8,model.reactions),track,model.reactions!,elapsed);
   }
   if(!model.players.some(p=>p.state.finish))resolveContacts(model.players,track);if(finishFrame(model.players,previous,track,elapsed+1)||elapsed>60*60*15)model.phase='results';
- }if(model.phase==='results'){data.ended=model.start;return;}}
+ }if(model.phase==='results'){data.ended=model.start;return true;}return true;}
 }

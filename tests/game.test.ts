@@ -6,6 +6,7 @@ import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 import { WebSocket } from 'ws';
 import { finishDistance,finishFrame, ballot, resolveContacts, cars, neutral, simulate, spawn, aiInput, wheelAngle, steeringInput, type RoomState } from '../src/shared/physics.js';
+import { countdownLabel, scheduleRaceStartAt, RACE_START_LEAD_MS } from '../src/shared/race-clock.js';
 import { makeTrack, tracks, angleDifference } from '../src/shared/tracks.js';
 import * as T from 'three';
 import {normalizeVehicle,scanWheelCenters} from '../src/client/vehicle-transform.js';
@@ -123,7 +124,18 @@ test('automatic drift follows steering lift and wet roads break rear grip sooner
   assert.ok(dryTurn.angle>.04,'rear slip should rotate the body relative to its path');
   assert.ok(wetTurn.slide>dryTurn.slide,'wet pavement should induce more rear slip under the same inputs');
 });
-interface Packet {type:string; id?:string; from?:string; to?:string; payload?:unknown; room?:RoomState; message?:string; text?:string; emote?:boolean}
+test('race countdown uses exact wall-clock seconds and schedules enough preparation time',()=>{
+  const now=Date.UTC(2026,11,14,13,0,8,125);
+  const startAt=scheduleRaceStartAt(now);
+  assert.equal(startAt%1000,0,'the shared start must fall on a whole-second boundary');
+  assert.ok(startAt-now>=RACE_START_LEAD_MS&&startAt-now<RACE_START_LEAD_MS+1000);
+  assert.equal(countdownLabel(startAt-3000,startAt),'3');
+  assert.equal(countdownLabel(startAt-2000,startAt),'2');
+  assert.equal(countdownLabel(startAt-1000,startAt),'1');
+  assert.equal(countdownLabel(startAt,startAt),'GO');
+  assert.equal(countdownLabel(startAt+901,startAt),'');
+});
+interface Packet {type:string; id?:string; from?:string; to?:string; payload?:unknown; room?:RoomState; message?:string; text?:string; emote?:boolean; serverNow?:number; echo?:number}
 let server:ChildProcess, endpoint:string;
 const sockets:WebSocket[]=[];
 before(async()=>{
@@ -166,7 +178,7 @@ async function driver(){
     }
   }
   const hello=await wait(p=>p.type==='hello');
-  return {ws,id:hello.id!,send,wait};
+  return {ws,id:hello.id!,send,wait,get room(){return [...events].reverse().find(packet=>packet.room)?.room;}};
 }
 test('production websocket rejects a missing or foreign origin',async()=>{
   for(const origin of [undefined,'https://attacker.invalid']){
@@ -203,16 +215,39 @@ test('five drivers can race with authoritative snapshots, chat, emotes, WebRTC s
   assert.equal((await owner.wait(p=>p.type==='chat'&&p.emote===true)).text,'🏁');
   for(const c of [guest,third,fourth]) c.send({type:'vote',day:true,track:'hakone'});
   await owner.wait(p=>p.room?.players.filter(d=>d.vote==='hakone'&&d.day).length===3);
+  owner.send({type:'pulse',echo:12345});
+  const clockProbe=await owner.wait(p=>p.echo===12345);
+  assert.ok(Math.abs(Date.now()-clockProbe.serverNow!)<500,'pulse response should include a fresh server epoch for clock synchronization');
   owner.send({type:'start'});
+  const preparing=await owner.wait(p=>p.room?.phase==='preparing');
+  assert.ok(preparing.room!.prepareDeadlineAt!>Date.now());
+  owner.send({type:'ready'});
+  await delay(100);
+  assert.equal(owner.room?.phase,'preparing','one prepared device must not start a multiplayer countdown');
+  for(const client of clients.slice(1,5))client.send({type:'ready'});
+  await owner.wait(p=>p.room?.phase==='syncing');
+  owner.send({type:'sync-ack'});
+  await delay(100);
+  assert.equal(owner.room?.phase,'syncing','the server waits for every device sync acknowledgement');
+  for(const client of clients.slice(1,5))client.send({type:'sync-ack'});
+  const arming=await owner.wait(p=>p.room?.phase==='arming');
+  const candidate=arming.room!.startAt!;
+  owner.send({type:'display-ready',startAt:candidate});
+  await delay(100);
+  assert.equal(owner.room?.phase,'arming','the server waits for every display-ready acknowledgement');
+  for(const client of clients.slice(1,5))client.send({type:'display-ready',startAt:candidate});
   const decision=await owner.wait(p=>p.room?.phase==='countdown');
   assert.equal(decision.room!.track,'hakone');
   assert.equal(decision.room!.day,true);
   assert.equal(typeof decision.room!.wet,'boolean');
   assert.ok(decision.room!.seed!>0);
+  assert.ok(decision.room!.startAt!%1000===0,'the server publishes one shared whole-second epoch');
+  assert.ok(decision.room!.startAt!-decision.serverNow!>=RACE_START_LEAD_MS-1000,'the countdown gives all ready devices preparation margin');
   const shared=(await guest.wait(p=>p.room?.phase==='countdown')).room!;
   assert.equal(shared.seed,decision.room!.seed);
   assert.equal(shared.wet,decision.room!.wet);
-  await Promise.all(clients.slice(0,5).map(client=>client.wait(p=>p.room?.phase==='race',6300)));
+  assert.equal(shared.startAt,decision.room!.startAt);
+  await Promise.all(clients.slice(0,5).map(client=>client.wait(p=>p.room?.phase==='race',RACE_START_LEAD_MS+3000)));
   for(let seq=1;seq<=35;seq++){
     for(const client of clients.slice(0,5))client.send({type:'input',seq,gas:1,lights:seq>15,manual:client===owner,gearUp:client===owner&&seq===1,position:999999});
     await delay(16);

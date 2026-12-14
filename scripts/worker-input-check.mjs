@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {WebSocket} from 'ws';
+import {acknowledgeRace} from './race-handshake.mjs';
 
 const endpoint=new URL(process.env.RACE_SERVER_URL??'wss://midnight-viaduct-online.satinydock256.chatgpt.site/race');
 const origin=process.env.RACE_ORIGIN??'https://ztmx7kbmg6-crypto.github.io';
@@ -8,7 +9,7 @@ let timers=[],sendHeld,sendRelease,clientError='';
 async function until(predicate,timeout,label){const end=Date.now()+timeout;while(Date.now()<end){if(clientError)throw new Error('Worker rejected input: '+clientError);if(predicate())return;await pause(20);}throw new Error('Timed out: '+label+' '+JSON.stringify(clients.map(c=>({name:c.name,phase:c.room?.phase,tick:c.room?.tick,elapsed:c.room?.tick-(c.room?.start??0),ack:c.room?.players.find(p=>p.id===c.id)?.ack,seq:c.seq,pulseRttMs:c.pulseRttMs,state:c.room?.players.find(p=>p.id===c.id)?.state,code:c.room?.code}))));}
 async function connect(name){
   const socket=new WebSocket(endpoint,{origin}),client={socket,name,id:'',room:null,seq:0};clients.push(client);
-  socket.on('message',raw=>{const msg=JSON.parse(raw.toString());if(msg.type==='hello')client.id=msg.id;if(msg.room){client.room=msg.room;if(typeof msg.echo==='number')client.pulseRttMs=Date.now()-msg.echo;}if(msg.type==='error')clientError=msg.message;});
+  socket.on('message',raw=>{const msg=JSON.parse(raw.toString());if(msg.type==='hello')client.id=msg.id;if(msg.room){client.room=msg.room;acknowledgeRace(socket,client,msg.room);if(typeof msg.echo==='number')client.pulseRttMs=Date.now()-msg.echo;}if(msg.type==='error')clientError=msg.message;});
   await new Promise((resolve,reject)=>{socket.once('open',resolve);socket.once('error',reject);});
   await until(()=>Boolean(client.id),5000,name+' hello');return client;
 }
@@ -24,7 +25,7 @@ try{
   timers=clients.map(c=>setInterval(()=>c.socket.readyState===WebSocket.OPEN&&c.socket.send(JSON.stringify({type:'pulse',echo:Date.now()})),100));
   await until(()=>host.room?.players.length===2&&guest.room?.players.length===2,5000,'two-player lobby');
   host.socket.send(JSON.stringify({type:'start'}));
-  await until(()=>clients.every(c=>c.room?.phase==='race'),10000,'race start');
+  await until(()=>clients.every(c=>c.room?.phase==='race'),18000,'race start');
   for(const client of clients)client.seq=Math.max(0,client.room.tick-client.room.start);
   sendHeld=setInterval(()=>input(host,.85,.8),50);
   await until(()=>{
