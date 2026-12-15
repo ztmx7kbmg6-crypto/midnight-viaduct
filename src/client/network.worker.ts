@@ -19,6 +19,7 @@ let pulseCount=0;
 let inputCount=0,inputPort:MessagePort|undefined;
 let clientId='',syncAckKey='',lastSyncAckAt=0,latestRttMs=0;
 const pulseTimes=new Map<number,number>();
+let latestRoom:RoomState|undefined,lastPulseAt=0;
 
 function post(message:WorkerEvent){
   try{scope.postMessage(message);}catch{/* The owning page may already be gone. */}
@@ -50,7 +51,7 @@ function closeSocket(){
 function connect(endpoint:string){
   if(socket)return;
   terminal=false;
-  try{socket=new WebSocket(endpoint);}catch(error){terminal=true;post({type:'error',message:error instanceof Error?error.message:'接続を開始できませんでした。'});return;}
+  try{socket=new WebSocket(endpoint);socket.binaryType='arraybuffer';}catch(error){terminal=true;post({type:'error',message:error instanceof Error?error.message:'接続を開始できませんでした。'});return;}
   const current=socket;
   connectTimer=globalThis.setTimeout(()=>{
     if(socket===current&&current.readyState===WebSocket.CONNECTING){post({type:'error',message:'オンラインサーバーへの接続がタイムアウトしました。'});current.close();}
@@ -61,12 +62,23 @@ function connect(endpoint:string){
     post({type:'open'});
   });
   current.addEventListener('message',event=>{
-    if(socket!==current||typeof event.data!=='string')return;
+    if(socket!==current)return;
+    if(event.data instanceof ArrayBuffer){
+      const snapshot=decodeRaceSnapshot(event.data);
+      if(!snapshot||!latestRoom||!['race','results'].includes(latestRoom.phase))return;
+      latestRoom=applyRaceSnapshot(latestRoom,snapshot);
+      const own=latestRoom.players.find(player=>player.id===clientId),echo=own?.id?snapshot.drivers.find(driver=>driver.slot===own.slot)?.echoAt:undefined;
+      const inputRttMs=typeof echo==='number'&&echo>0?performance.now()-echo:undefined;
+      deliverPacket({type:'room',room:latestRoom,serverNow:Date.now(),workerRttMs:inputRttMs,serverClockAtReceive:Date.now(),clientClockAtReceive:Date.now(),workerPulseTotal:pulseCount,workerInputTotal:inputCount});
+      return;
+    }
+    if(typeof event.data!=='string')return;
     try{
       const message=JSON.parse(event.data) as unknown;
       if(!message||typeof message!=='object'||Array.isArray(message))return;
       const packet=message as Record<string,unknown>;
       if(packet.type==='hello'&&typeof packet.id==='string')clientId=packet.id;
+      if(packet.room&&typeof packet.room==='object'&&!Array.isArray(packet.room))latestRoom=packet.room as RoomState;
       if(packet.room&&typeof packet.room==='object'&&!Array.isArray(packet.room))acknowledgeSync(packet.room as Record<string,unknown>);
       if(packet.type==='left')pulseActive=false;
       if(packet.type==='room'&&typeof packet.echo==='number'){
@@ -87,7 +99,7 @@ function connect(endpoint:string){
   current.addEventListener('close',event=>{
     if(socket!==current)return;
     if(connectTimer){clearTimeout(connectTimer);connectTimer=0;}
-    socket=undefined;terminal=true;pulseActive=false;roomAwaiting=false;pendingRoom=undefined;pulseTimes.clear();pulseCount=0;inputCount=0;clientId='';syncAckKey='';lastSyncAckAt=0;latestRttMs=0;
+    socket=undefined;terminal=true;pulseActive=false;roomAwaiting=false;pendingRoom=undefined;pulseTimes.clear();pulseCount=0;inputCount=0;clientId='';syncAckKey='';lastSyncAckAt=0;latestRttMs=0;latestRoom=undefined;lastPulseAt=0;
     post({type:'closed',code:event.code,reason:event.reason});
   });
 }
@@ -98,7 +110,8 @@ scope.onmessage=event=>{
   if(command.type==='input-port'){
     inputPort?.close();inputPort=command.port;inputPort.onmessage=message=>{
       if(socket?.readyState!==WebSocket.OPEN||socket.bufferedAmount>=64000)return;
-      try{socket.send(JSON.stringify({type:'input',...(message.data as object)}));inputCount++;}catch{/* Closing sockets discard buffered local input. */}
+      const input=message.data as {seq:number;gas:number;brake:number;steer:number;lights:boolean;manual:boolean;gearUp:boolean;gearDown:boolean};
+      try{socket.send(encodeInput({seq:input.seq,input,echoAt:performance.now()}));inputCount++;}catch{/* Closing sockets discard buffered local input. */}
     };inputPort.start();return;
   }
   if(command.type==='close'){terminal=true;pulseActive=false;closeSocket();return;}
@@ -120,7 +133,10 @@ scope.onmessage=event=>{
 // WebGL or UI work on the page cannot starve room snapshots and liveness.
 globalThis.setInterval(()=>{
   if(!pulseActive||socket?.readyState!==WebSocket.OPEN||socket.bufferedAmount>=64000)return;
-  const echo=performance.now();pulseTimes.set(echo,echo);
+  const now=performance.now(),interval=latestRoom?.phase==='race'?1000:250;if(now-lastPulseAt<interval)return;lastPulseAt=now;
+  const echo=now;pulseTimes.set(echo,echo);
   if(pulseTimes.size>16)pulseTimes.delete(pulseTimes.keys().next().value!);
   try{socket.send(JSON.stringify({type:'pulse',echo}));pulseCount++;}catch{/* The close event will reset the heartbeat. */}
-},50);
+},20);
+import {applyRaceSnapshot,decodeRaceSnapshot,encodeInput} from '../shared/online-wire.js';
+import type {RoomState} from '../shared/physics.js';

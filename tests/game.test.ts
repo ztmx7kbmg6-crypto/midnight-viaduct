@@ -11,6 +11,7 @@ import { makeTrack, tracks, angleDifference } from '../src/shared/tracks.js';
 import * as T from 'three';
 import {normalizeVehicle,scanWheelCenters} from '../src/client/vehicle-transform.js';
 import {setVehicleDetail} from '../src/client/vehicle-detail.js';
+import {applyRaceSnapshot,decodeRaceSnapshot} from '../src/shared/online-wire.js';
 
 test('G500 scan is oriented down-track and normalized to road-car dimensions',()=>{
   const root=new T.Group();
@@ -165,7 +166,11 @@ async function driver(){
   const ws=new WebSocket(endpoint,{origin:new URL(endpoint).origin.replace(/^ws:/,'http:').replace(/^wss:/,'https:')});
   sockets.push(ws);
   const events:Packet[]=[];
-  ws.on('message',raw=>events.push(JSON.parse(raw.toString())));
+  let latestRoom:RoomState|undefined;
+  ws.on('message',(raw,isBinary)=>{
+    if(isBinary){const bytes=Array.isArray(raw)?Buffer.concat(raw):raw;const snapshot=decodeRaceSnapshot(bytes as Uint8Array);if(snapshot&&latestRoom)events.push({type:'snapshot',room:applyRaceSnapshot(latestRoom,snapshot)});return;}
+    const packet=JSON.parse(raw.toString()) as Packet;if(packet.room)latestRoom=packet.room;events.push(packet);
+  });
   await once(ws,'open');
   function send(body:object){ws.send(JSON.stringify(body));}
   async function wait(predicate:(p:Packet)=>boolean,timeout=2700){
@@ -427,6 +432,7 @@ test('progressive steering gives precise center control and keeps right-side dir
   assert.ok(steeringInput(0,true,false,0)>0,'keyboard left should steer toward screen left');
   assert.ok(steeringInput(0,false,false,-.6)<0,'gamepad right should steer toward screen right');
   assert.ok(Math.abs(steeringInput(0,false,true,0))<=.92,'digital steering is slightly calmer at full input');
+  assert.ok(Math.abs(steeringInput(.5,false,false,0,0,1.2))>half,'the steering sensitivity setting scales slider response');
 });
 
 test('button steering ramps gently, recenters smoothly, and retains movement-rate sensitivity',()=>{
@@ -440,6 +446,8 @@ test('button steering ramps gently, recenters smoothly, and retains movement-rat
   assert.ok(release.value>0&&release.value<value,'release eases back toward center');
   assert.ok(Math.abs(steeringInput(0,false,false,value,first.rate))>Math.abs(steeringInput(0,false,false,value,0)),
     'quick handle movement modestly increases sensitivity');
+  const gentle=stepButtonSteering(0,.58,1/60,.6),sharp=stepButtonSteering(0,.58,1/60,1.4);
+  assert.ok(gentle.value<first.value&&sharp.value>first.value,'the steering sensitivity setting controls button ramp speed too');
 });
 
 test('guardrail contact sheds only one modest speed step and nudges the car away without straightening it',()=>{

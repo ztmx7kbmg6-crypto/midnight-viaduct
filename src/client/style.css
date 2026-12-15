@@ -91,3 +91,4 @@ body.driving #startup-status{position:fixed;bottom:22px;left:50%;right:auto;tran
 #count.wall-clock-countdown>span:last-child{animation-duration:900ms}
 @keyframes countdown-pulse{0%,8%{opacity:0;transform:scale(1.42)}22%,72%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(.82)}}
 @media(max-width:620px){.garage-preview{height:142px}.garage #cars{grid-auto-columns:148px}.car-choice{min-height:56px}}
+#steering-sensitivity{width:100%;accent-color:var(--orange);padding:0;background:transparent}.sensitivity-control{display:grid;gap:7px;margin-top:12px}.sensitivity-control>span{display:flex;justify-content:space-between;color:#d8dbe3;font-size:11px}.sensitivity-control>span strong{color:var(--orange);font:800 12px ui-monospace,monospace}.sensitivity-control>small{font-size:9px;color:#9ea4af}

@@ -4,6 +4,14 @@ compatibility_date = "2026-12-14"
 workers_dev = true
 preview_urls = false
 
+[[durable_objects.bindings]]
+name = "ROOM_HUB"
+class_name = "RoomCoordinator"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RoomCoordinator"]
+
 [[d1_databases]]
 binding = "DB"
 database_name = "midnight-viaduct-fast"

@@ -9,9 +9,10 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { ballot,finishFrame,resolveContacts,cars, clamp, neutral, simulate, spawn, type Driver, type Input, type RoomState } from '../shared/physics.js';
 import { ARM_TIMEOUT_MS, PREPARE_TIMEOUT_MS, RACE_START_LEAD_MS, SYNC_TIMEOUT_MS, scheduleRaceStartAt } from '../shared/race-clock.js';
 import { tracks } from '../shared/tracks.js';
+import { decodeInput, encodeRaceSnapshot } from '../shared/online-wire.js';
 
 interface Frame { seq:number; input:Input }
-interface Member { socket:WebSocket; id:string; room?:Room; alive:boolean; inputTime:number; messageTime:number; budget:number; budgetTime:number; pending:Frame[]; latestSeq:number; input:Input }
+interface Member { socket:WebSocket; id:string; room?:Room; alive:boolean; inputTime:number; messageTime:number; budget:number; budgetTime:number; pending:Frame[]; latestSeq:number; input:Input; inputEcho:number }
 interface Room { model:RoomState; members:Set<Member>; ended:number; lastClockAt:number }
 const rooms = new Map<string,Room>();
 const port = Number(process.env.PORT ?? 5173);
@@ -66,6 +67,10 @@ function broadcast(room:Room,data:unknown) {
 function broadcastRoom(room:Room,type='room'){
   broadcast(room,{type,room:room.model,serverNow:Date.now()});
 }
+function broadcastRaceSnapshot(room:Room){
+  const packet=encodeRaceSnapshot(room.model,new Map([...room.members].map(member=>[member.id,member.inputEcho])));
+  for(const member of room.members)if(member.socket.readyState===WebSocket.OPEN&&member.socket.bufferedAmount<64*1024)member.socket.send(packet);
+}
 function leave(member:Member) {
   const room=member.room;
   if (!room) return;
@@ -91,7 +96,7 @@ function inputFrom(p:Record<string,unknown>):Input {
 }
 const emotes=['👍','⚡','🌙','🏁'];
 wss.on('connection',(socket:WebSocket)=>{
-  const member:Member={socket,id:randomUUID(),alive:true,inputTime:0,messageTime:-Infinity,budget:130,budgetTime:performance.now(),pending:[],latestSeq:0,input:neutral};
+  const member:Member={socket,id:randomUUID(),alive:true,inputTime:0,messageTime:-Infinity,budget:130,budgetTime:performance.now(),pending:[],latestSeq:0,input:neutral,inputEcho:0};
   send(socket,{type:'hello',id:member.id});
   const fail=(message:string)=>send(socket,{type:'error',message});
   socket.on('pong',()=>{ member.alive=true; });
@@ -103,7 +108,17 @@ wss.on('connection',(socket:WebSocket)=>{
     member.budgetTime=now;
     if (member.budget<1) return;
     member.budget--;
-    if (isBinary) return;
+    if (isBinary) {
+      const binary=Array.isArray(raw)?Buffer.concat(raw):raw;
+      const input=decodeInput(binary as Uint8Array);
+      if(!input)return;
+      const room=member.room;
+      if(!room)return;
+      const startReached=room.model.phase==='countdown'&&!!room.model.startAt&&Date.now()>=room.model.startAt;
+      if((room.model.phase!=='race'&&!startReached)||input.seq<=member.latestSeq||now-member.inputTime<22)return;
+      member.latestSeq=input.seq;member.inputTime=now;member.inputEcho=input.echoAt;member.pending.length=0;member.pending.push({seq:input.seq,input:input.input});
+      return;
+    }
     let msg:Record<string,unknown>;
     try {
       const value=JSON.parse(raw.toString());
@@ -279,7 +294,8 @@ function tickRooms() {
       if (!model.players.some(p=>p.state.finish)) resolveContacts(model.players,track);
       if (finishFrame(model.players,previous,track,model.tick-model.start+1) || model.tick-model.start>60*60*15) model.phase='results';
     }
-    if (model.tick%3===0 && model.phase!=='results') broadcastRoom(room,'snapshot');
+    if(model.phase==='race')broadcastRaceSnapshot(room);
+    else if (model.tick%3===0 && model.phase!=='results') broadcastRoom(room,'snapshot');
     if (model.phase==='results') {
       const room=rooms.get(model.code)!;
       if (room.ended!==model.start) { room.ended=model.start; broadcastRoom(room); }

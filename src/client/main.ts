@@ -192,43 +192,13 @@ function attachPeerChannel(link:PeerLink,channel:RTCDataChannel){
   channel.onclose=()=>{if(link.channel===channel){link.channel=undefined;link.channelOpen=false;link.poses.clear();}};
 }
 function reconcilePeers(){
-  const ids=new Set((room?.players??[]).filter(p=>p.id!==id).map(p=>p.id));
-  for(const peerId of peerLinks.keys())if(!ids.has(peerId))closePeer(peerId);
-  if(!room||typeof RTCPeerConnection==='undefined')return;
-  if(rtcIceServersRefresh)return;
-  if(Date.now()>=rtcIceServersExpiresAt){void prepareRtcIceServers().then(()=>reconcilePeers());return;}
-  for(const peerId of ids)try{rtcLink(peerId);}catch{/* WebSocket remains available in restricted browsers. */}
+  return;
 }
 async function receiveSignal(from:string,payload:unknown){
-  if(typeof RTCPeerConnection==='undefined'||!room?.players.some(p=>p.id===from))return;
-  await prepareRtcIceServers();
-  if(!room?.players.some(p=>p.id===from))return;
-  let link:PeerLink;try{link=rtcLink(from);}catch{return;}
-  const data=payload as {description?:RTCSessionDescriptionInit;candidate?:RTCIceCandidateInit};
-  link.signalQueue=link.signalQueue.then(async()=>{try{
-    if(data.description){
-      await link.pc.setRemoteDescription(data.description);
-      if(data.description.type==='offer'){
-        const answer=await link.pc.createAnswer();await link.pc.setLocalDescription(answer);
-        if(link.pc.localDescription)sendSignal(from,{description:link.pc.localDescription.toJSON()});
-      }
-    }else if(data.candidate)await link.pc.addIceCandidate(data.candidate);
-  }catch{/* ICE can fail behind a restrictive NAT; WebSocket remains active. */}});
-  await link.signalQueue;
+  void from;void payload;
 }
 function peerState(peer:Driver,_expected:number):State|undefined{
-  const link=peerLinks.get(peer.id);if(!link){recordPeerFallback(peer.id,'no-link');return;}
-  if(!(link.workerChannel?link.channelOpen:link.channel?.readyState==='open')){recordPeerFallback(peer.id,'channel-not-open');return;}
-  const now=performance.now(),poseAge=now-link.poses.freshestAt,p2p=link.rtts.estimate,ws=wsRtts.estimate;
-  if(netDebug){const sample=remoteRenderDiagnostic(peer.id);sample.poseAges.push(poseAge);sample.peerBufferTicks.push(link.poses.bufferTicks);if(sample.poseAges.length>600)sample.poseAges.shift();if(sample.peerBufferTicks.length>600)sample.peerBufferTicks.shift();}
-  // Rendering can coast through brief packet gaps. Collision prediction keeps
-  // its separate 260 ms freshness and 180 ms extrapolation limits.
-  if(poseAge<0||poseAge>450){recordPeerFallback(peer.id,'pose-stale');return;}
-  if(!shouldUsePeerPose(poseAge,p2p,now-link.rttAt,ws,now-wsRttAt,450)){recordPeerFallback(peer.id,'rtt-demoted');return;}
-  const state=link.poses.sampleLive(now,.35,track.route.width/2+2,track.closed?Infinity:track.length+10);
-  if(!state){recordPeerFallback(peer.id,'sample-empty');return;}
-  if(state.s< -10||state.s>track.length+10||Math.abs(state.offset)>track.route.width*1.5||state.speed>150){recordPeerFallback(peer.id,'state-out-of-bounds');return;}
-  return state;
+  void peer;void _expected;return undefined;
 }
 function sendPeerPoses(now:number){
   if(mode!=='online'||!room||!localPrediction||room.phase!=='race'||now-lastPeerSend<PEER_POSE_SEND_INTERVAL_MS)return;
@@ -326,10 +296,13 @@ function radioSetting(name:'day'|'transmission'|'steering',initial:string){
 const day=radioSetting('day','night');
 const transmission=radioSetting('transmission','auto');
 const steeringMode=radioSetting('steering','slider');
+const steeringSensitivity=el<HTMLInputElement>('steering-sensitivity');
 let buttonSteerValue=0;
 try{transmission.value=localStorage.getItem('mv-transmission')==='manual'?'manual':'auto';}catch{transmission.value='auto';}
 try{steeringMode.value=localStorage.getItem('mv-steering-mode')==='buttons'?'buttons':'slider';}catch{steeringMode.value='slider';}
-function selection(){el('selection').textContent=track.route.jp+' / '+cars[car].name+' / '+(transmission.value==='manual'?'MT':'AT')+' / '+(steeringMode.value==='buttons'?'左右ボタン':'スライダー')+' / 最大5人';}
+try{steeringSensitivity.value=String(clamp(Number(localStorage.getItem('mv-steering-sensitivity')??100),60,140));}catch{steeringSensitivity.value='100';}
+function sensitivity(){const value=clamp(Number(steeringSensitivity.value)||100,60,140)/100;el('steering-sensitivity-value').textContent=Math.round(value*100)+'%';return value;}
+function selection(){el('selection').textContent=track.route.jp+' / '+cars[car].name+' / '+(transmission.value==='manual'?'MT':'AT')+' / '+(steeringMode.value==='buttons'?'左右ボタン':'スライダー')+' / 感度'+Math.round(sensitivity()*100)+'% / 最大5人';}
 function applyTransmission(){
   const manual=transmission.value==='manual';
   document.body.classList.toggle('manual-transmission',manual);
@@ -348,6 +321,7 @@ function applySteeringMode(){
   selection();
 }
 steeringMode.onchange=()=>{try{localStorage.setItem('mv-steering-mode',steeringMode.value);}catch{/* Private browsing can block storage. */}applySteeringMode();};
+steeringSensitivity.oninput=()=>{try{localStorage.setItem('mv-steering-sensitivity',steeringSensitivity.value);}catch{/* Private browsing can block storage. */}sensitivity();selection();};
 const courseVote=el<HTMLSelectElement>('course-vote');
 const timeVote=el<HTMLSelectElement>('time-vote');
 for(const route of routes) courseVote.add(new Option(route.jp,route.id));
@@ -868,13 +842,14 @@ function readInput():Input{
     // Digital buttons ramp into a calmer analog range. Fast deliberate presses
     // still get a small sensitivity lift, while the physics curve assist adds
     // only the extra lock needed for the current road bend.
+    const sens=sensitivity();
     const buttonTarget=clamp(Number(left)-Number(right),-1,1)*.58;
-    const stepped=stepButtonSteering(buttonSteerValue,buttonTarget,dt);
+    const stepped=stepButtonSteering(buttonSteerValue,buttonTarget,dt,sens);
     buttonSteerValue=stepped.value;
-    steer=steeringInput(0,false,false,clamp(buttonSteerValue+stick,-1,1),stepped.rate);
+    steer=steeringInput(0,false,false,clamp(buttonSteerValue+stick,-1,1),stepped.rate,sens);
   }else{
     buttonSteerValue=0;
-    steer=steeringInput(touchSteer,left,right,stick,Math.max(rawSteerRate,touchSteerRate));
+    steer=steeringInput(touchSteer,left,right,stick,Math.max(rawSteerRate,touchSteerRate),sensitivity());
   }
   const pedal=held('gas','KeyW','ArrowUp')?(keys.has('KeyX')?.52:1):0;
   const upNow=!!pad?.buttons[3]?.pressed,downNow=!!pad?.buttons[2]?.pressed;

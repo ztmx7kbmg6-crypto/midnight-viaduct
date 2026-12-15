@@ -54,7 +54,7 @@ export function spawn(slot=0): State {
 export const finishDistance = (track:Track) => track.length - (track.closed ? 0 : 12);
 
 /** Convert screen-side steering sources to the vehicle's road-coordinate sign. */
-export function steeringInput(touch:number,left:boolean,right:boolean,stick:number,movementSpeed=0){
+export function steeringInput(touch:number,left:boolean,right:boolean,stick:number,movementSpeed=0,sensitivity=1){
   const raw=clamp(-touch+Number(left)-Number(right)+stick,-1,1);
   const magnitude=Math.abs(raw);
   // Give the center of the mobile slider and gamepad stick finer control.
@@ -64,13 +64,13 @@ export function steeringInput(touch:number,left:boolean,right:boolean,stick:numb
   // keep the change bounded so flicking never creates an arcade snap.
   const motion=clamp(Math.max(0,movementSpeed)/2,0,1);
   const motionGain=1+.12*motion*motion*(3-2*motion);
-  return Math.sign(raw)*progressive*.88*motionGain;
+  return clamp(Math.sign(raw)*progressive*.88*motionGain*clamp(sensitivity,.6,1.4),-1,1);
 }
 
 /** Slew digital steering into a controllable analog request; returns wheel travel speed too. */
-export function stepButtonSteering(current:number,target:number,dt:number){
+export function stepButtonSteering(current:number,target:number,dt:number,sensitivity=1){
   const step=Math.max(0,Math.min(dt,.05));
-  const next=current+clamp(target-current,-1.9*step,1.9*step);
+  const next=current+clamp(target-current,-1.9*clamp(sensitivity,.6,1.4)*step,1.9*clamp(sensitivity,.6,1.4)*step);
   return {value:next,rate:step>0?Math.abs(next-current)/step:0};
 }
 

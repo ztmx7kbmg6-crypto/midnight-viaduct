@@ -132,7 +132,7 @@ function step(now:number){
       scope.postMessage({type:'peer-contact-predicted',seq:frame.seq,at:stepAt} satisfies Event);
     }
     accumulator-=1/60;count++;
-    if(now-lastNetworkInput>=50)networkFrame=frame;
+    if(now-lastNetworkInput>=25)networkFrame=frame;
   }
   if(networkFrame&&network){lastNetworkInput=now;network.postMessage({type:'input',seq:networkFrame.seq,...networkFrame.input});}
   postState(now);

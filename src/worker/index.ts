@@ -3,18 +3,23 @@ import { ballot, finishFrame, resolveContacts, cars, clamp, neutral, simulate, s
 import { catchUpTicks, inputAtTime, inputIsFreshAt, mergeInputFrames, type InputFrame } from '../shared/input-timeline.js';
 import { ARM_TIMEOUT_MS, PREPARE_TIMEOUT_MS, RACE_START_LEAD_MS, SYNC_TIMEOUT_MS, scheduleRaceStartAt } from '../shared/race-clock.js';
 import { tracks } from '../shared/tracks.js';
+import {decodeInput,encodeRaceSnapshot,type WireInput} from '../shared/online-wire.js';
 
 type Socket=WebSocket&{accept():void};
 type StoredInput={seq:number;input:Input;at:number};
 type Stored={model:RoomState;lastTickAt:number;ended:number;inputs:Record<string,StoredInput>;armingGraceUsed?:boolean;revision:number};
-type Room={model:RoomState;members:Set<Member>;data:Stored;lastPersistAt:number;lastFrameReadAt:number;frameReadPromise?:Promise<void>;inputFrames:Record<string,InputFrame[]>};
-type Member={socket:Socket;id:string;room?:Room;messageAt:number;lastSeq:number;lastSyncAt:number;lastInputAt:number;lastInputPersistAt:number;lastRoomReadAt:number;lastEventId:number;lastEventPollAt:number;signalCursor:number;lastSignalPollAt:number;lastPulseEcho?:number;queuedPulse?:Record<string,unknown>;pulsePending:boolean;closed:boolean;snapshotSessionDisabled?:boolean;disconnect?:()=>void};
+type Room={model:RoomState;members:Set<Member>;data:Stored;lastPersistAt:number;lastMetadataAt:number;lastFrameReadAt:number;frameReadPromise?:Promise<void>;inputFrames:Record<string,InputFrame[]>};
+type Member={socket:Socket;id:string;room?:Room;messageAt:number;lastSeq:number;lastSyncAt:number;lastInputAt:number;lastInputPersistAt:number;lastInputEcho:number;lastRoomReadAt:number;lastEventId:number;lastEventPollAt:number;signalCursor:number;lastSignalPollAt:number;lastPulseEcho?:number;queuedPulse?:Record<string,unknown>;pulsePending:boolean;closed:boolean;snapshotSessionDisabled?:boolean;disconnect?:()=>void};
 interface D1ReadMeta {served_by_region?:string;served_by_primary?:boolean}
 interface D1Result {success:boolean;meta:{changes:number};results?:unknown[]}
 interface D1Statement {bind(...values:unknown[]):D1Statement;first<T=Record<string,unknown>>():Promise<T|null>;all<T=Record<string,unknown>>():Promise<{results:T[];meta?:D1ReadMeta}>;run():Promise<D1Result>}
 interface D1Database {prepare(sql:string):D1Statement;withSession?(constraint?:string):D1Database}
 interface ExecutionContext {waitUntil(promise:Promise<unknown>):void}
-type Env={DB:D1Database;TURN_KEY_ID?:string;TURN_KEY_API_TOKEN?:string};
+interface DurableObjectId {}
+interface DurableObjectStub {fetch(request:Request):Promise<Response>}
+interface DurableObjectNamespace {idFromName(name:string):DurableObjectId;get(id:DurableObjectId):DurableObjectStub}
+interface DurableObjectState extends ExecutionContext {acceptWebSocket?(socket:WebSocket):void;getWebSockets?():WebSocket[]}
+type Env={DB:D1Database;ROOM_HUB?:DurableObjectNamespace;TURN_KEY_ID?:string;TURN_KEY_API_TOKEN?:string};
 const localRooms=new Map<string,Room>();
 // Cross-isolate rooms use D1 as their shared transport. Keep this cadence
 // close to the pulse throttle so WebSocket fallback does not render only a
@@ -31,6 +36,11 @@ const allowedOrigins=new Set(['https://ztmx7kbmg6-crypto.github.io']);
 
 export default {async fetch(request:Request,env:Env,ctx?:ExecutionContext):Promise<Response>{
   const url=new URL(request.url);
+  if(url.pathname==='/race'){
+    if(!env.ROOM_HUB)return new Response('Room hub is not configured',{status:503});
+    const id=env.ROOM_HUB.idFromName('midnight-viaduct-global-room-hub');
+    return env.ROOM_HUB.get(id).fetch(request);
+  }
   if(url.pathname==='/rtc/ice-servers')return turnIceServers(request,env);
   if(url.pathname==='/')return Response.redirect('https://ztmx7kbmg6-crypto.github.io/midnight-viaduct/',302);
   if(url.pathname==='/health'){
@@ -42,7 +52,17 @@ export default {async fetch(request:Request,env:Env,ctx?:ExecutionContext):Promi
     const result=await reader.prepare('SELECT COUNT(*) AS count FROM mv_rooms').all<{count:number}>();
     return Response.json({ok:true,rooms:result.results[0]?.count??0,transport:'websocket',state:'d1',d1Read:{route:readRoute,region:result.meta?.served_by_region??null,primary:result.meta?.served_by_primary??null,durationMs:Math.round((performance.now()-readStartedAt)*10)/10}});
   }
-  if(url.pathname!=='/race')return new Response('Midnight Viaduct online room server',{status:200,headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}});
+  return new Response('Midnight Viaduct online room server',{status:200,headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}});
+}};
+
+/** A single small room hub keeps every player's live WebSocket in one isolate.
+ * This removes per-snapshot D1 polling and makes signaling/state delivery immediate. */
+export class RoomCoordinator {
+  constructor(private readonly state:DurableObjectState,private readonly env:Env){}
+  async fetch(request:Request):Promise<Response>{
+  const env=this.env,ctx=this.state;
+  const url=new URL(request.url);
+  if(url.pathname!=='/race')return new Response('Room hub',{status:404});
   await ensureSchema(env.DB);
   await reapRooms(env.DB);
   if(request.method!=='GET'||request.headers.get('Upgrade')?.toLowerCase()!=='websocket')return new Response('WebSocket upgrade required',{status:426});
@@ -50,7 +70,8 @@ export default {async fetch(request:Request,env:Env,ctx?:ExecutionContext):Promi
   if(!origin||!(origin===url.origin||origin==='https://ztmx7kbmg6-crypto.github.io'))return new Response('Origin rejected',{status:403});
   const Pair=(globalThis as unknown as {WebSocketPair:new()=>Record<number,WebSocket>}).WebSocketPair;
   const pair=new Pair(),client=pair[0],server=pair[1] as Socket;server.accept();
-    const member:Member={socket:server,id:crypto.randomUUID(),messageAt:0,lastSeq:0,lastSyncAt:0,lastInputAt:0,lastInputPersistAt:0,lastRoomReadAt:0,lastEventId:0,lastEventPollAt:0,signalCursor:0,lastSignalPollAt:0,pulsePending:false,closed:false};
+    server.binaryType='arraybuffer';
+    const member:Member={socket:server,id:crypto.randomUUID(),messageAt:0,lastSeq:0,lastSyncAt:0,lastInputAt:0,lastInputPersistAt:0,lastInputEcho:0,lastRoomReadAt:0,lastEventId:0,lastEventPollAt:0,signalCursor:0,lastSignalPollAt:0,pulsePending:false,closed:false};
   const disconnect=()=>{
     member.closed=true;
     const cleanup=leave(member,env.DB).catch(error=>console.error('room leave failed',error instanceof Error?error.message:String(error)));
@@ -60,6 +81,10 @@ export default {async fetch(request:Request,env:Env,ctx?:ExecutionContext):Promi
   send(member,{type:'hello',id:member.id});
   server.addEventListener('message',event=>{
     if(member.closed)return;
+    if(event.data instanceof ArrayBuffer){
+      const input=decodeInput(event.data);if(!input)return;
+      void processInput(member,input,env.DB).catch(error=>{console.error('binary input failed',error instanceof Error?error.message:String(error));fail(member,'入力同期に失敗しました。');});return;
+    }
     const raw=typeof event.data==='string'?event.data:'';if(raw.length>16000)return;
     let message:Record<string,unknown>;try{const value=JSON.parse(raw);if(!value||typeof value!=='object'||Array.isArray(value))return;message=value;}catch{return;}
     const run=()=>handle(member,message,env.DB,ctx).catch(error=>{console.error('room message failed',error instanceof Error?error.message:String(error));fail(member,'ルーム同期に失敗しました。再接続してください。');});
@@ -68,7 +93,8 @@ export default {async fetch(request:Request,env:Env,ctx?:ExecutionContext):Promi
   });
   server.addEventListener('close',disconnect);server.addEventListener('error',disconnect);
   return new Response(null,{status:101,webSocket:client} as ResponseInit&{webSocket:WebSocket});
-}};
+  }
+}
 
 async function ensureSchema(db:D1Database){
   schemaReady??=Promise.all([
@@ -135,6 +161,11 @@ async function serializeRoom<T>(code:string,work:()=>Promise<T>):Promise<T>{
 }
 function send(member:Member,message:unknown){try{member.socket.send(JSON.stringify(message));}catch{/* close event removes the member */}}
 function sendRoom(room:Room,type='room'){const serverNow=Date.now();for(const member of room.members)send(member,{type,room:room.model,serverNow});}
+function sendBinarySnapshot(room:Room){
+ const echoes=new Map([...room.members].map(member=>[member.id,member.lastInputEcho]));
+ const packet=encodeRaceSnapshot(room.model,echoes);
+ for(const member of room.members)if(!member.closed)try{member.socket.send(packet);}catch{/* a closing client is removed by its close event */}
+}
 function clean(value:unknown,max:number){return typeof value==='string'?Array.from(value.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').trim()).slice(0,max).join(''):'';}
 function randomCode(){const bytes=crypto.getRandomValues(new Uint8Array(3));return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();}
 function inputFrom(p:Record<string,unknown>):Input{const n=(k:string,min:number,max:number)=>typeof p[k]==='number'&&Number.isFinite(p[k])?clamp(p[k] as number,min,max):0;return{gas:n('gas',0,1),brake:n('brake',0,1),steer:n('steer',-1,1),lights:p.lights!==false,manual:p.manual===true,gearUp:p.gearUp===true,gearDown:p.gearDown===true};}
@@ -188,8 +219,27 @@ async function mutate(db:D1Database,code:string,fn:(data:Stored)=>boolean|void):
   for(let attempt=0;attempt<8;attempt++){const current=await readStored(db,code);if(!current)return null;const next=structuredClone(current);if(fn(next)===false)return current;if(await commitStored(db,current,next)){next.revision=current.revision+1;return next;}await new Promise(resolve=>setTimeout(resolve,12+Math.random()*Math.min(220,attempt*32)));}
   throw new Error('D1 room revision contention');
 }
-function bindRoom(member:Member,data:Stored,db:D1Database){let room=localRooms.get(data.model.code);if(!room){room={model:data.model,members:new Set(),data,lastPersistAt:Date.now(),lastFrameReadAt:0,inputFrames:{}};localRooms.set(data.model.code,room);}else{room.model=data.model;room.data=data;}room.members.add(member);member.room=room;return room;}
+function bindRoom(member:Member,data:Stored,db:D1Database){let room=localRooms.get(data.model.code);if(!room){room={model:data.model,members:new Set(),data,lastPersistAt:Date.now(),lastMetadataAt:Date.now(),lastFrameReadAt:0,inputFrames:{}};localRooms.set(data.model.code,room);}else{room.model=data.model;room.data=data;}room.members.add(member);member.room=room;return room;}
 function hasAllLocalPlayers(room:Room){const live=[...room.members].filter(peer=>!peer.closed);return live.length===room.model.players.length&&room.model.players.every(player=>live.some(peer=>peer.id===player.id));}
+async function processInput(member:Member,frame:WireInput,db:D1Database){
+ const room=member.room;if(!room)return;
+ const now=Date.now(),clockReached=room.model.phase==='countdown'&&!!room.model.startAt&&now>=room.model.startAt;
+ if((room.model.phase!=='race'&&!clockReached)||!Number.isSafeInteger(frame.seq)||frame.seq<=member.lastSeq||now-member.lastInputAt<22)return;
+ member.lastSeq=frame.seq;member.lastInputAt=now;member.lastInputEcho=Number.isFinite(frame.echoAt)?frame.echoAt:0;
+ const inputFrame={seq:frame.seq,input:frame.input,at:now};rememberInputFrame(room.model.code,member.id,inputFrame);
+ if(!hasAllLocalPlayers(room)&&now-member.lastInputPersistAt>=100){member.lastInputPersistAt=now;await writeInputFrame(db,room.model.code,member.id,frame.seq,frame.input,now);}
+ if(room.model.host!==member.id)return;
+ const previous=room.data,next=structuredClone(previous),previousPhase=previous.model.phase;
+ advance(next,now,recentInputFrames(room.model.code,now,previous.lastTickAt),true);
+ if(next.model.tick===previous.model.tick&&next.model.phase===previous.model.phase)return;
+ room.data=next;room.model=next.model;
+ if(room.model.phase!==previousPhase){sendRoom(room);room.lastMetadataAt=now;}
+ sendBinarySnapshot(room);
+ if(room.model.phase==='results'){
+   if(previous.model.phase!=='results'&&await commitStored(db,previous,next)){next.revision=previous.revision+1;room.data=next;room.model=next.model;room.lastPersistAt=now;}
+   sendRoom(room);room.lastMetadataAt=now;
+ }else if(now-room.lastMetadataAt>=1000){sendRoom(room);room.lastMetadataAt=now;}
+}
 async function leave(member:Member,db:D1Database){const room=member.room;if(!room)return;member.room=undefined;room.members.delete(member);const live=liveInputFrames.get(room.model.code);if(live)delete live[member.id];const data=await mutate(db,room.model.code,stored=>{stored.model.players=stored.model.players.filter(p=>p.id!==member.id);delete stored.inputs[member.id];if(stored.model.host===member.id&&stored.model.players.length)stored.model.host=stored.model.players[0].id;if(['preparing','syncing','arming','countdown'].includes(stored.model.phase)){stored.model.phase='lobby';stored.model.prepareDeadlineAt=undefined;stored.model.startAt=undefined;for(const p of stored.model.players){p.ready=false;p.synced=false;p.displayReady=false;}}});await db.prepare('DELETE FROM mv_room_inputs WHERE code=? AND player_id=?').bind(room.model.code,member.id).run();await db.prepare('DELETE FROM mv_room_input_frames WHERE code=? AND player_id=?').bind(room.model.code,member.id).run();if(!data||!data.model.players.length){await db.prepare('DELETE FROM mv_room_inputs WHERE code=?').bind(room.model.code).run();await db.prepare('DELETE FROM mv_room_input_frames WHERE code=?').bind(room.model.code).run();await db.prepare('DELETE FROM mv_room_events WHERE code=?').bind(room.model.code).run();await db.prepare('DELETE FROM mv_rooms WHERE code=?').bind(room.model.code).run();localRooms.delete(room.model.code);liveInputFrames.delete(room.model.code);return;}room.model=data.model;room.data=data;sendRoom(room);}
 function fail(member:Member,message:string){send(member,{type:'error',message});}
 async function handle(member:Member,msg:Record<string,unknown>,db:D1Database,ctx?:ExecutionContext){
@@ -214,14 +264,8 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database,ctx
  }
  let room=member.room;if(!room)return;
  if(type==='input'){
-  const seq=msg.seq,now=Date.now();const clockReached=room.model.phase==='countdown'&&!!room.model.startAt&&now>=room.model.startAt;
-  if((room.model.phase!=='race'&&!clockReached)||typeof seq!=='number'||!Number.isSafeInteger(seq)||seq<=member.lastSeq||now-member.lastInputAt<45)return;member.lastSeq=seq;member.lastInputAt=now;
-  const frame={seq,input:inputFrom(msg),at:now};rememberInputFrame(room.model.code,member.id,frame);
-  // The local room already owns these timestamped frames when every racer is
-  // connected to this isolate. Persisting every 45 ms input in that case only
-  // burns D1 subrequests; the host's periodic room checkpoint is sufficient
-  // for recovery. For split isolates, coalesce persistence to at most 10 Hz.
-  if(!hasAllLocalPlayers(room)&&now-member.lastInputPersistAt>=100){member.lastInputPersistAt=now;await writeInputFrame(db,room.model.code,member.id,seq,frame.input,now);}return;
+  const seq=typeof msg.seq==='number'?msg.seq:-1;
+  return processInput(member,{seq,input:inputFrom(msg),echoAt:typeof msg.echoAt==='number'?msg.echoAt:0},db);
  }
  if(type==='ready'||type==='sync-ack'){
   const now=Date.now();
@@ -269,9 +313,9 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database,ctx
   if(typeof msg.to!=='string'||msg.to===member.id||!msg.payload||typeof msg.payload!=='object'||Array.isArray(msg.payload))return;
   const payload=msg.payload as Record<string,unknown>,serialized=JSON.stringify(payload);
   if(serialized.length>12000||(!('description'in payload)&&!('candidate'in payload)))return;
-  const latest=await readStored(db,room.model.code);if(!latest||!latest.model.players.some(p=>p.id===member.id)||!latest.model.players.some(p=>p.id===msg.to))return;
-  const now=Date.now();await db.prepare('INSERT INTO mv_room_signals(code,sender,target,payload,created_at) VALUES(?,?,?,?,?)').bind(room.model.code,member.id,msg.to,serialized,now).run();
-  await db.prepare('DELETE FROM mv_room_signals WHERE created_at<?').bind(now-120_000).run();return;
+  if(!room.model.players.some(p=>p.id===msg.to))return;
+  const target=[...room.members].find(peer=>!peer.closed&&peer.id===msg.to);
+  if(target)send(target,{type:'rtc-signal',from:member.id,payload});return;
  }
  if(type==='pulse'){
    const now=Date.now();if(member.pulsePending){member.queuedPulse=msg;return;}if(now-member.lastSyncAt<45)return;member.lastSyncAt=now;member.pulsePending=true;
@@ -283,7 +327,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database,ctx
    const phase=cached.model.phase;
    const lifecycle=['preparing','syncing','arming'].includes(phase);
    const startDue=phase==='countdown'&&!!cached.model.startAt&&now>=cached.model.startAt;
-   const hostSimulation=cached.model.host===member.id&&(phase==='race'||startDue);
+   const hostSimulation=cached.model.host===member.id&&startDue;
    const liveMembers=[...room.members].filter(peer=>!peer.closed);
    const allPlayersLocal=liveMembers.length===cached.model.players.length&&cached.model.players.every(player=>liveMembers.some(peer=>peer.id===player.id));
    const shouldAdvance=lifecycle||startDue||hostSimulation;
@@ -335,7 +379,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database,ctx
      // Guest snapshots may be behind host state in another Worker isolate.
      data=cached;if(now-member.lastRoomReadAt>=DISTRIBUTED_ROOM_POLL_MS){member.lastRoomReadAt=now;const roomReadStartedAt=performance.now();data=await readSnapshotStored(member,db,cached.model.code,now,stageMs);stageMs.roomRead=performance.now()-roomReadStartedAt;}
    }
-   if(data){room.data=data;room.model=data.model;const serverNow=Date.now();if(hostSimulation&&allPlayersLocal){for(const peer of room.members)send(peer,{type:'room',room:data.model,serverNow,serverWorkMs:peer===member&&typeof msg.echo==='number'?performance.now()-workStartedAt:undefined,serverStagesMs:peer===member&&typeof msg.echo==='number'?stageMs:undefined,echo:peer.lastPulseEcho});}else send(member,{type:'room',room:data.model,serverNow,serverWorkMs:typeof msg.echo==='number'?performance.now()-workStartedAt:undefined,serverStagesMs:typeof msg.echo==='number'?stageMs:undefined,echo:typeof msg.echo==='number'&&Number.isFinite(msg.echo)?msg.echo:undefined});const polls:Promise<void>[]=[];if(now-member.lastEventPollAt>=2500){member.lastEventPollAt=now;polls.push(deliverEvents(member,db,room.model.code));}if(now-member.lastSignalPollAt>=1500){member.lastSignalPollAt=now;polls.push(deliverSignals(member,db,room.model.code));}await Promise.all(polls);}
+   if(data){room.data=data;room.model=data.model;const serverNow=Date.now();if(hostSimulation&&allPlayersLocal){for(const peer of room.members)send(peer,{type:'room',room:data.model,serverNow,serverWorkMs:peer===member&&typeof msg.echo==='number'?performance.now()-workStartedAt:undefined,serverStagesMs:peer===member&&typeof msg.echo==='number'?stageMs:undefined,echo:peer.lastPulseEcho});}else send(member,{type:'room',room:data.model,serverNow,serverWorkMs:typeof msg.echo==='number'?performance.now()-workStartedAt:undefined,serverStagesMs:typeof msg.echo==='number'?stageMs:undefined,echo:typeof msg.echo==='number'&&Number.isFinite(msg.echo)?msg.echo:undefined});}
   }finally{
    member.pulsePending=false;
    const queued=member.queuedPulse;member.queuedPulse=undefined;
@@ -356,7 +400,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database,ctx
   const data=await mutate(db,room.model.code,d=>{if(d.model.host!==member.id||d.model.players.length<2||!['lobby','results'].includes(d.model.phase))return false;const now=Date.now();d.model.track=ballot(d.model.players.map(p=>p.vote!),[...tracks.keys()]);d.model.day=ballot(d.model.players.map(p=>!!p.day),[false,true]);d.model.reactions={};d.model.seed=1+Math.floor(Math.random()*1e8);d.model.wet=Math.random()<.35;d.model.start=d.model.tick;d.model.startAt=undefined;d.model.phase='preparing';d.model.prepareDeadlineAt=now+PREPARE_TIMEOUT_MS;d.lastTickAt=now;d.ended=-1;for(const p of d.model.players){Object.assign(p,{state:spawn(p.slot),ack:0,ready:false,synced:false,displayReady:false});d.inputs[p.id]={seq:0,input:neutral,at:now};}});if(data){await db.prepare('DELETE FROM mv_room_input_frames WHERE code=?').bind(room.model.code).run();liveInputFrames.delete(room.model.code);room.model=data.model;room.data=data;sendRoom(room);}return;
  }
  if(type==='chat'||type==='emote'){
-  const now=Date.now();if(now-member.messageAt<700)return;const text=clean(msg.text,140);if(!text||(type==='emote'&&!emotes.has(text)))return;member.messageAt=now;await db.prepare('INSERT INTO mv_room_events(code,name,text,emote,created_at) VALUES(?,?,?,?,?)').bind(room.model.code,player.name,text,Number(type==='emote'),now).run();return;
+  const now=Date.now();if(now-member.messageAt<700)return;const text=clean(msg.text,140);if(!text||(type==='emote'&&!emotes.has(text)))return;member.messageAt=now;for(const peer of room.members)if(!peer.closed)send(peer,{type:'chat',name:player.name,text,emote:type==='emote'});return;
  }
 }
 function advance(data:Stored,now:number,framesByPlayer:Record<string,InputFrame[]>,isHost:boolean){
