@@ -4,6 +4,7 @@ import { catchUpTicks, inputAtTime, inputIsFreshAt, mergeInputFrames, type Input
 import { ARM_TIMEOUT_MS, PREPARE_TIMEOUT_MS, RACE_START_LEAD_MS, SYNC_TIMEOUT_MS, scheduleRaceStartAt } from '../shared/race-clock.js';
 import { tracks } from '../shared/tracks.js';
 import {decodeInput,encodeRaceSnapshot,type WireInput} from '../shared/online-wire.js';
+import {accountApi,type AccountStore} from '../shared/account-api.js';
 
 type Socket=WebSocket&{accept():void};
 type StoredInput={seq:number;input:Input;at:number};
@@ -19,7 +20,17 @@ interface DurableObjectId {}
 interface DurableObjectStub {fetch(request:Request):Promise<Response>}
 interface DurableObjectNamespace {idFromName(name:string):DurableObjectId;get(id:DurableObjectId):DurableObjectStub}
 interface DurableObjectState extends ExecutionContext {acceptWebSocket?(socket:WebSocket):void;getWebSockets?():WebSocket[]}
-type Env={DB:D1Database;ROOM_HUB?:DurableObjectNamespace;TURN_KEY_ID?:string;TURN_KEY_API_TOKEN?:string};
+type Env={DB:D1Database;ROOM_HUB?:DurableObjectNamespace;TURN_KEY_ID?:string;TURN_KEY_API_TOKEN?:string;GOOGLE_CLIENT_ID?:string;ACCOUNT_ORIGINS?:string};
+const accountStores=new WeakMap<D1Database,AccountStore>();
+function accountStore(db:D1Database):AccountStore{
+  let store=accountStores.get(db);
+  if(!store){
+    store={first:async<T>(sql:string,...values:(string|number)[])=>db.prepare(sql).bind(...values).first<T>(),
+      run:async(sql,...values)=>{await db.prepare(sql).bind(...values).run();}};
+    accountStores.set(db,store);
+  }
+  return store;
+}
 const localRooms=new Map<string,Room>();
 // Cross-isolate rooms use D1 as their shared transport. Keep this cadence
 // close to the pulse throttle so WebSocket fallback does not render only a
@@ -36,6 +47,10 @@ const allowedOrigins=new Set(['https://ztmx7kbmg6-crypto.github.io']);
 
 export default {async fetch(request:Request,env:Env,ctx?:ExecutionContext):Promise<Response>{
   const url=new URL(request.url);
+  if(url.pathname.startsWith('/auth/')){
+    const origins=new Set([...allowedOrigins,...(env.ACCOUNT_ORIGINS??'').split(',').map(s=>s.trim()).filter(Boolean)]);
+    return accountApi(request,{clientId:env.GOOGLE_CLIENT_ID,origins,store:accountStore(env.DB),ip:request.headers.get('CF-Connecting-IP')??'unknown'});
+  }
   if(url.pathname==='/race'){
     if(!env.ROOM_HUB)return new Response('Room hub is not configured',{status:503});
     const id=env.ROOM_HUB.idFromName('midnight-viaduct-global-room-hub');

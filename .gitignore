@@ -5,3 +5,6 @@ test-results/
 .cache/
 .DS_Store
 .wrangler/
+.data/
+.dev.vars*
+!.dev.vars.example

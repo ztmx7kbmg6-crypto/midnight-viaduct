@@ -2,6 +2,8 @@ import {traffic,hitTraffic,expireTraffic} from '../shared/traffic.js';
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
+import {Readable} from 'node:stream';
+import {accountApi,type AccountStore} from '../shared/account-api.js';
 import { resolve, extname, sep } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
@@ -20,10 +22,34 @@ const production = process.env.NODE_ENV === 'production';
 const root = resolve('dist/web');
 const media:Record<string,string> = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.svg':'image/svg+xml','.jpg':'image/jpeg','.png':'image/png','.webp':'image/webp','.woff2':'font/woff2','.glb':'model/gltf-binary','.wasm':'application/wasm'};
 const vite = production ? undefined : await (await import('vite')).createServer({server:{middlewareMode:true,hmr:{port:Number(process.env.HMR_PORT??24678)}},appType:'spa'});
+let localAccountStore:AccountStore|undefined;
 const server = createServer((req,res) => {
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','same-origin');
   res.setHeader('X-Frame-Options','DENY');
+  if(req.url?.startsWith('/auth/')){
+    void (async()=>{
+      const host=req.headers.host??'localhost';
+      // Browsers omit Origin on same-origin GET requests.
+      const origin=req.headers.origin??(req.method==='GET'&&req.headers['sec-fetch-site']==='same-origin'?'http://'+host:undefined);
+      if(process.env.GOOGLE_CLIENT_ID&&!localAccountStore){
+        const {createLocalAccountStore}=await import('./account-store.js');
+        localAccountStore??=createLocalAccountStore();
+      }
+      const store=localAccountStore??{first:async()=>null,run:async()=>{throw new Error('Account store unavailable');}};
+      const headers=new Headers();
+      for(const [key,value] of Object.entries(req.headers))if(value!==undefined)headers.set(key,Array.isArray(value)?value.join(','):value);
+      if(origin&&!headers.has('Origin'))headers.set('Origin',origin);
+      const method=req.method??'GET';
+      const init:RequestInit&{duplex?:'half'}={method,headers};
+      if(method!=='GET'&&method!=='HEAD'){init.body=Readable.toWeb(req) as ReadableStream;init.duplex='half';}
+      const request=new Request('http://'+host+req.url,init);
+      const origins=new Set(origin&&originAllowed(origin,host)?[origin]:[]);
+      const result=await accountApi(request,{clientId:process.env.GOOGLE_CLIENT_ID,origins,store,ip:req.socket.remoteAddress??'unknown'});
+      res.writeHead(result.status,Object.fromEntries(result.headers));res.end(Buffer.from(await result.arrayBuffer()));
+    })().catch(()=>{if(!res.headersSent)res.writeHead(503);res.end();});
+    return;
+  }
   if (req.url === '/health') {
     res.setHeader('Content-Type','application/json');
     res.end(JSON.stringify({ok:true,rooms:rooms.size}));

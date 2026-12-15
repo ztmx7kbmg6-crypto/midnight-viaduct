@@ -3,6 +3,7 @@ main = "src/worker/index.ts"
 compatibility_date = "2026-12-14"
 workers_dev = true
 preview_urls = false
+keep_vars = true
 
 [[durable_objects.bindings]]
 name = "ROOM_HUB"

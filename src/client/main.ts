@@ -7,6 +7,8 @@ import { STEP, cars, clamp, finishDistance, spawn, steeringInput, stepButtonStee
 import { ARM_TIMEOUT_MS, PREPARE_TIMEOUT_MS, SOLO_START_LEAD_MS, SYNC_TIMEOUT_MS, countdownLabel, epochToPerformanceStart, scheduleRaceStartAt } from '../shared/race-clock.js';
 import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,PEER_POSE_SEND_INTERVAL_MS,peerRetryDelayMs,PeerPoseBuffer,REMOTE_PREDICTION_LIMIT_SECONDS,RemoteRenderContinuity,RemoteSnapshotBuffer,RttWindow,shouldUsePeerPose} from './netcode.js';
 import {stepRemoteMotion} from './remote-motion.js';
+import {setupAccount} from './account.js';
+import type {AccountSettings} from '../shared/account.js';
 
 type RemoteRenderDiagnostic={frames:number;activeFrames:number;stalledFrames:number;nearZeroMovementFrames:number;nearZeroWhileLatestAdvancing:number;nearZeroRun:number;nearZeroRunMax:number;transitionFrames:number;transitionNearZeroFrames:number;impactFrames:number;stalledWithImpact:number;reverseFrames:number;forwardMeters:number;sourceTravelMeters:number;sourceStationaryPackets:number;sourceSpeedTotal:number;sourceSpeedSamples:number;lastSourceS:number|null;lastSourceOffset:number|null;lastLatestPeerS:number|null;lastLatestPeerOffset:number|null;lastRawPeerS:number|null;lastRawPeerOffset:number|null;lastSampleTargetTick:number|null;maxGapMs:number;peerFrames:number;websocketFrames:number;lastAt:number;lastS:number;lastOffset:number;gaps:number[];sourceStepMeters:number[];sourceTickDeltas:number[];peerLagMeters:number[];peerStepMeters:number[];rawPeerStepMeters:number[];sampleTargetDeltas:number[];sampleGapTicks:number[];sampleInterpolationFractions:number[];sampleModes:Record<string,number>;sampleFreezeTrace:Array<Record<string,number|string>>;websocketBufferTicks:number[];peerBufferTicks:number[];peerFallbacks:Record<string,number>;posePackets:number;duplicatePoseTicks:number;outOfOrderPoseTicks:number;newestPoseTick:number|null;poseAges:number[]};
 declare global {interface Window {__raceNetDiagnostics?:Record<string,RemoteRenderDiagnostic>}}
@@ -283,6 +285,7 @@ function setTrack(next:Track) {
 
 function setCar(next:number) {
   car=next;
+  try{localStorage.setItem('mv-car',cars[car].id);}catch{}
   for(const btn of document.querySelectorAll<HTMLButtonElement>('.car-choice')) btn.setAttribute('aria-pressed',String(Number(btn.dataset.car)===car));
   el('car-spec').textContent=cars[car].type+'   /   '+Math.round(cars[car].top*3.6)+' KM/H';
   selection();
@@ -331,7 +334,9 @@ day.onchange=()=>{
   el('scene-meta').querySelector('b')!.textContent=day.value==='day'?'14:00 JST':'00:42 JST';
 };
 courseVote.onchange=timeVote.onchange=()=>send({type:'vote',track:courseVote.value,day:timeVote.value==='day'});
-applyTransmission();applySteeringMode();setTrack(track);setCar(3);
+let initialCar=3;
+try{const saved=cars.findIndex(c=>c.id===localStorage.getItem('mv-car'));if(saved>=0)initialCar=saved;}catch{}
+applyTransmission();applySteeringMode();setTrack(track);setCar(initialCar);
 function setMode(next:typeof mode) {
   mode=next; const driving=mode!=='menu';
   if(next!=='solo'&&soloWorker){soloWorker.terminate();soloWorker=undefined;}
@@ -378,13 +383,30 @@ el('again').onclick=()=>{
 };
 const quality=el<HTMLSelectElement>('quality');
 const requestedQuality=new URLSearchParams(location.search).get('quality');
+let savedQuality='';
+try{savedQuality=localStorage.getItem('mv-quality')??'';}catch{}
 quality.value=requestedQuality==='low'?'performance':
   requestedQuality&&['ultra','high','performance','minimum'].includes(requestedQuality)?requestedQuality:
+  ['ultra','high','performance','minimum'].includes(savedQuality)?savedQuality:
   matchMedia('(pointer:coarse)').matches?'performance':'high';
 quality.onchange=()=>{
+  try{localStorage.setItem('mv-quality',quality.value);}catch{}
   renderer?.setQuality(quality.value);
   garagePreview?.setCompact(compactVehicleQuality());
 };
+setupAccount(()=>{
+  return {driver:nickname.value.trim(),car:cars[car].id,transmission:transmission.value as AccountSettings['transmission'],
+    steering:steeringMode.value as AccountSettings['steering'],sensitivity:Math.round(sensitivity()*100),
+    quality:quality.value as AccountSettings['quality'],garage:{}};
+},settings=>{
+  nickname.value=settings.driver;nickname.dispatchEvent(new Event('input'));
+  const index=cars.findIndex(c=>c.id===settings.car);if(index>=0)setCar(index);
+  transmission.value=settings.transmission;transmission.dispatchEvent(new Event('change'));
+  steeringMode.value=settings.steering;steeringMode.dispatchEvent(new Event('change'));
+  steeringSensitivity.value=String(settings.sensitivity);steeringSensitivity.dispatchEvent(new Event('input'));
+  quality.value=settings.quality;quality.dispatchEvent(new Event('change'));
+  selection();
+});
 function setSoundButton(enabled:boolean){
   el('sound').setAttribute('aria-pressed',String(enabled));
   el('sound').querySelector('span')!.textContent='サウンド '+(enabled?'ON':'OFF');

@@ -14,6 +14,7 @@
       <a class="wordmark" href="%BASE_URL%" aria-label="Midnight Viaduct ホーム"><b class="mark">//</b><span>MIDNIGHT<b>VIADUCT</b></span></a>
       <nav aria-label="プレイモード"><button id="solo-tab" class="active">シングル</button><button id="online-tab">オンライン</button></nav>
       <select id="quality" aria-label="描画品質"><option value="ultra">ULTRA (GT7モード)</option><option value="high">HIGH</option><option value="performance">PERFORMANCE</option><option value="minimum">MINIMUM · 最低画質</option></select>
+      <button id="account-open" class="account-button" aria-haspopup="dialog">アカウント</button>
       <button id="sound"  class="sound" aria-pressed="true">♪ <span>サウンド ON</span></button>
     </header>
     <div id="stage">
@@ -73,6 +74,18 @@
     </div>
   </dialog>
   <dialog id="info-dialog" class="panel"><div class="panel-heading"><h2 id="info-title"></h2><form method="dialog"><button class="icon" aria-label="閉じる">×</button></form></div><div id="info-body"></div></dialog>
+  <dialog id="account-dialog" class="panel" aria-labelledby="account-title">
+    <div class="panel-heading"><div><p class="eyebrow">PLAYER ACCOUNT</p><h2 id="account-title">アカウント</h2></div><button id="account-close" class="icon" aria-label="閉じる">×</button></div>
+    <p id="account-status" role="status" aria-live="polite">接続を確認しています。</p>
+    <div id="google-button"></div>
+    <div id="account-actions" class="room-actions" hidden>
+      <button id="account-save" class="primary">現在の設定を保存</button>
+      <button id="account-load" class="secondary">保存した設定を読み込む</button>
+      <button id="account-logout" class="secondary">ログアウト</button>
+      <button id="account-delete" class="secondary">アカウントと保存データを削除</button>
+    </div>
+    <details class="account-privacy"><summary>保存する情報とプライバシー</summary><p>Google の識別子と表示名、ログイン用の有効期限付きセッションをサーバーで管理します。設定の保存操作でドライバー名、車、変速、操舵、画質を保存します。設定を読み込むと端末の現在の設定が置き換わります。ログアウトしても保存済み設定は残ります。</p><a href="%BASE_URL%privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a></details>
+  </dialog>
   <dialog id="results-dialog" class="panel"><p class="eyebrow">RACE RESULTS</p><h2>リザルト</h2><ol id="results"></ol><div class="room-actions"><button class="primary" id="again">もう一度</button><button class="secondary" id="results-exit">メニューへ</button></div></dialog>
   <script type="module" src="/src/client/main.ts"></script>
 </body>

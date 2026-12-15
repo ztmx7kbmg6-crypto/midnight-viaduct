@@ -36,12 +36,14 @@
     "test:worker-five-client": "node --import tsx scripts/worker-five-client-check.mjs",
     "test:worker-disconnect": "node scripts/worker-disconnect-check.mjs",
     "test:webrtc": "node scripts/webrtc-check.mjs",
-    "test:online-forward": "node scripts/online-forward-check.mjs"
+    "test:online-forward": "node scripts/online-forward-check.mjs",
+    "test:account-browser": "node scripts/account-browser-check.mjs"
   },
   "engines": {
     "node": ">=22.12.0"
   },
   "dependencies": {
+    "jose": "^6.3.1",
     "three": "^0.187.0",
     "ws": "^8.23.2"
   },
