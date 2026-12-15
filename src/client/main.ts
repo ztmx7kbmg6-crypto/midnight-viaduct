@@ -1027,7 +1027,6 @@ function drawHud(drivers:Driver[],local:Driver,tick:number) {
     ink.arc(x,y,d.id===local.id?4.4:3,0,Math.PI*2);ink.fill();
   }
 }
-let lastPreparationDraw=0;
 const menuDriver:Driver={id:'showroom',name:'YOU',car:0,slot:0,ack:0,state:spawn()};
 function renderFrame(now:number) {
   requestAnimationFrame(renderFrame);
@@ -1053,9 +1052,6 @@ function renderFrame(now:number) {
   audio.update(local.state,mode!=='menu',effectiveCar(local.car,local.build));
   const roadUsers=mode==='menu'?drivers:drivers.concat(traffic(track,seed,tick,local.state.s,265,reactions));
   const preparing=mode==='online'&&!!room&&['preparing','syncing','arming'].includes(room.phase);
-  if(mode!=='menu'&&(!preparing||now-lastPreparationDraw>=150)){
-    if(preparing)lastPreparationDraw=now;
-    renderer?.draw(roadUsers,local,false,now,dt);
-  }
+  if(mode!=='menu'&&!preparing)renderer?.draw(roadUsers,local,false,now,dt);
 }
 requestAnimationFrame(renderFrame);
