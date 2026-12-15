@@ -1,3 +1,4 @@
+import {launchSetup} from './wizard-test-helpers.mjs';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 
@@ -90,7 +91,7 @@ async function instrument(page){
 }
 async function setup(page,name){
   await page.goto(url,{waitUntil:'domcontentloaded',timeout:45000});
-  await page.locator('#online-tab').click();await page.locator('#setup-launch').click();
+  await launchSetup(page,true);
   if(Number(process.env.TEST_RAF_THROTTLE_MS??0)>=70)await page.locator('#quality').selectOption('minimum');
   await page.locator('#driver').fill(name);
 }

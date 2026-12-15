@@ -1,3 +1,4 @@
+import {openCar,openCourse} from './wizard-test-helpers.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
@@ -19,18 +20,18 @@ try{
   const cars=page.locator('.car-choice');
   assert.equal(await courses.count(),20);
   assert.equal(await cars.count(),28);
+  await openCar(page);
   for(let i=0;i<28;i++){
-    const course=courses.nth(i%20);
-    await course.click();
-    await page.locator(`input[name="day"][value="${i%2?'day':'night'}"]`).check();
     await page.selectOption('#quality',['minimum','performance','high','ultra'][i%4]);
-    await cars.nth(i).click();
-    await page.evaluate(()=>window.scrollTo(0,0));
-    await page.waitForTimeout(550);
+    await cars.nth(i).click();await page.waitForTimeout(550);
     assert.equal(await cars.nth(i).getAttribute('aria-pressed'),'true');
-    assert.equal(await course.getAttribute('aria-pressed'),'true');
     assert.deepEqual(errors,[]);
     if(output)await page.screenshot({path:output+'/'+i+'.jpg'});
+  }
+  await openCourse(page);
+  for(let i=0;i<20;i++){
+    await courses.nth(i).click();
+    assert.equal(await courses.nth(i).getAttribute('aria-pressed'),'true');
   }
   assert.equal(models.size,25);
   assert.deepEqual(errors,[]);

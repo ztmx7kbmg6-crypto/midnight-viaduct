@@ -1,3 +1,4 @@
+import {openCar,openCourse,launchSetup} from './wizard-test-helpers.mjs';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 
@@ -43,10 +44,10 @@ async function createPage(name){
   page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
   page.on('response',response=>{if(response.status()>=400)errors.push(`${response.status()} ${response.url()}`);});
   await page.goto(endpoint,{waitUntil:'domcontentloaded',timeout:45000});
-  await page.locator('#online-tab').click();
+  await openCar(page,true);
   await page.locator('[data-car="5"]').click();
-  await page.locator('.route[data-id="b"]').click();
-  await page.locator('#setup-launch').click();
+  await openCourse(page,true);await page.locator('.route[data-id="b"]').click();
+  await launchSetup(page,true);
   await page.locator('#quality').selectOption('minimum');
   await page.locator('#driver').fill(name);
   return {page,errors};

@@ -135,7 +135,7 @@ PLATEAUの1コースだけ更新する場合は `npm run plateau -- c1`、`npm r
 
 ### 公開デモ
 
-GitHub Pages にシングルプレイ版を公開します。`main` への push 後、Actions の「Deploy to GitHub Pages」が完了すると以下でアクセスできます。Pages はNode.js/WebSocketサーバーを実行しないため、公開デモではオンラインロビーを無効にしています。28車種・20レイアウトのシングルプレイとAI対戦は利用できます。
+GitHub Pages にゲーム画面を公開します。`main` への push 後、Actions の「Deploy to GitHub Pages」が完了すると以下でアクセスできます。オンライン対戦は別途 Cloudflare Worker に接続します。28車種・20レイアウトの個人プレイとオンライン対戦を利用できます。
 
 **公開デモ:** https://ztmx7kbmg6-crypto.github.io/midnight-viaduct/
 
@@ -261,3 +261,16 @@ TEST_URL=http://127.0.0.1:5194 npm run test:rematch
 `node --import tsx scripts/pace.mjs` で一般車ありのAI4台を全20コースの両天候で走らせます。先頭が15分以内にゴールすることを検証します。起動中の本番サーバーを TEST_URL に指定し、`node scripts/driving-check.mjs` で昼夜と路面状態、`node --import tsx scripts/rematch.mjs` で5人の完走判定と同一接続の再戦を確認します。後者は実時間で数分かかります。
 
 追加したCC0素材は [Overcast Soil Pure Sky](https://polyhaven.com/a/overcast_soil_puresky)、[Japanese Cedar Bark](https://polyhaven.com/a/japanese_cedar_bark)、[Forest Ground 04](https://polyhaven.com/a/forest_ground_04)、[Forest Leaves 02](https://polyhaven.com/a/forest_leaves_02) です。都市建物には [Concrete Wall 004](https://polyhaven.com/a/concrete_wall_004) の色・法線・粗さテクスチャを投影します。
+
+
+## マイカーとフレンド
+
+タイトル画面から個人・オンラインを選び、車両、操作設定、コース、時間帯の順に進みます。操作設定ではデフォルトとアカウントの保存内容を切り替えられます。テストコースでは走行中に感度を調整し、「保存」でアカウントに反映します。
+
+Google ログイン後、「マイカー」からベース車を購入し、名前と塗装を変更できます。エンジン、軽量化、タイヤ、エアロは各3段階です。強化は走行性能に反映され、エアロ装着車にはリアウイングを表示します。スキャン車の塗装は元のテクスチャにも影響されます。
+
+初期残高は50,000 CRです。個人戦とオンライン戦の結果に応じて賞金を付与します。オンラインの賞金はサーバーが順位から計算します。個人戦は経過時間を確認した上でクライアントが報告した順位を使用します。未ログイン時の賞金は端末内のみに保存されます。
+
+フレンド画面で数字6桁のコードを交換し、申請を承認します。ルーム内の「フレンドを招待」からオンラインの相手に招待を送れます。相手は参加か拒否を選択できます。ルームコードも数字6桁です。Google ログイン自体は Google Identity Services を使用します。
+
+`npm run test:career-browser` はビルド後、ローカルの2アカウントで車両強化、感度保存、フレンド、招待と入室を検証します。Chrome の実行ファイルは `CHROME_PATH` で指定できます。

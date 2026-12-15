@@ -1,3 +1,4 @@
+import {effectiveCar} from '../shared/career.js';
 import {hitTraffic,traffic} from '../shared/traffic.js';
 import {cars,clamp,simulate,type Input,type RoomState,type Reactions,type State} from '../shared/physics.js';
 import {tracks,type Track} from '../shared/tracks.js';
@@ -58,7 +59,7 @@ function installRoom(next:RoomState,id:string,startAtPerf?:number){
   const predictedState=state;
   if(track&&predictedState&&next.phase==='race'&&!continueLocalCountdownRace)for(const frame of pending){
     const step=next.tick-next.start+frame.seq-selfPlayer.ack;
-    simulate(predictedState,frame.input,track,cars[selfPlayer.car],step+1,wet);
+    simulate(predictedState,frame.input,track,effectiveCar(selfPlayer.car,selfPlayer.build),step+1,wet);
     hitTraffic(predictedState,traffic(track,seed,step,predictedState.s,8,reactions),track,reactions,step);
   }
   if(!newRace&&wasRacing&&next.phase==='race'&&previousState&&state&&!continueLocalCountdownRace)visualCorrection.reconcile(previousState,state,performance.now());
@@ -124,7 +125,7 @@ function step(now:number){
     input={...input,gearUp:false,gearDown:false};
     pending.push(frame);if(pending.length>180)pending.splice(0,pending.length-120);
     const tick=room.tick-room.start+pending.length;
-    simulate(state,frame.input,track,cars[selfPlayer.car],tick+1,wet);
+    simulate(state,frame.input,track,effectiveCar(selfPlayer.car,selfPlayer.build),tick+1,wet);
     hitTraffic(state,traffic(track,seed,tick,state.s,8,reactions),track,reactions,tick);
     const stepAt=now-Math.max(0,accumulator-1/60)*1000;
     if(predictPeerContacts(room.players,playerId,state,peerStates,stepAt,track)&&stepAt-lastPeerContactReport>=100){

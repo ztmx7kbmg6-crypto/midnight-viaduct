@@ -1,3 +1,4 @@
+import {launchSetup} from './wizard-test-helpers.mjs';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 
@@ -24,8 +25,7 @@ function observeCountdown(page){
 }
 async function selectOnline(page,name){
   await page.goto(url+'/?quality=minimum',{waitUntil:'networkidle'});
-  await page.locator('#online-tab').click();
-  await page.locator('#setup-launch').click();
+  await launchSetup(page,true);
   await page.locator('#room-dialog').waitFor({state:'visible',timeout:15000});
   await page.locator('#driver').fill(name);
 }

@@ -1,11 +1,13 @@
+import {numericCode,getCareer,awardCareer} from '../shared/career-api.js';
+import {effectiveCar,raceReward,type MyCar} from '../shared/career.js';
 import {traffic,hitTraffic,expireTraffic} from '../shared/traffic.js';
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import {Readable} from 'node:stream';
-import {accountApi,type AccountStore} from '../shared/account-api.js';
+import {accountApi,resolveAccountSession,type AccountStore} from '../shared/account-api.js';
 import { resolve, extname, sep } from 'node:path';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { WebSocket, WebSocketServer } from 'ws';
 import { ballot,finishFrame,resolveContacts,cars, clamp, neutral, simulate, spawn, type Driver, type Input, type RoomState } from '../shared/physics.js';
@@ -14,8 +16,8 @@ import { tracks } from '../shared/tracks.js';
 import { decodeInput, encodeRaceSnapshot } from '../shared/online-wire.js';
 
 interface Frame { seq:number; input:Input }
-interface Member { socket:WebSocket; id:string; room?:Room; alive:boolean; inputTime:number; messageTime:number; budget:number; budgetTime:number; pending:Frame[]; latestSeq:number; input:Input; inputEcho:number }
-interface Room { model:RoomState; members:Set<Member>; ended:number; lastClockAt:number }
+interface Member { socket:WebSocket; id:string; room?:Room; alive:boolean; inputTime:number; messageTime:number; budget:number; budgetTime:number; pending:Frame[]; latestSeq:number; input:Input; inputEcho:number;accountSub?:string }
+interface Room { model:RoomState; members:Set<Member>; ended:number; lastClockAt:number;raceId?:string;paid?:boolean }
 const rooms = new Map<string,Room>();
 const port = Number(process.env.PORT ?? 5173);
 const production = process.env.NODE_ENV === 'production';
@@ -23,6 +25,18 @@ const root = resolve('dist/web');
 const media:Record<string,string> = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.svg':'image/svg+xml','.jpg':'image/jpeg','.png':'image/png','.webp':'image/webp','.woff2':'font/woff2','.glb':'model/gltf-binary','.wasm':'application/wasm'};
 const vite = production ? undefined : await (await import('vite')).createServer({server:{middlewareMode:true,hmr:{port:Number(process.env.HMR_PORT??24678)}},appType:'spa'});
 let localAccountStore:AccountStore|undefined;
+async function getLocalAccountStore(){
+  if(!process.env.GOOGLE_CLIENT_ID)return undefined;
+  if(!localAccountStore){const {createLocalAccountStore}=await import('./account-store.js');localAccountStore??=createLocalAccountStore();}
+  return localAccountStore;
+}
+async function awardRoom(room:Room){
+  if(room.paid||!room.raceId)return;
+  const store=await getLocalAccountStore();if(!store){room.paid=true;return;}
+  const ordered=[...room.model.players].sort((a,b)=>(!!b.state.finish?1:0)-(!!a.state.finish?1:0)||b.state.s-a.state.s);
+  for(const [i,p] of ordered.entries()){const sub=[...room.members].find(m=>m.id===p.id)?.accountSub;if(sub)await awardCareer(store,sub,'online:'+room.raceId,raceReward(i+1,true));}
+  room.paid=true;
+}
 const server = createServer((req,res) => {
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','same-origin');
@@ -32,11 +46,7 @@ const server = createServer((req,res) => {
       const host=req.headers.host??'localhost';
       // Browsers omit Origin on same-origin GET requests.
       const origin=req.headers.origin??(req.method==='GET'&&req.headers['sec-fetch-site']==='same-origin'?'http://'+host:undefined);
-      if(process.env.GOOGLE_CLIENT_ID&&!localAccountStore){
-        const {createLocalAccountStore}=await import('./account-store.js');
-        localAccountStore??=createLocalAccountStore();
-      }
-      const store=localAccountStore??{first:async()=>null,run:async()=>{throw new Error('Account store unavailable');}};
+      const store=await getLocalAccountStore()??{first:async()=>null,run:async()=>{throw new Error('Account store unavailable');}};
       const headers=new Headers();
       for(const [key,value] of Object.entries(req.headers))if(value!==undefined)headers.set(key,Array.isArray(value)?value.join(','):value);
       if(origin&&!headers.has('Origin'))headers.set('Origin',origin);
@@ -45,7 +55,7 @@ const server = createServer((req,res) => {
       if(method!=='GET'&&method!=='HEAD'){init.body=Readable.toWeb(req) as ReadableStream;init.duplex='half';}
       const request=new Request('http://'+host+req.url,init);
       const origins=new Set(origin&&originAllowed(origin,host)?[origin]:[]);
-      const result=await accountApi(request,{clientId:process.env.GOOGLE_CLIENT_ID,origins,store,ip:req.socket.remoteAddress??'unknown'});
+      const result=await accountApi(request,{clientId:process.env.GOOGLE_CLIENT_ID,origins,store,ip:req.socket.remoteAddress??'unknown',canInvite:async(sub,code)=>{const room=rooms.get(code);return !!room&&['lobby','results'].includes(room.model.phase)&&[...room.members].some(m=>m.accountSub===sub);}});
       res.writeHead(result.status,Object.fromEntries(result.headers));res.end(Buffer.from(await result.arrayBuffer()));
     })().catch(()=>{if(!res.headersSent)res.writeHead(503);res.end();});
     return;
@@ -128,7 +138,7 @@ wss.on('connection',(socket:WebSocket)=>{
   socket.on('pong',()=>{ member.alive=true; });
   socket.on('error',()=>leave(member));
   socket.on('close',()=>leave(member));
-  socket.on('message',(raw,isBinary)=>{
+  socket.on('message',async(raw,isBinary)=>{
     const now=performance.now();
     member.budget=Math.min(130,member.budget+(now-member.budgetTime)*0.095);
     member.budgetTime=now;
@@ -155,17 +165,24 @@ wss.on('connection',(socket:WebSocket)=>{
     if (type==='create' || type==='join') {
       if (member.room) return fail('ルームを退出してから操作してください。');
       const c=typeof msg.car==='number' && Number.isInteger(msg.car) && cars[msg.car] ? msg.car : 0;
+      let session:{sub:string;name:string}|null=null,build:MyCar|undefined;
+      try{
+        if(msg.token){const store=await getLocalAccountStore();session=store?await resolveAccountSession(store,msg.token):null;if(!session)return fail('ログインの有効期限が切れています。再ログインしてください。');
+          if(msg.buildId){build=(await getCareer(store!,session.sub)).career.cars.find(b=>b.id===msg.buildId);if(!build||build.base!==cars[c].id)return fail('マイカーを確認できません。');}}
+        else if(msg.buildId)return fail('マイカーにはログインが必要です。');
+      }catch{return fail('アカウントを確認できません。');}
+      if(socket.readyState!==WebSocket.OPEN||member.room)return;
       let room:Room|undefined;
       if (type==='create') {
         if (rooms.size>=100) return fail('サーバーのルーム数が上限に達しました。');
         const track=typeof msg.track==='string' ? msg.track : 'c1';
         if (!tracks.has(track)) return fail('コースを選択してください。');
         let code:string;
-        do { code=randomBytes(3).toString('hex').toUpperCase(); } while (rooms.has(code));
+        do { code=numericCode(); } while (rooms.has(code));
         room={model:{code,track,host:member.id,phase:'lobby',tick:0,start:0,players:[]},members:new Set(),ended:0,lastClockAt:0};
         rooms.set(code,room);
       } else {
-        if (typeof msg.code!=='string') return fail('ルームコードを入力してください。');
+        if (typeof msg.code!=='string'||!/^\d{6}$/.test(msg.code.trim())) return fail('数字6桁のルームコードを入力してください。');
         room=rooms.get(msg.code.trim().toUpperCase());
         if (!room) return fail('ルームが見つかりません。');
         if (!['lobby','results'].includes(room.model.phase)) return fail('レースが始まっています。');
@@ -173,9 +190,9 @@ wss.on('connection',(socket:WebSocket)=>{
       }
       const used=new Set(room.model.players.map(p=>p.slot));
       const slot=[0,1,2,3,4].find(i=>!used.has(i))!;
-      room.model.players.push({id:member.id,vote:typeof msg.track==="string" && tracks.has(msg.track)?msg.track:room.model.track,day:msg.day===true,name:clean(msg.name,18)||'Driver',car:c,slot,ack:0,state:spawn(slot)});
+      room.model.players.push({id:member.id,vote:typeof msg.track==="string" && tracks.has(msg.track)?msg.track:room.model.track,day:msg.day===true,name:clean(msg.name,18)||'Driver',car:c,build,slot,ack:0,state:spawn(slot)});
       room.members.add(member);
-      member.room=room;
+      member.room=room;member.accountSub=session?.sub;
       broadcastRoom(room);
       return;
     }
@@ -249,6 +266,7 @@ wss.on('connection',(socket:WebSocket)=>{
         if (room.model.host!==member.id || !['lobby','results'].includes(room.model.phase)) return;
         room.model.track=ballot(room.model.players.map(p=>p.vote!),[...tracks.keys()]);
         room.model.day=ballot(room.model.players.map(p=>!!p.day),[false,true]);
+        room.raceId=randomUUID();room.model.raceId=room.raceId;room.paid=false;
         room.model.reactions={};
         room.model.seed=1+Math.floor(Math.random()*1e8);
         room.model.wet=Math.random()<.35;
@@ -286,7 +304,7 @@ wss.on('connection',(socket:WebSocket)=>{
 });
 function tickRooms() {
   for (const {model,members} of rooms.values()) {
-    if(model.phase==='results')continue;
+    if(model.phase==='results'){const room=rooms.get(model.code)!;if(!room.paid)void awardRoom(room).catch(error=>console.error('race payout failed',error));continue;}
     const room=rooms.get(model.code)!;
     const now=Date.now();
     if(model.phase==='preparing'||model.phase==='syncing'||model.phase==='arming'){
@@ -314,7 +332,7 @@ function tickRooms() {
         const next=member.pending.shift();
         if (next) { member.input=next.input; member.inputTime=now; p.ack=next.seq; }
         const command=now-member.inputTime<220?member.input:{...neutral,manual:member.input.manual,lights:member.input.lights};
-        simulate(p.state,command,track,cars[p.car],model.tick-model.start+1,model.wet);
+        simulate(p.state,command,track,effectiveCar(p.car,p.build),model.tick-model.start+1,model.wet);
         hitTraffic(p.state,traffic(track,model.seed!,model.tick-model.start,p.state.s,8,model.reactions),track,model.reactions,model.tick-model.start);
       }
       if (!model.players.some(p=>p.state.finish)) resolveContacts(model.players,track);

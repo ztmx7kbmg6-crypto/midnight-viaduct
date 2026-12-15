@@ -1,5 +1,6 @@
 import {createRemoteJWKSet,jwtVerify,type JWTVerifyGetKey} from 'jose';
 import {validateAccountSettings,type AccountProfile,type AccountUser} from './account.js';
+import {careerApi} from './career-api.js';
 
 export interface AccountStore {
   first<T>(sql:string,...values:(string|number)[]):Promise<T|null>;
@@ -11,6 +12,7 @@ export type AccountApiOptions={
   store:AccountStore;
   ip:string;
   verify?:(token:string,clientId:string,nonce:string)=>Promise<{sub:string;name:string}>;
+  canInvite?:(sub:string,code:string)=>Promise<boolean>;
 };
 
 const googleKeys=createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
@@ -45,6 +47,10 @@ async function hash(value:string){
 }
 const tokenPattern=/^[a-f0-9]{64}$/;
 const sessionsMs=30*24*60*60*1000;
+export async function resolveAccountSession(store:AccountStore,token:unknown){
+  if(typeof token!=='string'||!tokenPattern.test(token))return null;
+  try{return await store.first<{sub:string;name:string}>('SELECT s.sub,u.name FROM mv_auth_sessions s JOIN mv_auth_users u ON u.sub=s.sub WHERE s.hash=? AND s.expires>?',await hash(token),Date.now());}catch{return null;}
+}
 function response(body:unknown,status:number,origin?:string){
   const headers=new Headers({'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','Vary':'Origin','X-Content-Type-Options':'nosniff'});
   if(origin){headers.set('Access-Control-Allow-Origin',origin);headers.set('Access-Control-Allow-Methods','GET, POST, PUT, DELETE, OPTIONS');headers.set('Access-Control-Allow-Headers','Authorization, Content-Type');headers.set('Access-Control-Max-Age','600');}
@@ -99,12 +105,17 @@ export async function accountApi(request:Request,options:AccountApiOptions):Prom
       await store.run('INSERT INTO mv_auth_sessions(hash,sub,expires) VALUES(?,?,?)',await hash(token),identity.sub,now+sessionsMs);
       return reply({token,user:{name:identity.name},profile:await profile(store,identity.sub)});
     }
-    if(!['/auth/session','/auth/profile','/auth/account'].includes(path))return reply({error:'not_found'},404);
+    if(!['/auth/session','/auth/profile','/auth/account'].includes(path)&&!path.startsWith('/auth/career'))return reply({error:'not_found'},404);
     const bearer=request.headers.get('Authorization')?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
     if(!bearer)return reply({error:'unauthorized'},401);
     const digest=await hash(bearer);
     const session=await store.first<{sub:string;name:string}>('SELECT s.sub,u.name FROM mv_auth_sessions s JOIN mv_auth_users u ON u.sub=s.sub WHERE s.hash=? AND s.expires>?',digest,now);
     if(!session)return reply({error:'unauthorized'},401);
+    if(path.startsWith('/auth/career')){
+      const body=request.method==='POST'?await readBody(request):null;
+      const result=await careerApi(request,store,session.sub,body,options.canInvite);
+      return reply(result.body,result.status);
+    }
     const user:AccountUser={name:session.name};
     if(path==='/auth/session'&&request.method==='GET')return reply({user,profile:await profile(store,session.sub)});
     if(path==='/auth/session'&&request.method==='DELETE'){

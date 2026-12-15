@@ -53,16 +53,38 @@
     </section>
     <footer id="footer"><span>MIDNIGHT VIADUCT</span><button id="credits">クレジット</button></footer>
   </main>
+  <section id="setup-wizard" aria-label="レース準備">
+    <div class="wizard-bar"><span class="wizard-brand">MV <b>/</b> NIGHT RACING</span><div id="wizard-tools"><span id="wallet-display" aria-live="polite"></span><button id="career-open" class="secondary">マイカー</button><button id="social-open" class="secondary">フレンド</button></div></div>
+    <div class="wizard-content">
+      <section data-wizard="title" class="wizard-page title-page"><button id="title-enter" class="title-enter"><span class="eyebrow">JAPAN STREET RACING</span><strong>NIGHT<br><em>RACING</em></strong><small>画面をクリックしてください　↗</small></button></section>
+      <section data-wizard="mode" class="wizard-page" hidden><p class="eyebrow">01 / PLAY MODE</p><h2>プレイモード</h2><div class="wizard-choices"><button id="wizard-solo" class="wizard-option">個人プレイ <small>SINGLE PLAYER</small></button><button id="wizard-online" class="wizard-option">オンラインプレイ <small>ONLINE RACE</small></button></div></section>
+      <section data-wizard="car" class="wizard-page" hidden><p class="eyebrow">02 / MACHINE</p><h2>車両を選択</h2><div id="wizard-car-preview"></div><div class="wizard-strip"><button id="car-prev" class="secondary" aria-label="前の車">◀</button><div id="wizard-car-list"></div><button id="car-next" class="secondary" aria-label="次の車">▶</button></div><button id="wizard-mycar" class="secondary">マイカーから選ぶ / 作成</button></section>
+      <section data-wizard="handling" class="wizard-page" hidden><p class="eyebrow">03 / CONTROL</p><h2>操作設定</h2><div class="wizard-choices"><button id="control-default" class="secondary">デフォルト</button><button id="control-saved" class="secondary">保存された内容</button></div><div id="wizard-handling"></div><button id="test-drive" class="secondary">テストコースで調整</button></section>
+      <section data-wizard="course" class="wizard-page" hidden><p class="eyebrow">04 / COURSE</p><h2>コースを選択</h2><div id="course-preview"><svg viewBox="0 0 98 78" aria-label="コース形状"><path id="course-preview-path"/></svg><strong id="course-preview-name"></strong></div><div id="wizard-routes"></div></section>
+      <section data-wizard="time" class="wizard-page" hidden><p class="eyebrow">05 / TIME</p><h2>時間帯を選択</h2><div id="wizard-time"></div><p class="muted">天候はレースごとにランダムで決まります。</p></section>
+    </div>
+    <div id="wizard-footer"><button id="wizard-back" class="secondary">← 戻る</button><span id="wizard-progress"></span><button id="wizard-next" class="primary">次へ →</button></div>
+  </section>
+  <div id="test-tune" hidden><b>操舵感度 <span id="test-value">100%</span></b><button id="test-minus">−</button><button id="test-plus">＋</button><button id="test-save">保存</button><button id="test-exit">終了</button><span id="test-status" role="status"></span></div>
+  <dialog id="career-dialog" class="panel career-panel"><div class="panel-heading"><div><p class="eyebrow">PLAYER GARAGE</p><h2>マイカー</h2></div><button id="career-close" class="icon" aria-label="閉じる">×</button></div>
+    <p id="career-balance"></p><div id="my-cars" class="room-actions"></div><button id="garage-new" class="secondary">＋ 新規作成</button><button id="garage-select-edit" class="secondary">選択中の車を編集</button>
+    <h3 id="garage-editor-title">マイカーを作成</h3><label>ベース車両<select id="garage-base"></select></label><label>マイカー名<input id="garage-name" maxlength="18" placeholder="車の名前"></label><label>ボディカラー<input id="garage-paint" type="color" value="#ff2711"></label>
+    <div class="room-actions"><button id="garage-create" class="primary">購入・作成</button><button id="garage-edit" class="primary" hidden>変更を保存</button></div><div id="garage-upgrades" class="room-actions"></div><p id="career-status" role="status"></p>
+  </dialog>
+  <dialog id="social-dialog" class="panel"><div class="panel-heading"><div><p class="eyebrow">FRIENDS</p><h2>フレンド</h2></div><button id="social-close" class="icon" aria-label="閉じる">×</button></div>
+    <p>あなたのコード <strong id="friend-code">—</strong></p><div class="room-actions"><label>数字6桁のコード<input id="friend-input" inputmode="numeric" pattern="[0-9]{6}" maxlength="6"></label><button id="friend-add" class="primary">申請</button></div><div id="friend-list"></div><div id="social-invites"></div><p id="social-status" role="status"></p>
+  </dialog>
+  <dialog id="invite-dialog" class="panel"><p class="eyebrow">RACE INVITATION</p><h2>対戦への招待</h2><p id="invite-text"></p><div class="room-actions"><button id="invite-accept" class="primary">参加</button><button id="invite-reject" class="secondary">拒否</button></div></dialog>
   <dialog id="room-dialog" class="panel">
     <div class="panel-heading"><div><p class="eyebrow">MULTIPLAYER</p><h2>オンライン対戦</h2></div><button class="icon" id="close-room" aria-label="閉じる">×</button></div>
     <div id="lobby-form">
       <label>ドライバー名 <input id="driver" maxlength="18" autocomplete="nickname" value="Driver"></label>
-      <div class="room-actions"><button class="primary" id="create">ルームを作る</button><label class="code-label">ルームコード <input id="code" maxlength="6" placeholder="ABC123" autocomplete="off" spellcheck="false"></label><button class="secondary" id="join">参加</button></div>
+      <div class="room-actions"><button class="primary" id="create">ルームを作る</button><label class="code-label">ルームコード <input id="code" maxlength="6" placeholder="123456" inputmode="numeric" pattern="[0-9]{6}" autocomplete="off" spellcheck="false"></label><button class="secondary" id="join">参加</button></div>
       <p class="muted" id="selection"></p>
     </div>
     <div id="lobby-room" hidden>
       <div class="room-title"><strong id="room-code"></strong><button class="secondary" id="copy-code">コードをコピー</button></div>
-      <p id="room-wait" class="muted" hidden>対戦相手を待機中です。参加コードを共有してください。</p><div id="votes"><select id="course-vote" aria-label="コース投票"></select><select id="time-vote" aria-label="時間帯投票"><option value="night">夜間</option><option value="day">昼間</option></select></div><ol id="players"></ol>
+      <button id="room-social-open" class="secondary">フレンドを招待</button><p id="room-wait" class="muted" hidden>対戦相手を待機中です。参加コードを共有してください。</p><div id="votes"><select id="course-vote" aria-label="コース投票"></select><select id="time-vote" aria-label="時間帯投票"><option value="night">夜間</option><option value="day">昼間</option></select></div><ol id="players"></ol>
       <button id="start-room" class="primary">レースを開始 ↗</button>
       <button id="leave-room" class="secondary">退出</button>
     </div>
@@ -86,7 +108,7 @@
     </div>
     <details class="account-privacy"><summary>保存する情報とプライバシー</summary><p>Google の識別子と表示名、ログイン用の有効期限付きセッションをサーバーで管理します。設定の保存操作でドライバー名、車、変速、操舵、画質を保存します。設定を読み込むと端末の現在の設定が置き換わります。ログアウトしても保存済み設定は残ります。</p><a href="%BASE_URL%privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a></details>
   </dialog>
-  <dialog id="results-dialog" class="panel"><p class="eyebrow">RACE RESULTS</p><h2>リザルト</h2><ol id="results"></ol><div class="room-actions"><button class="primary" id="again">もう一度</button><button class="secondary" id="results-exit">メニューへ</button></div></dialog>
+  <dialog id="results-dialog" class="panel"><p class="eyebrow">RACE RESULTS</p><h2>リザルト</h2><p id="result-reward" role="status"></p><ol id="results"></ol><div class="room-actions"><button class="primary" id="again">もう一度</button><button class="secondary" id="results-exit">メニューへ</button></div></dialog>
   <script type="module" src="/src/client/main.ts"></script>
 </body>
 </html>

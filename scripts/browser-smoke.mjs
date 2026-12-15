@@ -1,3 +1,4 @@
+import {openCar,openCourse,launchSetup} from './wizard-test-helpers.mjs';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { mkdir, readFile } from 'node:fs/promises';
@@ -25,18 +26,18 @@ try {
   assert.equal(await p.locator('.route').count(),20);
   assert.equal(await p.locator('.car-choice').count(),28);
   const exhaustLoaded=p.waitForResponse(response=>response.url().includes('/audio/supercar_exhaust_rev.mp3')&&response.status()===200,{timeout:30000});
-  await p.locator('[data-car="5"]').click();
+  await openCar(p);await p.locator('[data-car="5"]').click();
   await exhaustLoaded;
   if(screenshots)await p.screenshot({path:screenshots+'/db11.png'});
   await p.locator('[data-car="3"]').click();
   if(screenshots)await p.screenshot({path:screenshots+'/menu.png'});
+  await p.locator('[data-car="1"]').click();await openCourse(p);
   for(const course of ['b','daikoku','hakone','iroha']){
     await p.locator('.route[data-id='+course+']').click();
     assert.equal(await p.locator('.route[data-id='+course+']').getAttribute('aria-pressed'),'true');
   }
   await p.locator('.route[data-id=c1]').click();
-  await p.locator('[data-car="1"]').click();
-  await p.locator('#setup-launch').click();
+  await launchSetup(p);
   await p.waitForFunction(()=>document.body.classList.contains('driving'),null,{timeout:30000});
   await p.bringToFront();
   await p.keyboard.down('ArrowUp');
@@ -45,8 +46,7 @@ try {
   await p.keyboard.up('ArrowUp');
   if(screenshots)await p.screenshot({path:screenshots+'/race.png'});
   await p.locator('#exit').click();
-  await p.locator('#online-tab').click();
-  await p.locator('#setup-launch').click();
+  await launchSetup(p,true);
   await p.locator('#driver').fill('首都高テスト');
   await p.locator('#create').click();
   await p.waitForFunction(()=>document.getElementById('room-code').textContent.length===6);
@@ -54,8 +54,7 @@ try {
   const q=await browser.newPage({viewport:{width:1000,height:680}});
   watch(q);
   await q.goto(url+'/?quality=low');
-  await q.locator('#online-tab').click();
-  await q.locator('#setup-launch').click();
+  await launchSetup(q,true);
   await q.locator('#driver').fill('Rival');
   await q.locator('#code').fill(code);
   await q.locator('#join').click();
@@ -87,7 +86,7 @@ try {
   watch(high);
   await high.goto(url,{waitUntil:'networkidle'});
   assert.equal(await high.evaluate(()=>performance.getEntriesByType('resource').some(entry=>entry.name.includes('/src/client/render.ts')||/\/assets\/render-/.test(entry.name))),false,'showroom renderer should stay unloaded before a race');
-  await high.locator('#setup-launch').click();
+  await launchSetup(high);
   await high.waitForTimeout(650);
   const drawing=await high.locator('#world').evaluate(canvas=>canvas.width>0&&!!canvas.getContext('webgl2'));
   assert.equal(drawing,true);
@@ -111,14 +110,15 @@ try {
     return {doubleTap:doubleTap.defaultPrevented,selection:selection.defaultPrevented};
   });
   assert.deepEqual(blockedGestures,{doubleTap:true,selection:true});
-  await mobile.locator('#online-tab').click();
+  await openCar(mobile,true);
   assert.equal(await mobile.locator('#room-dialog').isVisible(),false,'online mode should show car selection before the room lobby');
-  await mobile.locator('#setup-launch').tap();
+  await launchSetup(mobile,true);
   assert.equal(await mobile.locator('#room-dialog').isVisible(),true,'online room lobby should follow the selected car/setup');
   await mobile.locator('#room-dialog').evaluate(dialog=>dialog.close());
-  await mobile.locator('#solo-tab').click();
-  await mobile.locator('input[name=transmission][value=manual]').check();
-  await mobile.locator('#setup-launch').tap();
+  for(let i=0;i<4;i++)await mobile.locator('#wizard-back').click();
+  await mobile.locator('#wizard-solo').click();await mobile.locator('#wizard-next').click();
+  await mobile.locator('label:has(input[name=transmission][value=manual])').click();
+  await launchSetup(mobile);
   await mobile.locator('#touch [data-key=gas]').waitFor();
   assert.ok(await mobile.locator('#touch').isVisible());
   assert.equal(await mobile.locator('#touch [data-key=drift]').count(),0,'mobile HUD should not show a manual drift button');
@@ -131,7 +131,7 @@ try {
   const tablet=await browser.newPage({viewport:{width:820,height:1180},isMobile:true,hasTouch:true,deviceScaleFactor:1});
   watch(tablet);
   await tablet.goto(url+'/?quality=low');
-  await tablet.locator('#setup-launch').tap();
+  await launchSetup(tablet);
   await tablet.locator('#touch [data-key=gas]').waitFor();
   assert.ok(await tablet.locator('#touch').isVisible());
   const touchBounds=await tablet.locator('#touch').boundingBox();
@@ -141,7 +141,7 @@ try {
     const device=await browser.newPage({viewport:{width,height},isMobile:true,hasTouch:true,deviceScaleFactor:1});
     watch(device);
     await device.goto(url+'/?quality=low');
-    await device.locator('#setup-launch').tap();
+    await launchSetup(device);
     await device.locator('#touch [data-key=gas]').waitFor();
     const layout=await device.evaluate(()=>{
       const rect=(selector)=>{const r=document.querySelector(selector).getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height}};

@@ -1,3 +1,4 @@
+import {openCourse,selectTime,launchSetup} from './wizard-test-helpers.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
@@ -11,13 +12,14 @@ try{
  page.on('console',msg=>{if(msg.type()==='error'){console.error(msg.text().slice(0,340));errors.push(msg.text())}});
  await page.goto(process.env.TEST_URL??'http://localhost:5173',{waitUntil:'networkidle'});
  for(const [id,day,wet] of [['c1','day',false],['iroha','day',true],['daikoku','night',true]]){
-   await page.click('.route[data-id="'+id+'"]');
-   await page.selectOption('#day',day);
+   await openCourse(page);await page.click('.route[data-id="'+id+'"]');
+   await selectTime(page,day);
    await page.evaluate(wet=>{
      const old=Math.random;let count=0;
      Math.random=()=>{if(++count===1){Math.random=old;return wet?.12:.9}return old()};
-     document.querySelector('#launch').click();
+
    },wet);
+   await launchSetup(page);
    await page.keyboard.down('ArrowUp');
    await page.waitForFunction(()=>document.getElementById('count').textContent===''&&Number(document.getElementById('speed').textContent)>30,null,{timeout:18000});
    await page.waitForTimeout(520);

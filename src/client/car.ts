@@ -1,3 +1,4 @@
+import type {MyCar} from '../shared/career.js';
 import {van} from './van.js';
 import {vehicle,release,paint as finish,carbon as fiber,hasMinimumVehicleAsset} from './finish.js';
 import * as T from 'three';
@@ -150,8 +151,9 @@ export class VisualCar {
   private compact=false;
   private modelRequest=0;
   private index:number;
-  constructor(index:number,commercial=false,onImported?:(vehicle:VisualCar)=>void,compact=false) {
-    this.index=index;
+  private build?:MyCar;
+  constructor(index:number,commercial=false,onImported?:(vehicle:VisualCar)=>void,compact=false,build?:MyCar) {
+    this.index=index;this.build=build;
     this.compact=compact;
     this.onImported=onImported;
     this.object.add(this.frame);
@@ -165,7 +167,7 @@ export class VisualCar {
     }
     const cfg=cars[index];
     this.scanWheels.value.set(scanWheelCenters(cfg.id));
-    const paint=finish(cfg.color);
+    const paint=finish(build?parseInt(build.paint.slice(1),16):cfg.color);
     const carbon=fiber(), accent=metal(0x2a3039,.76,.3), rubber=metal(0x14151a,.01,.93);
     const window=metal(0x142435,.62,.24); window.side=T.DoubleSide;
     const silver=metal(0xa7b4c8,.77,.29);
@@ -229,7 +231,7 @@ export class VisualCar {
   private async loadModel(id:string,color:number,minimum:boolean){
     const request=++this.modelRequest;
     try{
-      const model=await vehicle(id,color,minimum);
+      const model=await vehicle(id,color,minimum,this.build?parseInt(this.build.paint.slice(1),16):undefined,this.build?.upgrades.aero??0);
       if(this.retired||request!==this.modelRequest){release(model.root);return;}
       if(this.imported){this.imported.root.removeFromParent();release(this.imported.root);this.imported=undefined;}
       this.imported=model;

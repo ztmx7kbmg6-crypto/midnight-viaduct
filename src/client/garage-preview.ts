@@ -1,3 +1,4 @@
+import type {MyCar} from '../shared/career.js';
 import * as T from 'three';
 import {cars} from '../shared/physics.js';
 import {release,vehicle} from './finish.js';
@@ -13,6 +14,7 @@ export class GaragePreview {
   private width=0;
   private height=0;
   private currentIndex=3;
+  private build?:MyCar;
   private readonly observer:ResizeObserver;
 
   constructor(private readonly canvas:HTMLCanvasElement,private compact=false){
@@ -34,16 +36,17 @@ export class GaragePreview {
     this.resize();
   }
 
-  async select(index:number){
+  async select(index:number,build?:MyCar){
+    this.build=build;
     const token=++this.request;
     this.currentIndex=index;
     const cfg=cars[index];
-    const label=document.getElementById('garage-car-name');if(label)label.textContent=cfg.name;
+    const label=document.getElementById('garage-car-name');if(label)label.textContent=build?.name??cfg.name;
     const spec=document.getElementById('car-spec');if(spec)spec.textContent=cfg.type+'   /   '+Math.round(cfg.top*3.6)+' KM/H';
     const status=document.getElementById('garage-loading');
     if(status){status.hidden=false;status.textContent='車両モデルを読み込み中...';}
     try{
-      const result=await vehicle(cfg.id,cfg.color,this.compact);
+      const result=await vehicle(cfg.id,cfg.color,this.compact,build?parseInt(build.paint.slice(1),16):undefined,build?.upgrades.aero??0);
       if(this.disposed||token!==this.request){release(result.root);return;}
       if(this.model){this.scene.remove(this.model);release(this.model);}
       this.model=result.root;
@@ -63,7 +66,7 @@ export class GaragePreview {
   setCompact(compact:boolean){
     if(this.compact===compact)return;
     this.compact=compact;
-    void this.select(this.currentIndex);
+    void this.select(this.currentIndex,this.build);
   }
 
   dispose(){

@@ -1,14 +1,16 @@
+import {numericCode,getCareer,awardCareer} from '../shared/career-api.js';
+import {effectiveCar,raceReward,type MyCar} from '../shared/career.js';
 import { traffic, hitTraffic, expireTraffic } from '../shared/traffic.js';
 import { ballot, finishFrame, resolveContacts, cars, clamp, neutral, simulate, spawn, STEP, type Driver, type Input, type RoomState } from '../shared/physics.js';
 import { catchUpTicks, inputAtTime, inputIsFreshAt, mergeInputFrames, type InputFrame } from '../shared/input-timeline.js';
 import { ARM_TIMEOUT_MS, PREPARE_TIMEOUT_MS, RACE_START_LEAD_MS, SYNC_TIMEOUT_MS, scheduleRaceStartAt } from '../shared/race-clock.js';
 import { tracks } from '../shared/tracks.js';
 import {decodeInput,encodeRaceSnapshot,type WireInput} from '../shared/online-wire.js';
-import {accountApi,type AccountStore} from '../shared/account-api.js';
+import {accountApi,resolveAccountSession,type AccountStore} from '../shared/account-api.js';
 
 type Socket=WebSocket&{accept():void};
 type StoredInput={seq:number;input:Input;at:number};
-type Stored={model:RoomState;lastTickAt:number;ended:number;inputs:Record<string,StoredInput>;armingGraceUsed?:boolean;revision:number};
+type Stored={model:RoomState;lastTickAt:number;ended:number;inputs:Record<string,StoredInput>;armingGraceUsed?:boolean;revision:number;accounts?:Record<string,string>;raceId?:string};
 type Room={model:RoomState;members:Set<Member>;data:Stored;lastPersistAt:number;lastMetadataAt:number;lastFrameReadAt:number;frameReadPromise?:Promise<void>;inputFrames:Record<string,InputFrame[]>};
 type Member={socket:Socket;id:string;room?:Room;messageAt:number;lastSeq:number;lastSyncAt:number;lastInputAt:number;lastInputPersistAt:number;lastInputEcho:number;lastRoomReadAt:number;lastEventId:number;lastEventPollAt:number;signalCursor:number;lastSignalPollAt:number;lastPulseEcho?:number;queuedPulse?:Record<string,unknown>;pulsePending:boolean;closed:boolean;snapshotSessionDisabled?:boolean;disconnect?:()=>void};
 interface D1ReadMeta {served_by_region?:string;served_by_primary?:boolean}
@@ -49,7 +51,7 @@ export default {async fetch(request:Request,env:Env,ctx?:ExecutionContext):Promi
   const url=new URL(request.url);
   if(url.pathname.startsWith('/auth/')){
     const origins=new Set([...allowedOrigins,...(env.ACCOUNT_ORIGINS??'').split(',').map(s=>s.trim()).filter(Boolean)]);
-    return accountApi(request,{clientId:env.GOOGLE_CLIENT_ID,origins,store:accountStore(env.DB),ip:request.headers.get('CF-Connecting-IP')??'unknown'});
+    return accountApi(request,{clientId:env.GOOGLE_CLIENT_ID,origins,store:accountStore(env.DB),ip:request.headers.get('CF-Connecting-IP')??'unknown',canInvite:async(sub,code)=>{const room=await readStored(env.DB,code);return !!room&&['lobby','results'].includes(room.model.phase)&&Object.entries(room.accounts??{}).some(([id,account])=>account===sub&&room.model.players.some(p=>p.id===id));}});
   }
   if(url.pathname==='/race'){
     if(!env.ROOM_HUB)return new Response('Room hub is not configured',{status:503});
@@ -182,7 +184,7 @@ function sendBinarySnapshot(room:Room){
  for(const member of room.members)if(!member.closed)try{member.socket.send(packet);}catch{/* a closing client is removed by its close event */}
 }
 function clean(value:unknown,max:number){return typeof value==='string'?Array.from(value.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').trim()).slice(0,max).join(''):'';}
-function randomCode(){const bytes=crypto.getRandomValues(new Uint8Array(3));return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();}
+function randomCode(){return numericCode();}
 function inputFrom(p:Record<string,unknown>):Input{const n=(k:string,min:number,max:number)=>typeof p[k]==='number'&&Number.isFinite(p[k])?clamp(p[k] as number,min,max):0;return{gas:n('gas',0,1),brake:n('brake',0,1),steer:n('steer',-1,1),lights:p.lights!==false,manual:p.manual===true,gearUp:p.gearUp===true,gearDown:p.gearDown===true};}
 async function readStored(db:D1Database,code:string):Promise<Stored|null>{const row=await db.prepare('SELECT revision,data FROM mv_rooms WHERE code=?').bind(code).first<{revision:number;data:string}>();if(!row)return null;try{return {...JSON.parse(row.data) as Stored,revision:row.revision};}catch{return null;}}
 async function readSnapshotStored(member:Member,db:D1Database,code:string,now:number,stage:{roomReadRoute?:string;roomReadRegion?:string;roomReadPrimary?:boolean;roomSnapshotAgeMs?:number;roomSnapshotPhase?:string}):Promise<Stored|null>{
@@ -252,27 +254,40 @@ async function processInput(member:Member,frame:WireInput,db:D1Database){
  sendBinarySnapshot(room);
  if(room.model.phase==='results'){
    if(previous.model.phase!=='results'&&await commitStored(db,previous,next)){next.revision=previous.revision+1;room.data=next;room.model=next.model;room.lastPersistAt=now;}
+   try{await awardOnlineRace(db,room.data);}catch(error){console.error('race payout failed',error);}
    sendRoom(room);room.lastMetadataAt=now;
  }else if(now-room.lastMetadataAt>=1000){sendRoom(room);room.lastMetadataAt=now;}
 }
-async function leave(member:Member,db:D1Database){const room=member.room;if(!room)return;member.room=undefined;room.members.delete(member);const live=liveInputFrames.get(room.model.code);if(live)delete live[member.id];const data=await mutate(db,room.model.code,stored=>{stored.model.players=stored.model.players.filter(p=>p.id!==member.id);delete stored.inputs[member.id];if(stored.model.host===member.id&&stored.model.players.length)stored.model.host=stored.model.players[0].id;if(['preparing','syncing','arming','countdown'].includes(stored.model.phase)){stored.model.phase='lobby';stored.model.prepareDeadlineAt=undefined;stored.model.startAt=undefined;for(const p of stored.model.players){p.ready=false;p.synced=false;p.displayReady=false;}}});await db.prepare('DELETE FROM mv_room_inputs WHERE code=? AND player_id=?').bind(room.model.code,member.id).run();await db.prepare('DELETE FROM mv_room_input_frames WHERE code=? AND player_id=?').bind(room.model.code,member.id).run();if(!data||!data.model.players.length){await db.prepare('DELETE FROM mv_room_inputs WHERE code=?').bind(room.model.code).run();await db.prepare('DELETE FROM mv_room_input_frames WHERE code=?').bind(room.model.code).run();await db.prepare('DELETE FROM mv_room_events WHERE code=?').bind(room.model.code).run();await db.prepare('DELETE FROM mv_rooms WHERE code=?').bind(room.model.code).run();localRooms.delete(room.model.code);liveInputFrames.delete(room.model.code);return;}room.model=data.model;room.data=data;sendRoom(room);}
+async function leave(member:Member,db:D1Database){const room=member.room;if(!room)return;member.room=undefined;room.members.delete(member);const live=liveInputFrames.get(room.model.code);if(live)delete live[member.id];const data=await mutate(db,room.model.code,stored=>{stored.model.players=stored.model.players.filter(p=>p.id!==member.id);delete stored.inputs[member.id];if(stored.accounts)delete stored.accounts[member.id];if(stored.model.host===member.id&&stored.model.players.length)stored.model.host=stored.model.players[0].id;if(['preparing','syncing','arming','countdown'].includes(stored.model.phase)){stored.model.phase='lobby';stored.model.prepareDeadlineAt=undefined;stored.model.startAt=undefined;for(const p of stored.model.players){p.ready=false;p.synced=false;p.displayReady=false;}}});await db.prepare('DELETE FROM mv_room_inputs WHERE code=? AND player_id=?').bind(room.model.code,member.id).run();await db.prepare('DELETE FROM mv_room_input_frames WHERE code=? AND player_id=?').bind(room.model.code,member.id).run();if(!data||!data.model.players.length){await db.prepare('DELETE FROM mv_room_inputs WHERE code=?').bind(room.model.code).run();await db.prepare('DELETE FROM mv_room_input_frames WHERE code=?').bind(room.model.code).run();await db.prepare('DELETE FROM mv_room_events WHERE code=?').bind(room.model.code).run();await db.prepare('DELETE FROM mv_rooms WHERE code=?').bind(room.model.code).run();localRooms.delete(room.model.code);liveInputFrames.delete(room.model.code);return;}room.model=data.model;room.data=data;sendRoom(room);}
+const paidRaces=new Set<string>();
+async function awardOnlineRace(db:D1Database,data:Stored){
+ if(!data.raceId||paidRaces.has(data.raceId))return;
+ const ordered=[...data.model.players].sort((a,b)=>(!!b.state.finish?1:0)-(!!a.state.finish?1:0)||b.state.s-a.state.s);
+ for(const [i,p] of ordered.entries()){const sub=data.accounts?.[p.id];if(sub)await awardCareer(accountStore(db),sub,'online:'+data.raceId,raceReward(i+1,true));}
+ paidRaces.add(data.raceId);if(paidRaces.size>500)paidRaces.delete(paidRaces.values().next().value!);
+}
 function fail(member:Member,message:string){send(member,{type:'error',message});}
 async function handle(member:Member,msg:Record<string,unknown>,db:D1Database,ctx?:ExecutionContext){
  const type=msg.type;
  if(type==='create'||type==='join'){
   if(member.room)return fail(member,'ルームを退出してから操作してください。');
   const car=typeof msg.car==='number'&&Number.isInteger(msg.car)&&cars[msg.car]?msg.car:0;
+  const store=accountStore(db);
+  const session=msg.token?await resolveAccountSession(store,msg.token):null;
+  if(msg.token&&!session)return fail(member,'ログインの有効期限が切れています。再ログインしてください。');
+  let build:MyCar|undefined;
+  if(msg.buildId){if(!session)return fail(member,'マイカーにはログインが必要です。');build=(await getCareer(store,session.sub)).career.cars.find(c=>c.id===msg.buildId);if(!build||cars[car].id!==build.base)return fail(member,'マイカーを確認できません。');}
   let data:Stored|null=null;
   if(type==='create'){
    const track=typeof msg.track==='string'?msg.track:'c1';if(!tracks.has(track))return fail(member,'コースを選択してください。');
-   for(let i=0;i<5;i++){const code=randomCode();const model:RoomState={code,track,host:member.id,phase:'lobby',tick:0,start:0,players:[]};const candidate:Stored={model,lastTickAt:Date.now(),ended:-1,inputs:{},revision:0};if(await createStored(db,candidate)){data=candidate;break;}}
+   for(let i=0;i<30;i++){const code=randomCode();const model:RoomState={code,track,host:member.id,phase:'lobby',tick:0,start:0,players:[]};const candidate:Stored={model,lastTickAt:Date.now(),ended:-1,inputs:{},revision:0};if(await createStored(db,candidate)){data=candidate;break;}}
   }else{
-   if(typeof msg.code!=='string')return fail(member,'ルームコードを入力してください。');data=await readStored(db,msg.code.trim().toUpperCase());if(!data)return fail(member,'ルームが見つかりません。');
+   if(typeof msg.code!=='string'||!/^\d{6}$/.test(msg.code.trim()))return fail(member,'数字6桁のルームコードを入力してください。');data=await readStored(db,msg.code.trim().toUpperCase());if(!data)return fail(member,'ルームが見つかりません。');
    if(!['lobby','results'].includes(data.model.phase))return fail(member,'レース中です。レース終了後に参加してください。');
    if(data.model.players.length>=5)return fail(member,'ルームは満員です。');
   }
   if(!data)return fail(member,'ルームを作成できませんでした。もう一度お試しください。');
-  const added=await mutate(db,data.model.code,stored=>{if(!['lobby','results'].includes(stored.model.phase)||stored.model.players.length>=5)return false;const slot=[0,1,2,3,4].find(i=>!stored.model.players.some(p=>p.slot===i));if(slot===undefined)return false;const vote=typeof msg.track==='string'&&tracks.has(msg.track)?msg.track:stored.model.track;stored.model.players.push({id:member.id,vote,day:msg.day===true,name:clean(msg.name,18)||'Driver',car,slot,ack:0,state:spawn(slot)});stored.inputs[member.id]={seq:0,input:neutral,at:Date.now()};});
+  const added=await mutate(db,data.model.code,stored=>{if(!['lobby','results'].includes(stored.model.phase)||stored.model.players.length>=5)return false;const slot=[0,1,2,3,4].find(i=>!stored.model.players.some(p=>p.slot===i));if(slot===undefined)return false;const vote=typeof msg.track==='string'&&tracks.has(msg.track)?msg.track:stored.model.track;stored.model.players.push({id:member.id,vote,day:msg.day===true,name:clean(msg.name,18)||'Driver',car,build,slot,ack:0,state:spawn(slot)});if(session)(stored.accounts??={})[member.id]=session.sub;stored.inputs[member.id]={seq:0,input:neutral,at:Date.now()};});
   if(!added||!added.model.players.some(p=>p.id===member.id))return fail(member,'レース中または満員のため参加できません。');
   member.lastEventId=(await db.prepare('SELECT COALESCE(MAX(id),0) AS id FROM mv_room_events WHERE code=?').bind(added.model.code).first<{id:number}>())?.id??0;
   const room=bindRoom(member,added,db);member.lastSeq=0;if(member.closed){member.disconnect?.();return;}sendRoom(room);return;
@@ -394,7 +409,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database,ctx
      // Guest snapshots may be behind host state in another Worker isolate.
      data=cached;if(now-member.lastRoomReadAt>=DISTRIBUTED_ROOM_POLL_MS){member.lastRoomReadAt=now;const roomReadStartedAt=performance.now();data=await readSnapshotStored(member,db,cached.model.code,now,stageMs);stageMs.roomRead=performance.now()-roomReadStartedAt;}
    }
-   if(data){room.data=data;room.model=data.model;const serverNow=Date.now();if(hostSimulation&&allPlayersLocal){for(const peer of room.members)send(peer,{type:'room',room:data.model,serverNow,serverWorkMs:peer===member&&typeof msg.echo==='number'?performance.now()-workStartedAt:undefined,serverStagesMs:peer===member&&typeof msg.echo==='number'?stageMs:undefined,echo:peer.lastPulseEcho});}else send(member,{type:'room',room:data.model,serverNow,serverWorkMs:typeof msg.echo==='number'?performance.now()-workStartedAt:undefined,serverStagesMs:typeof msg.echo==='number'?stageMs:undefined,echo:typeof msg.echo==='number'&&Number.isFinite(msg.echo)?msg.echo:undefined});}
+   if(data){if(data.model.phase==='results'){try{await awardOnlineRace(db,data);}catch(error){console.error('race payout failed',error);}}room.data=data;room.model=data.model;const serverNow=Date.now();if(hostSimulation&&allPlayersLocal){for(const peer of room.members)send(peer,{type:'room',room:data.model,serverNow,serverWorkMs:peer===member&&typeof msg.echo==='number'?performance.now()-workStartedAt:undefined,serverStagesMs:peer===member&&typeof msg.echo==='number'?stageMs:undefined,echo:peer.lastPulseEcho});}else send(member,{type:'room',room:data.model,serverNow,serverWorkMs:typeof msg.echo==='number'?performance.now()-workStartedAt:undefined,serverStagesMs:typeof msg.echo==='number'?stageMs:undefined,echo:typeof msg.echo==='number'&&Number.isFinite(msg.echo)?msg.echo:undefined});}
   }finally{
    member.pulsePending=false;
    const queued=member.queuedPulse;member.queuedPulse=undefined;
@@ -412,7 +427,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database,ctx
  if(type==='start'){
   if(room.model.host!==member.id||!['lobby','results'].includes(room.model.phase))return;
   if(room.model.players.length<2)return fail(member,'対戦相手を待っています。二人以上でレースを開始できます。');
-  const data=await mutate(db,room.model.code,d=>{if(d.model.host!==member.id||d.model.players.length<2||!['lobby','results'].includes(d.model.phase))return false;const now=Date.now();d.model.track=ballot(d.model.players.map(p=>p.vote!),[...tracks.keys()]);d.model.day=ballot(d.model.players.map(p=>!!p.day),[false,true]);d.model.reactions={};d.model.seed=1+Math.floor(Math.random()*1e8);d.model.wet=Math.random()<.35;d.model.start=d.model.tick;d.model.startAt=undefined;d.model.phase='preparing';d.model.prepareDeadlineAt=now+PREPARE_TIMEOUT_MS;d.lastTickAt=now;d.ended=-1;for(const p of d.model.players){Object.assign(p,{state:spawn(p.slot),ack:0,ready:false,synced:false,displayReady:false});d.inputs[p.id]={seq:0,input:neutral,at:now};}});if(data){await db.prepare('DELETE FROM mv_room_input_frames WHERE code=?').bind(room.model.code).run();liveInputFrames.delete(room.model.code);room.model=data.model;room.data=data;sendRoom(room);}return;
+  const data=await mutate(db,room.model.code,d=>{if(d.model.host!==member.id||d.model.players.length<2||!['lobby','results'].includes(d.model.phase))return false;const now=Date.now();d.model.track=ballot(d.model.players.map(p=>p.vote!),[...tracks.keys()]);d.model.day=ballot(d.model.players.map(p=>!!p.day),[false,true]);d.raceId=crypto.randomUUID();d.model.raceId=d.raceId;d.model.reactions={};d.model.seed=1+Math.floor(Math.random()*1e8);d.model.wet=Math.random()<.35;d.model.start=d.model.tick;d.model.startAt=undefined;d.model.phase='preparing';d.model.prepareDeadlineAt=now+PREPARE_TIMEOUT_MS;d.lastTickAt=now;d.ended=-1;for(const p of d.model.players){Object.assign(p,{state:spawn(p.slot),ack:0,ready:false,synced:false,displayReady:false});d.inputs[p.id]={seq:0,input:neutral,at:now};}});if(data){await db.prepare('DELETE FROM mv_room_input_frames WHERE code=?').bind(room.model.code).run();liveInputFrames.delete(room.model.code);room.model=data.model;room.data=data;sendRoom(room);}return;
  }
  if(type==='chat'||type==='emote'){
   const now=Date.now();if(now-member.messageAt<700)return;const text=clean(msg.text,140);if(!text||(type==='emote'&&!emotes.has(text)))return;member.messageAt=now;for(const peer of room.members)if(!peer.closed)send(peer,{type:'chat',name:player.name,text,emote:type==='emote'});return;
@@ -454,7 +469,7 @@ function advance(data:Stored,now:number,framesByPlayer:Record<string,InputFrame[
    p.ack=stored.seq;
    const fresh=inputIsFreshAt(stored,tickTime);
    const command=fresh?stored.input:{...neutral,manual:stored.input.manual,lights:stored.input.lights};
-   simulate(p.state,command,track,cars[p.car],elapsed+1,!!model.wet);
+   simulate(p.state,command,track,effectiveCar(p.car,p.build),elapsed+1,!!model.wet);
    hitTraffic(p.state,traffic(track,model.seed!,elapsed,p.state.s,8,model.reactions),track,model.reactions!,elapsed);
   }
   if(!model.players.some(p=>p.state.finish))resolveContacts(model.players,track);

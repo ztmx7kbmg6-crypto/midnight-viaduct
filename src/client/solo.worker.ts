@@ -1,9 +1,10 @@
+import {effectiveCar,type MyCar} from '../shared/career.js';
 import {traffic,hitTraffic,expireTraffic} from '../shared/traffic.js';
 import {finishFrame,resolveContacts,STEP,cars,aiInput,finishDistance,simulate,spawn,type Driver,type Input,type Reactions} from '../shared/physics.js';
 import {tracks,type Track} from '../shared/tracks.js';
 
 type Command=
-  |{type:'start';track:string;car:number;wet:boolean;seed:number;startAt:number}
+  |{type:'start';track:string;car:number;build?:MyCar;wet:boolean;seed:number;startAt:number}
   |{type:'input';input:Input}
   |{type:'stop'};
 type Event={type:'state';tick:number;drivers:Driver[];reactions:Reactions;finished:boolean};
@@ -29,7 +30,7 @@ function simulateTick(){
     const obstacle=nearby.filter(other=>other.state.s>player.state.s-6&&other.state.speed<player.state.speed+3).sort((a,b)=>a.state.s-b.state.s)[0];
     if(obstacle)lane=-Math.sign(obstacle.state.offset)*2;
     const command=index===0?playerInput:aiInput(player.state,track,lane,81+index*2.4,wet);
-    simulate(player.state,command,track,cars[player.car],tick+1,wet);
+    simulate(player.state,command,track,effectiveCar(player.car,player.build),tick+1,wet);
     hitTraffic(player.state,nearby,track,reactions,tick);
   }
   if(!drivers.some(player=>player.state.finish))resolveContacts(drivers,track);
@@ -43,7 +44,7 @@ scope.onmessage=(event:MessageEvent<Command>)=>{
   }
   if(command.type==='stop'){track=undefined;drivers=[];reactions={};finished=true;return;}
   track=tracks.get(command.track);wet=command.wet;seed=command.seed;startAt=command.startAt;tick=0;finished=false;accumulator=0;last=performance.now();lastPublish=0;gearUpQueued=gearDownQueued=false;reactions={};
-  drivers=[{id:'you',name:'YOU',car:command.car,slot:0,ack:0,state:spawn(0)},
+  drivers=[{id:'you',name:'YOU',car:command.car,build:command.build,slot:0,ack:0,state:spawn(0)},
     ...['Rei','Kai','Mio','Ren'].map((name,index)=>({id:'bot-'+index,name,car:(command.car+index+1)%cars.length,slot:index+1,ack:0,state:spawn(index+1)}))];
   publish(performance.now());
 };

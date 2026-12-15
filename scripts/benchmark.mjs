@@ -1,3 +1,4 @@
+import {openCar,openCourse,launchSetup} from './wizard-test-helpers.mjs';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 
@@ -34,10 +35,10 @@ try {
   });
 
   await page.goto((process.env.TEST_URL ?? 'http://127.0.0.1:5173') + '/?quality=minimum', { waitUntil: 'networkidle' });
-  await page.locator('[data-car="5"]').click();
+  await openCar(page);await page.locator('[data-car="5"]').click();await openCourse(page);
   await page.locator('.route[data-id="b"]').click();
   const minimumAsset = page.waitForResponse(response => response.url().endsWith('/vehicles/minimum/g500.glb'), { timeout: 30000 });
-  await page.locator('#setup-launch').click();
+  await launchSetup(page);
   await page.waitForFunction(() => document.body.classList.contains('driving'), null, { timeout: 30000 });
   await page.waitForFunction(() => document.getElementById('count')?.textContent === '', null, { timeout: 15000 });
   assert.equal((await minimumAsset).status(), 200);

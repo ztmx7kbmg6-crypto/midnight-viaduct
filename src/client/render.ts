@@ -162,7 +162,7 @@ export class GameRender {
       });
     }
   }
-  private visual=new Map<string,{vehicle:VisualCar; index:number}>();
+  private visual=new Map<string,{vehicle:VisualCar; index:number;buildKey?:string}>();
   private headlight={local:new T.Vector3(),beam:new T.Vector3(0,0,1),illuminated:{value:1}};
   private particles=new Particles();
   private headlights=[new T.SpotLight(0xffe7c9,1050,78,.39,.72,2),new T.SpotLight(0xffe7c9,1050,78,.39,.72,2)];
@@ -418,10 +418,11 @@ export class GameRender {
     const elapsed=time/1000;
     for(const d of drivers){
       let v=this.visual.get(d.id);
-      if(!v||v.index!==d.car){
+      const buildKey=d.build?JSON.stringify(d.build):undefined;
+      if(!v||v.index!==d.car||v.buildKey!==buildKey){
         v?.vehicle.dispose();
         const commercial=['blue-rally-hatchback','drift-sedan','modern-muscle-car','rally-sedan'].includes(cars[d.car]?.id);
-        v={vehicle:new VisualCar(d.car,d.slot===-1&&commercial,vehicle=>this.applyVehicleDetail(vehicle),this.quick),index:d.car}; this.visual.set(d.id,v); this.scene.add(v.vehicle.object);
+        v={vehicle:new VisualCar(d.car,d.slot===-1&&commercial,vehicle=>this.applyVehicleDetail(vehicle),this.quick,d.build),index:d.car,buildKey}; this.visual.set(d.id,v); this.scene.add(v.vehicle.object);
         this.applyVehicleDetail(v.vehicle);
       }
       v.vehicle.object.visible=(menu||d.state.s>=local.state.s-3.5||d.state.s<local.state.s-10)&&!(d.id===local.id&&!menu&&this.cameraMode===2);

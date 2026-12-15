@@ -1,3 +1,4 @@
+import {openCourse,launchSetup} from './wizard-test-helpers.mjs';
 import {chromium} from 'playwright';
 import {WebSocket} from 'ws';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -39,9 +40,8 @@ try{
       if(r?.reactions&&r.players[0].state.dents[3]>0&&Object.keys(r.reactions).length)frames.set(r.tick,r);
     }));
     await p.goto(url+'/?quality=low',{waitUntil:'networkidle'});
-    await p.click('.route[data-id="b"]');
-    await p.click('#online-tab');
-    await p.click('#setup-launch');
+    await openCourse(p,true);await p.click('.route[data-id="b"]');
+    await launchSetup(p,true);
     await p.fill('#driver','Witness'+index);
     await p.fill('#code',room.code);
     await p.click('#join');

@@ -37,7 +37,8 @@
     "test:worker-disconnect": "node scripts/worker-disconnect-check.mjs",
     "test:webrtc": "node scripts/webrtc-check.mjs",
     "test:online-forward": "node scripts/online-forward-check.mjs",
-    "test:account-browser": "node scripts/account-browser-check.mjs"
+    "test:account-browser": "node scripts/account-browser-check.mjs",
+    "test:career-browser": "npm run build && node scripts/career-browser-check.mjs"
   },
   "engines": {
     "node": ">=22.12.0"

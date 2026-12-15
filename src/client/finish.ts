@@ -49,10 +49,10 @@ export function release(root:T.Object3D){
     }
   });
 }
-export async function vehicle(id:string,color:number,minimum=false){
+export async function vehicle(id:string,color:number,minimum=false,customPaint?:number,aero=0){
   const asset=vehicleAssets[id]??id;
   const variant=minimum&&minimumVehicleAssets.has(asset)?'minimum/':'';
-  const root=(await loader.loadAsync(assetBase+'vehicles/'+variant+asset+'.glb')).scene;
+  let root=(await loader.loadAsync(assetBase+'vehicles/'+variant+asset+'.glb')).scene;
   const scan=['db11','g500','4runner','mustang-scan'].includes(asset);
   const real=['458','g500','4runner','mustang-scan'].includes(asset);
   normalizeVehicle(root,asset);
@@ -63,12 +63,12 @@ export async function vehicle(id:string,color:number,minimum=false){
     if(!(o instanceof T.Mesh))return;
     const m=o.material as T.MeshStandardMaterial;
     if(scan){
-      const finish=paint(0xffffff);
+      const finish=paint(customPaint??0xffffff);
       finish.map=m.map;
       finish.roughness=.39;
       o.material=finish;
     }else if(!real){
-      const body=paint(0xffffff);
+      const body=paint(customPaint??0xffffff);
       body.map=m.map;
       if(m.normalMap)body.normalMap=m.normalMap;
       body.clearcoatNormalMap=flakes;
@@ -76,7 +76,7 @@ export async function vehicle(id:string,color:number,minimum=false){
       body.metalnessMap=m.metalnessMap;
       body.roughness=.73;
       o.material=body;
-    }else if(m.name==='Body_Color'||o.name==='body')o.material=paint(color);
+    }else if(m.name==='Body_Color'||o.name==='body')o.material=paint(customPaint??color);
     else if(o.name.startsWith('rim_')){
       o.material=new T.MeshStandardMaterial({metalness:.95,roughness:.21,color:0xd6dbe2});
     }else if(o.name==='glass'){
@@ -90,5 +90,16 @@ export async function vehicle(id:string,color:number,minimum=false){
     }
   });
   if(!real)rigCoupe(root,asset,wheels,rears,fronts);
+  if(aero>0){
+    const wing=new T.Group(),carbonMat=carbon();
+    const part=(w:number,h:number,d:number,x:number,y:number,z:number)=>{
+      const m=new T.Mesh(new T.BoxGeometry(w,h,d),carbonMat);m.position.set(x,y,z);wing.add(m);
+    };
+    const height=id==='g500'||id==='4runner'?1.9:1.12;
+    for(const x of [-.56,.56])part(.055,.25,.11,x,height,-1.75);
+    part(1.83+aero*.07,.07,.32,0,height+.15,-1.76);
+    for(const x of [-.93,.93])part(.045,.18,.35,x,height+.18,-1.76);
+    const assembly=new T.Group();assembly.add(root,wing);root=assembly;
+  }
   return {root,wheels,rears,fronts};
 }

@@ -1,5 +1,6 @@
 import { angleDifference, type Track } from './tracks.js';
 
+import type {MyCar} from './career.js';
 export const STEP = 1/60;
 const SHIFT_SPEEDS=[0,53,92,133,179,234,294,380];
 const ARCADE_HANDLING={
@@ -256,14 +257,14 @@ export function aiInput(v:State,track:Track,lane:number,pace:number,wet=false):I
     steer,lights:true,manual:false,gearUp:false,gearDown:false};
 }
 
-export interface Driver { vote?:string; day?:boolean; ready?:boolean; synced?:boolean; displayReady?:boolean; id:string; name:string; car:number; slot:number; ack:number; state:State }
+export interface Driver { vote?:string; day?:boolean; ready?:boolean; synced?:boolean; displayReady?:boolean; build?:MyCar; id:string; name:string; car:number; slot:number; ack:number; state:State }
 export type Phase = 'lobby'|'preparing'|'syncing'|'arming'|'countdown'|'race'|'results';
 export interface TrafficHit {
   tick:number; dx:number; ds:number; vx:number; vs:number;
   force:number; panel:number; dents:State['dents'];
 }
 export type Reactions=Record<string,TrafficHit>;
-export interface RoomState { reactions?:Reactions; wet?:boolean; seed?:number; day?:boolean; prepareDeadlineAt?:number; startAt?:number; code:string; track:string; host:string; phase:Phase; tick:number; start:number; players:Driver[] }
+export interface RoomState { raceId?:string; reactions?:Reactions; wet?:boolean; seed?:number; day?:boolean; prepareDeadlineAt?:number; startAt?:number; code:string; track:string; host:string; phase:Phase; tick:number; start:number; players:Driver[] }
 
 export function ballot<T>(votes:T[], choices:T[], random=Math.random):T {
   const counts=new Map<T,number>();

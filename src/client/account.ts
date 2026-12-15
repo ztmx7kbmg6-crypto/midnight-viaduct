@@ -20,7 +20,7 @@ function loadGoogle(){
   }).catch(error=>{googleLoad=undefined;throw error;});
   return googleLoad;
 }
-function apiOrigin(){
+export function apiOrigin(){
   const endpoint=import.meta.env.VITE_RACE_SERVER_URL;
   if(!endpoint)return location.origin;
   const url=new URL(endpoint,location.href);
@@ -42,7 +42,9 @@ export function setupAccount(getSettings:()=>AccountSettings,applySettings:(sett
   let token=readToken(),user:AccountUser|null=null,profile:AccountProfile|null=null,busy=false;
   let challengeTimer:number|undefined,challengeGeneration=0;
   const say=(message:string)=>{status.textContent=message;};
+  let displayedIdentity='';
   function display(){
+    const identity=token+'|'+(user?.name??'');if(identity!==displayedIdentity){displayedIdentity=identity;window.dispatchEvent(new Event('mv-account-changed'));}
     open.textContent=user?'アカウント · '+user.name:'アカウント';
     actions.hidden=!user;button.hidden=!!user;
     (el('account-load') as HTMLButtonElement).disabled=busy||!profile;
@@ -139,4 +141,17 @@ export function setupAccount(getSettings:()=>AccountSettings,applySettings:(sett
   };
   display();
   if(token)void restore().then(display).catch(()=>{});
+  return {
+    getToken:()=>user?token:'',
+    getUser:()=>user,
+    getProfile:()=>profile,
+    async saveSettings(){
+      if(!user)throw new Error('ログインしてください。');
+      const settings={...getSettings(),garage:profile?.settings.garage??{}};
+      const result=await request('/auth/profile','PUT',{settings,revision:profile?.revision??0},true);
+      if(result.status===409){profile=validProfile(result.data.profile);throw new Error('別の端末で更新されています。再度保存してください。');}
+      if(result.status!==200||!result.data.profile)throw new Error('設定を保存できませんでした。');
+      profile=validProfile(result.data.profile);
+    }
+  };
 }

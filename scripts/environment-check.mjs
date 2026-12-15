@@ -1,3 +1,4 @@
+import {selectTime,launchSetup} from './wizard-test-helpers.mjs';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {chromium} from 'playwright';
@@ -14,17 +15,17 @@ try{
   page.on('response',response=>{if(response.status()>=400)errors.push(`${response.status()} ${response.url()}`);});
   const city=page.waitForResponse(r=>r.url().includes('/city/c1/tile-')&&r.ok());
   await page.goto(url+'/?quality=high',{waitUntil:'networkidle'});
-  await city;
+
   for(const [time,rain,label] of [
     ['night',false,'night-dry'],['day',false,'day-dry'],
     ['night',true,'night-wet'],['day',true,'day-wet'],
   ]){
-    await page.selectOption('#day',time);
+    await selectTime(page,time);
     await page.evaluate(wet=>{
       window.__mvRandom=Math.random;
       Math.random=()=>wet?.2:.8;
     },rain);
-    await page.locator('#launch').click();
+    await launchSetup(page);await city;
     await page.evaluate(()=>{Math.random=window.__mvRandom;delete window.__mvRandom;});
     await page.waitForFunction(expected=>document.querySelector('#weather').textContent.includes(expected),rain?'WET':'DRY');
     await page.waitForFunction(()=>!document.querySelector('#count').textContent.trim(),null,{timeout:25000});

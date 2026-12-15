@@ -51,7 +51,8 @@ try{
   await page.getByText('Google test').click();
   await waitForText('ログインしました');
   await page.locator('#account-close').click();
-  await page.locator('.car-choice[data-car="1"]').click();
+  await page.locator('#title-enter').click();await page.locator('#wizard-solo').click();
+  await page.locator('.car-choice[data-car="1"]').click();await page.locator('#wizard-next').click();
   await page.locator('#steering-sensitivity').evaluate(el=>{el.value='110';el.dispatchEvent(new Event('input'));});
   await page.locator('#account-open').click();await page.locator('#account-save').click();
   await waitForText('保存しました');

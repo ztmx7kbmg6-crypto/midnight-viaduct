@@ -1,3 +1,4 @@
+import {openCar,launchSetup} from './wizard-test-helpers.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
@@ -12,12 +13,14 @@ try {
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   await page.goto((process.env.TEST_URL ?? 'http://127.0.0.1:5173') + '/?quality=minimum', { waitUntil: 'networkidle' });
   assert.equal(await page.locator('#quality').inputValue(), 'minimum');
+  await openCar(page);
+  await page.waitForFunction(()=>performance.getEntriesByType('resource').some(e=>e.name.endsWith('/vehicles/minimum/458.glb')),null,{timeout:30000});
   await page.locator('#garage-loading').waitFor({ state: 'hidden', timeout: 30000 });
   assert.ok(await page.evaluate(() => performance.getEntriesByType('resource').some(entry => entry.name.endsWith('/vehicles/minimum/458.glb'))),
     'minimum showroom preview should use the compact 458 asset');
   await page.locator('[data-car="5"]').click();
   const compactRequest = page.waitForResponse(response => response.url().endsWith('/vehicles/minimum/g500.glb'), { timeout: 30000 });
-  await page.locator('#setup-launch').click();
+  await launchSetup(page);
   await page.waitForFunction(() => document.body.classList.contains('driving'), null, { timeout: 30000 });
   const compactResponse = await compactRequest;
   assert.equal(compactResponse.status(), 200);
@@ -47,6 +50,8 @@ try {
 
   const performancePage = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   await performancePage.goto((process.env.TEST_URL ?? 'http://127.0.0.1:5173') + '/?quality=performance', { waitUntil: 'networkidle' });
+  await openCar(performancePage);
+  await performancePage.waitForFunction(()=>performance.getEntriesByType('resource').some(e=>e.name.endsWith('/vehicles/minimum/458.glb')),null,{timeout:30000});
   await performancePage.locator('#garage-loading').waitFor({ state: 'hidden', timeout: 30000 });
   assert.ok(await performancePage.evaluate(() => performance.getEntriesByType('resource').some(entry => entry.name.endsWith('/vehicles/minimum/458.glb'))),
     'performance showroom preview should use the compact 458 asset');
@@ -65,9 +70,10 @@ try {
     variantPage.on('pageerror', error => variantErrors.push(error.message));
     variantPage.on('console', message => { if (message.type() === 'error') variantErrors.push(message.text()); });
     await variantPage.goto((process.env.TEST_URL ?? 'http://127.0.0.1:5173') + '/?quality=minimum', { waitUntil: 'networkidle' });
+    await openCar(variantPage);
     await variantPage.locator(`[data-car="${variant.index}"]`).click();
     const model = variantPage.waitForResponse(response => response.url().endsWith(`/vehicles/minimum/${variant.id}.glb`), { timeout: 30000 });
-    await variantPage.locator('#setup-launch').click();
+    await launchSetup(variantPage);
     await variantPage.waitForFunction(() => document.body.classList.contains('driving'), null, { timeout: 30000 });
     const response = await model;
     assert.equal(response.status(), 200);
