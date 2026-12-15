@@ -1,4 +1,4 @@
-import {clamp} from '../shared/physics.js';
+import {clamp,STEP} from '../shared/physics.js';
 import type {State} from '../shared/physics.js';
 
 /** Compact, fixed-size P2P pose. P2P poses are cosmetic hints; the Worker remains authoritative. */
@@ -7,6 +7,13 @@ const SCALE=100;
 const PROBE_MAGIC=0xa7;
 export const PEER_POSE_SEND_INTERVAL_MS=25;
 export const WEBSOCKET_RENDER_BUFFER_MAX_TICKS=9;
+export const REMOTE_GAP_MAX_SECONDS=.8;
+// A lost burst also includes the normal send interval and arrival jitter.
+export const REMOTE_PREDICTION_LIMIT_SECONDS=REMOTE_GAP_MAX_SECONDS+.2;
+const REMOTE_GAP_THRESHOLD_MS=180,REMOTE_RECOVERY_MS=350,REMOTE_MAX_RECOVERY_MS=3000;
+export type RemoteStepPredictor=(state:State,age:number,anchor:State)=>State;
+type RoomSnapshot={tick:number;state:State;receivedAt:number};
+type RemoteRecovery={after:RoomSnapshot;state:State;longitudinalMs:number};
 export function peerRetryDelayMs(attempt:number){return Math.min(30_000,750*2**clamp(Math.floor(attempt)-1,0,6));}
 export interface PeerPose {tick:number;state:State;receivedAt:number}
 export interface RttProbe {sentAt:number;pong:boolean}
@@ -84,11 +91,15 @@ export class RemoteSnapshotBuffer{
   private lastArrival=0;
   private lastSampleTick=-Infinity;
   private lastSampleAt=-Infinity;
+  private lastSampleNow=-Infinity;
   private lastOutputTick=-Infinity;
   private lastSample:State|undefined;
   private interval=6;
   private arrivalInterval=100;
   private jitter=0;
+  private predictionAnchor:{tick:number;state:State;receivedAt:number}|undefined;
+  private predictedStates:State[]=[];
+  private recoveryPrediction:RemoteRecovery|undefined;
   push(snapshot:{tick:number;state:State;receivedAt:number}){
     const existing=this.snapshots.filter(item=>item.tick===snapshot.tick).at(-1);
     if(existing&&(snapshot.receivedAt<=existing.receivedAt||
@@ -106,12 +117,40 @@ export class RemoteSnapshotBuffer{
   }
   get bufferTicks(){return this.interval;}
   get freshestAt(){return this.snapshots.at(-1)?.receivedAt??0;}
-  private remember(state:State,targetTick:number){
+  private predict(snapshot:{tick:number;state:State;receivedAt:number},seconds:number,limit:number,maxOffset:number,maxS:number,step?:RemoteStepPredictor):State{
+    const dt=clamp(seconds,0,Math.min(limit,REMOTE_PREDICTION_LIMIT_SECONDS));
+    if(!step)return extrapolateRoadState(snapshot.state,dt,limit,maxS,maxOffset);
+    if(this.predictionAnchor!==snapshot){this.predictionAnchor=snapshot;this.predictedStates=[snapshot.state];}
+    const count=Math.floor(dt/STEP+1e-8);
+    while(this.predictedStates.length<=count){
+      const age=(this.predictedStates.length-1)*STEP;
+      this.predictedStates.push(step(this.predictedStates.at(-1)!,age,snapshot.state));
+    }
+    const state=this.predictedStates[count],remainder=Math.max(0,dt-count*STEP);
+    // The fixed simulation supplies the whole steps; interpolate only the
+    // fraction of a step so rendering is independent of the display rate.
+    return extrapolateRoadState(state,remainder,STEP,maxS,maxOffset);
+  }
+  private recover(sampled:State,recovery:RemoteRecovery,at:number,maxOffset:number,maxS:number):State{
+    const age=at-recovery.after.receivedAt;
+    if(age<0)return sampled;
+    const fade=(duration:number)=>{const t=clamp(age/duration,0,1);return 1-t*t*(3-2*t);};
+    const predicted=recovery.state,authoritative=recovery.after.state,weight=fade(REMOTE_RECOVERY_MS),out={...sampled};
+    out.s+=(predicted.s-authoritative.s)*fade(recovery.longitudinalMs);
+    for(const key of ['offset','speed','slip','steer','rpm','roll','pitch','heave','bounce','slide','throttle'] as const)out[key]+=(predicted[key]-authoritative[key])*weight;
+    for(const key of ['direction','yaw'] as const){const d=((predicted[key]-authoritative[key]+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI;out[key]+=d*weight;}
+    return {...out,offset:clamp(out.offset,-maxOffset,maxOffset),s:Math.min(maxS,out.s),speed:Math.max(0,out.speed)};
+  }
+  private remember(state:State,targetTick:number,allowReverseCorrection=false){
     if(!this.lastSample){this.lastSample=state;this.lastOutputTick=targetTick;return state;}
     let s=state.s;
     if(Math.cos(state.direction)>=0){
       const elapsedTicks=Math.max(0,targetTick-this.lastOutputTick),maxAdvance=(Math.max(state.speed,this.lastSample.speed)+3)*elapsedTicks/60;
-      s=clamp(s,this.lastSample.s,this.lastSample.s+maxAdvance);
+      // A car that actually stopped during an outage may be behind its
+      // predicted position. Permit a slow correction instead of pinning it
+      // forever ahead of the authoritative vehicle.
+      const retreat=allowReverseCorrection?6*elapsedTicks/60:0;
+      s=clamp(s,this.lastSample.s-retreat,this.lastSample.s+maxAdvance);
     }
     const out=s===state.s?state:{...state,s};
     this.lastSample=out;this.lastOutputTick=targetTick;return out;
@@ -129,27 +168,59 @@ export class RemoteSnapshotBuffer{
     out.yaw=angle(a.state.yaw,b.state.yaw);out.dents=[...b.state.dents];
     return this.remember(out,target);
   }
-  sampleLive(now:number,maxExtrapolationSeconds=1.5,maxOffset=Infinity,maxS=Infinity):State|undefined{
+  sampleLive(now:number,maxExtrapolationSeconds=REMOTE_PREDICTION_LIMIT_SECONDS,maxOffset=Infinity,maxS=Infinity,step?:RemoteStepPredictor):State|undefined{
     if(!this.snapshots.length)return;
     // Drive WebSocket rendering on a jitter-buffered arrival timeline. The
     // D1/Worker tick epoch can drift from the local clock and snapshots may
     // arrive in bursts; arrival-time interpolation keeps the rendered car
     // moving between authoritative updates.
-    const delay=this.interval*(1000/60),targetAt=this.lastSampleAt=Math.max(this.lastSampleAt,now-delay),renderTick=now*60/1000;
+    const delay=this.interval*(1000/60),desired=now-delay,frameMs=now-this.lastSampleNow;
+    // A growing jitter buffer must slow the playback clock gently, never
+    // pause it while the desired delay catches up with the last frame.
+    const targetAt=this.lastSampleAt=Number.isFinite(this.lastSampleNow)&&frameMs>=0&&frameMs<500
+      ?clamp(desired,this.lastSampleAt+frameMs*.85,this.lastSampleAt+frameMs*1.15):Math.max(this.lastSampleAt,desired);
+    this.lastSampleNow=now;
+    const renderTick=now*60/1000;
     const timeline=[...this.snapshots].sort((a,b)=>a.receivedAt-b.receivedAt);
     if(targetAt<=timeline[0].receivedAt)return this.remember(timeline[0].state,renderTick);
     const i=timeline.findIndex(item=>item.receivedAt>=targetAt);
+    let sampled:State;
     if(i>0){
-      const a=timeline[i-1],b=timeline[i],f=clamp((targetAt-a.receivedAt)/Math.max(1,b.receivedAt-a.receivedAt),0,1),out={...b.state};
-      for(const key of ['s','offset','direction','speed','slip','steer','rpm','roll','pitch','heave','bounce','impact','railCooldown','panel','damage','heat','slide','throttle','shiftCooldown','finish'] as const)out[key]=a.state[key]+(b.state[key]-a.state[key])*f;
-      const angle=(from:number,to:number)=>{const d=((to-from+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI;return from+d*f;};
-      out.yaw=angle(a.state.yaw,b.state.yaw);out.dents=[...b.state.dents];
-      return this.remember(out,renderTick);
+      const a=timeline[i-1],b=timeline[i],gap=b.receivedAt-a.receivedAt;
+      if(gap>REMOTE_GAP_THRESHOLD_MS&&targetAt<b.receivedAt){
+        // A late packet must not turn the entire missing interval into a
+        // slow interpolation from its old endpoint. Keep simulating through it.
+        sampled=this.predict(a,(targetAt-a.receivedAt)/1000,maxExtrapolationSeconds,maxOffset,maxS,step);
+      }else{
+        const f=clamp((targetAt-a.receivedAt)/Math.max(1,gap),0,1),out={...b.state};
+        for(const key of ['s','offset','direction','speed','slip','steer','rpm','roll','pitch','heave','bounce','impact','railCooldown','panel','damage','heat','slide','throttle','shiftCooldown','finish'] as const)out[key]=a.state[key]+(b.state[key]-a.state[key])*f;
+        const angle=(from:number,to:number)=>{const d=((to-from+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI;return from+d*f;};
+        out.yaw=angle(a.state.yaw,b.state.yaw);out.dents=[...b.state.dents];sampled=out;
+      }
+    }else{
+      const last=timeline.at(-1)!;
+      sampled=this.predict(last,(targetAt-last.receivedAt)/1000,maxExtrapolationSeconds,maxOffset,maxS,step);
     }
-    const last=timeline.at(-1)!,elapsed=clamp((targetAt-last.receivedAt)/1000,0,maxExtrapolationSeconds);
-    return this.remember(extrapolateRoadState(last.state,elapsed,maxExtrapolationSeconds,maxS,maxOffset),renderTick);
+    // When a stream resumes, carry the prediction error forward and remove it
+    // over a short interval. This keeps the first recovered packet continuous.
+    for(let j=timeline.length-1;j>0;j--){
+      const a=timeline[j-1],b=timeline[j],age=targetAt-b.receivedAt;
+      if(age<0||age>=REMOTE_MAX_RECOVERY_MS||b.receivedAt-a.receivedAt<=REMOTE_GAP_THRESHOLD_MS)continue;
+      if(!this.recoveryPrediction||b.receivedAt>this.recoveryPrediction.after.receivedAt){
+        let predicted=this.predict(a,(b.receivedAt-a.receivedAt)/1000,maxExtrapolationSeconds,maxOffset,maxS,step);
+        if(this.recoveryPrediction)predicted=this.recover(predicted,this.recoveryPrediction,b.receivedAt,maxOffset,maxS);
+        // Spread distance error over enough time that recovering from an
+        // overprediction does not make a moving car appear to stop.
+        const longitudinalMs=clamp(1500*Math.abs(predicted.s-b.state.s)/Math.max(4,b.state.speed*.20),REMOTE_RECOVERY_MS,REMOTE_MAX_RECOVERY_MS);
+        this.recoveryPrediction={after:b,state:predicted,longitudinalMs};
+      }
+      break;
+    }
+    // Keep the correction even after the old gap snapshots leave the ring.
+    if(this.recoveryPrediction)sampled=this.recover(sampled,this.recoveryPrediction,targetAt,maxOffset,maxS);
+    return this.remember(sampled,renderTick,!!this.recoveryPrediction&&this.recoveryPrediction.after.state.speed<3);
   }
-  clear(){this.snapshots=[];this.lastArrival=0;this.lastSampleTick=-Infinity;this.lastSampleAt=-Infinity;this.lastOutputTick=-Infinity;this.lastSample=undefined;this.interval=6;this.arrivalInterval=100;this.jitter=0;}
+  clear(){this.snapshots=[];this.lastArrival=0;this.lastSampleTick=-Infinity;this.lastSampleAt=-Infinity;this.lastSampleNow=-Infinity;this.lastOutputTick=-Infinity;this.lastSample=undefined;this.interval=6;this.arrivalInterval=100;this.jitter=0;this.predictionAnchor=undefined;this.predictedStates=[];this.recoveryPrediction=undefined;}
 }
 
 /** Avoid a visible snap when a peer changes between direct RTC and server snapshots. */

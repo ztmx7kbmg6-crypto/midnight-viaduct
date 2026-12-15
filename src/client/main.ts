@@ -5,7 +5,8 @@ import { DrivingAudio } from './audio.js';
 import { angleDifference, routes, tracks, type Track } from '../shared/tracks.js';
 import { STEP, cars, clamp, finishDistance, spawn, steeringInput, stepButtonSteering, type Driver, type Input, type RoomState, type Reactions, type State } from '../shared/physics.js';
 import { ARM_TIMEOUT_MS, PREPARE_TIMEOUT_MS, SOLO_START_LEAD_MS, SYNC_TIMEOUT_MS, countdownLabel, epochToPerformanceStart, scheduleRaceStartAt } from '../shared/race-clock.js';
-import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,PEER_POSE_SEND_INTERVAL_MS,peerRetryDelayMs,PeerPoseBuffer,RemoteRenderContinuity,RemoteSnapshotBuffer,RttWindow,shouldUsePeerPose} from './netcode.js';
+import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,PEER_POSE_SEND_INTERVAL_MS,peerRetryDelayMs,PeerPoseBuffer,REMOTE_PREDICTION_LIMIT_SECONDS,RemoteRenderContinuity,RemoteSnapshotBuffer,RttWindow,shouldUsePeerPose} from './netcode.js';
+import {stepRemoteMotion} from './remote-motion.js';
 
 type RemoteRenderDiagnostic={frames:number;activeFrames:number;stalledFrames:number;nearZeroMovementFrames:number;nearZeroWhileLatestAdvancing:number;nearZeroRun:number;nearZeroRunMax:number;transitionFrames:number;transitionNearZeroFrames:number;impactFrames:number;stalledWithImpact:number;reverseFrames:number;forwardMeters:number;sourceTravelMeters:number;sourceStationaryPackets:number;sourceSpeedTotal:number;sourceSpeedSamples:number;lastSourceS:number|null;lastSourceOffset:number|null;lastLatestPeerS:number|null;lastLatestPeerOffset:number|null;lastRawPeerS:number|null;lastRawPeerOffset:number|null;lastSampleTargetTick:number|null;maxGapMs:number;peerFrames:number;websocketFrames:number;lastAt:number;lastS:number;lastOffset:number;gaps:number[];sourceStepMeters:number[];sourceTickDeltas:number[];peerLagMeters:number[];peerStepMeters:number[];rawPeerStepMeters:number[];sampleTargetDeltas:number[];sampleGapTicks:number[];sampleInterpolationFractions:number[];sampleModes:Record<string,number>;sampleFreezeTrace:Array<Record<string,number|string>>;websocketBufferTicks:number[];peerBufferTicks:number[];peerFallbacks:Record<string,number>;posePackets:number;duplicatePoseTicks:number;outOfOrderPoseTicks:number;newestPoseTick:number|null;poseAges:number[]};
 declare global {interface Window {__raceNetDiagnostics?:Record<string,RemoteRenderDiagnostic>}}
@@ -874,7 +875,8 @@ function interpolate(a:State,b:State,t:number):State {
   return out;
 }
 function remoteState(p:Driver,now:number) {
-  const state=history.get(p.id)?.sampleLive(now,1.5,track.route.width/2-1,track.closed?Infinity:track.length-2);
+  const state=history.get(p.id)?.sampleLive(now,REMOTE_PREDICTION_LIMIT_SECONDS,track.route.width/2-1,track.closed?Infinity:track.length-2,
+    (previous,age,anchor)=>stepRemoteMotion(previous,track,cars[p.car],wet,age,anchor));
   return state??p.state;
 }
 function remoteVisualState(p:Driver,tick:number,dt:number,now:number){

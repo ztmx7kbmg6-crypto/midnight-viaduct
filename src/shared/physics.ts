@@ -239,15 +239,19 @@ function cornerSpeeds(track:Track){
   }
   profiles.set(track,profile);return profile;
 }
-export function aiInput(v:State,track:Track,lane:number,pace:number,wet=false):Input{
-  const profile=cornerSpeeds(track);
-  const idx=Math.min(profile.length-1,Math.max(0,Math.floor((v.s+v.speed*.16)/track.spacing)));
-  const target=Math.min(pace,profile[idx]*(wet?.9:1));
+/** Look ahead along a lane, shared by NPC driving and visual gap prediction. */
+export function aiSteering(v:State,track:Track,lane:number):number{
   const look=clamp(3+v.speed*.42,6,42);
   const a=pose(v,track),b=track.at(v.s+look);
   const bearing=Math.atan2(b.x+Math.cos(b.heading)*lane-a.x,b.z-Math.sin(b.heading)*lane-a.z);
   const err=angleDifference(track.at(v.s).heading+v.direction,bearing);
-  const steer=clamp(Math.atan(5.34*Math.sin(err)/look)/wheelAngle(1,v.speed)*1.18,-1,1);
+  return clamp(Math.atan(5.34*Math.sin(err)/look)/wheelAngle(1,v.speed)*1.18,-1,1);
+}
+export function aiInput(v:State,track:Track,lane:number,pace:number,wet=false):Input{
+  const profile=cornerSpeeds(track);
+  const idx=Math.min(profile.length-1,Math.max(0,Math.floor((v.s+v.speed*.16)/track.spacing)));
+  const target=Math.min(pace,profile[idx]*(wet?.9:1));
+  const steer=aiSteering(v,track,lane);
   return {gas:clamp((target-v.speed)*.33+.55,0,1),brake:clamp((v.speed-target)*.32,0,1),
     steer,lights:true,manual:false,gearUp:false,gearDown:false};
 }
