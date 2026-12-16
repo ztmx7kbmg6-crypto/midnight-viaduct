@@ -1065,7 +1065,7 @@ function drawHud(drivers:Driver[],local:Driver,tick:number) {
 const menuDriver:Driver={id:'showroom',name:'YOU',car:0,slot:0,ack:0,state:spawn()};
 function renderFrame(now:number) {
   requestAnimationFrame(renderFrame);
-  if(rawFrame){const interval=now-rawFrame;if(interval>3&&interval<40)displayMs=displayMs*.94+interval*.06;}rawFrame=now;
+  if(rawFrame){const interval=now-rawFrame;if(interval>3&&interval<40)displayMs=Math.min(1000/60,interval<displayMs?displayMs*.8+interval*.2:displayMs*.999+interval*.001);}rawFrame=now;
   const cap=Number(fpsTarget.value),period=1000/Math.max(1,cap);
   if(!frameDue||now-frameDue>period*3)frameDue=now;
   if(now+.45<frameDue)return;

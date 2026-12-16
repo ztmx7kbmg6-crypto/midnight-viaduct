@@ -30,7 +30,9 @@ function simulateTick(){
     const obstacle=nearby.filter(other=>other.state.s>player.state.s-6&&other.state.speed<player.state.speed+3).sort((a,b)=>a.state.s-b.state.s)[0];
     if(obstacle)lane=-Math.sign(obstacle.state.offset)*2;
     const command=index===0?playerInput:aiInput(player.state,track,lane,[61,79,94,112][difficulty]+index*1.6,wet,difficulty);
-    simulate(player.state,command,track,effectiveCar(player.car,player.build),tick+1,wet);
+    const base=effectiveCar(player.car,player.build);
+    const tuned=index>0&&difficulty===3?{...base,power:base.power*1.3,top:base.top*1.12,grip:base.grip*1.13}:base;
+    simulate(player.state,command,track,tuned,tick+1,wet);
     hitTraffic(player.state,nearby,track,reactions,tick,cars[player.car]?.id==='ramjet-omega');
   }
   if(!drivers.some(player=>player.state.finish))resolveContacts(drivers,track);
