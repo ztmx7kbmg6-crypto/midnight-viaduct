@@ -7,7 +7,7 @@ export type AccountSettings={
   steering:'slider'|'buttons';
   sensitivity:number;
   quality:'ultra'|'high'|'performance'|'minimum';
-  fps:'stable'|'90'|'120'|'native';
+  fps:'30'|'60'|'90'|'120'|'stable'|'native';
   garage:Record<string,{paint?:string}>;
 };
 export type AccountProfile={settings:AccountSettings;revision:number};
@@ -21,7 +21,7 @@ export function validateAccountSettings(value:unknown):AccountSettings|null{
     !['auto','manual'].includes(String(s.transmission))||!['slider','buttons'].includes(String(s.steering))||
     typeof s.sensitivity!=='number'||!Number.isInteger(s.sensitivity)||s.sensitivity<60||s.sensitivity>140||s.sensitivity%5!==0||
     !['ultra','high','performance','minimum'].includes(String(s.quality))||
-    (s.fps!==undefined&&!['stable','90','120','native'].includes(String(s.fps))))return null;
+    (s.fps!==undefined&&!['30','60','90','120','stable','native'].includes(String(s.fps))))return null;
   const garage:AccountSettings['garage']={};
   if(s.garage!==undefined){
     if(!s.garage||typeof s.garage!=='object'||Array.isArray(s.garage))return null;
@@ -34,5 +34,5 @@ export function validateAccountSettings(value:unknown):AccountSettings|null{
   }
   return {driver:s.driver.trim(),car:s.car,transmission:s.transmission as AccountSettings['transmission'],
     steering:s.steering as AccountSettings['steering'],sensitivity:s.sensitivity,
-    quality:s.quality as AccountSettings['quality'],fps:(s.fps??'stable') as AccountSettings['fps'],garage};
+    quality:s.quality as AccountSettings['quality'],fps:(s.fps??'60') as AccountSettings['fps'],garage};
 }

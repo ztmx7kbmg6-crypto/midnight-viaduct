@@ -390,7 +390,7 @@ el('again').onclick=()=>{
 const quality=el<HTMLSelectElement>('quality');
 const fpsTarget=el<HTMLSelectElement>('fps-target');
 let savedFps='';try{savedFps=localStorage.getItem('mv-fps-target')??'';}catch{}
-fpsTarget.value=['stable','90','120','native'].includes(savedFps)?savedFps:'stable';
+fpsTarget.value=savedFps==='stable'?'60':savedFps==='native'?'120':['30','60','90','120'].includes(savedFps)?savedFps:'60';
 fpsTarget.onchange=()=>{try{localStorage.setItem('mv-fps-target',fpsTarget.value);}catch{}renderer?.setFrameMode(fpsTarget.value);};
 const requestedQuality=new URLSearchParams(location.search).get('quality');
 let savedQuality='';
@@ -415,7 +415,7 @@ const account=setupAccount(()=>{
   steeringMode.value=settings.steering;steeringMode.dispatchEvent(new Event('change'));
   steeringSensitivity.value=String(settings.sensitivity);steeringSensitivity.dispatchEvent(new Event('input'));
   quality.value=settings.quality;quality.dispatchEvent(new Event('change'));
-  fpsTarget.value=settings.fps;fpsTarget.dispatchEvent(new Event('change'));
+  fpsTarget.value=settings.fps==='stable'?'60':settings.fps==='native'?'120':settings.fps;fpsTarget.dispatchEvent(new Event('change'));
   selection();
 });
 const career=setupCareer(account,{
@@ -1052,7 +1052,7 @@ function drawHud(drivers:Driver[],local:Driver,tick:number) {
 const menuDriver:Driver={id:'showroom',name:'YOU',car:0,slot:0,ack:0,state:spawn()};
 function renderFrame(now:number) {
   requestAnimationFrame(renderFrame);
-  const cap=fpsTarget.value==='stable'?60:fpsTarget.value==='native'?0:Number(fpsTarget.value);
+  const cap=Number(fpsTarget.value);
   if(cap>0&&now-lastFrame<1000/cap)return;
   const dt=clamp((now-lastFrame)/1000,0,.25);lastFrame=now;
   let local:Driver|undefined, drivers:Driver[]=[], tick=0;

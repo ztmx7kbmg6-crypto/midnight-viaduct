@@ -343,7 +343,7 @@ export class GameRender {
     this.simple.enabled=!this.reflection;
   }
   get preset(){return this.minimum?'minimum':this.quick?'performance':this.ultra?'ultra':'high';}
-  setFrameMode(value:string){this.stableFps=value==='stable';this.stableSlowFrames=0;this.stableFastFrames=0;this.bloom.enabled=!this.quick&&!this.stableFps;this.speedPass.uniforms.lowCost.value=Number(this.quick||this.stableFps);void this.makeReflection();}
+  setFrameMode(value:string){this.stableFps=value==='30'||value==='60'||value==='stable';this.stableSlowFrames=0;this.stableFastFrames=0;this.bloom.enabled=!this.quick&&!this.stableFps;this.speedPass.uniforms.lowCost.value=Number(this.quick||this.stableFps);void this.makeReflection();}
   setQuality(value:string){
     const wasQuick=this.quick;
     this.minimum=value==='minimum';
