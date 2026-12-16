@@ -15,9 +15,12 @@ body.driving #header,body.driving #selectors,body.driving #intro,body.driving #s
 select{pointer-events:auto;background:#151b24;color:#fff;border:1px solid #505661;padding:10px;border-radius:4px;font:600 13px sans-serif}
 #votes{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
 .routes{max-height:221px;overflow:auto}
-#quality{font:700 11px monospace;padding:7px;max-width:155px}
+#quality,#fps-target{font:700 11px monospace;padding:7px;max-width:155px}
 #hud #quality{position:absolute;right:20px;top:12px;pointer-events:auto}
+#hud #fps-target{position:absolute;right:20px;top:46px;pointer-events:auto}
 #hud .map{top:52px}
+.distance-left{display:flex;justify-content:space-between;align-items:center;padding:3px 2px 5px;color:#d9e3ef;font:700 9px/1 ui-monospace,monospace;letter-spacing:.08em}.distance-left b{color:#fff;font-size:12px}
+#challenge-caption{position:absolute;top:18%;left:50%;transform:translateX(-50%);padding:10px 28px;border:1px solid #fff8;background:linear-gradient(100deg,#48120dcc,#e74c19ee,#48120dcc);color:#fff;font:900 italic clamp(24px,5vw,64px)/1.1 system-ui,sans-serif;letter-spacing:.12em;text-shadow:0 3px 12px #000;box-shadow:0 0 26px #ff521b99;animation:challenge-in .32s ease-out,challenge-out .6s ease-in 3.8s forwards;white-space:nowrap;z-index:4}@keyframes challenge-in{from{opacity:0;transform:translate(-50%,-30px) scale(.86)}to{opacity:1;transform:translate(-50%,0) scale(1)}}@keyframes challenge-out{to{opacity:0;transform:translate(-50%,-12px)}}
 @media(max-width:640px){#quality{max-width:84px}header{padding:0 8px;gap:3px}.wordmark{font-size:11px}nav{gap:0}nav button{padding:3px}}
 #cars{overflow-x:auto;max-width:100%;padding-bottom:7px;scrollbar-color:#ff7544 #141821}
 .car-choice{flex:none;white-space:nowrap;padding:10px}

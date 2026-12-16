@@ -13,6 +13,7 @@ export type AccountApiOptions={
   ip:string;
   verify?:(token:string,clientId:string,nonce:string)=>Promise<{sub:string;name:string}>;
   canInvite?:(sub:string,code:string)=>Promise<boolean>;
+  findActiveRace?:(friendCode:string)=>Promise<string|null>;
 };
 
 const googleKeys=createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
@@ -113,7 +114,7 @@ export async function accountApi(request:Request,options:AccountApiOptions):Prom
     if(!session)return reply({error:'unauthorized'},401);
     if(path.startsWith('/auth/career')){
       const body=request.method==='POST'?await readBody(request):null;
-      const result=await careerApi(request,store,session.sub,body,options.canInvite);
+      const result=await careerApi(request,store,session.sub,body,options.canInvite,options.findActiveRace);
       return reply(result.body,result.status);
     }
     const user:AccountUser={name:session.name};

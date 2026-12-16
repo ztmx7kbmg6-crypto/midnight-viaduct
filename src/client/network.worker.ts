@@ -20,6 +20,7 @@ let inputCount=0,inputPort:MessagePort|undefined;
 let clientId='',syncAckKey='',lastSyncAckAt=0,latestRttMs=0;
 const pulseTimes=new Map<number,number>();
 let latestRoom:RoomState|undefined,lastPulseAt=0;
+const phaseRank:Record<string,number>={lobby:0,preparing:1,syncing:2,arming:3,countdown:4,race:5,results:6};
 
 function post(message:WorkerEvent){
   try{scope.postMessage(message);}catch{/* The owning page may already be gone. */}
@@ -78,7 +79,11 @@ function connect(endpoint:string){
       if(!message||typeof message!=='object'||Array.isArray(message))return;
       const packet=message as Record<string,unknown>;
       if(packet.type==='hello'&&typeof packet.id==='string')clientId=packet.id;
-      if(packet.room&&typeof packet.room==='object'&&!Array.isArray(packet.room))latestRoom=packet.room as RoomState;
+      if(packet.room&&typeof packet.room==='object'&&!Array.isArray(packet.room)){
+        const candidate=packet.room as RoomState;
+        if(!latestRoom||candidate.start!==latestRoom.start||((phaseRank[candidate.phase]??0)>=(phaseRank[latestRoom.phase]??0)&&candidate.tick>=latestRoom.tick))latestRoom=candidate;
+        else packet.room=latestRoom;
+      }
       if(packet.room&&typeof packet.room==='object'&&!Array.isArray(packet.room))acknowledgeSync(packet.room as Record<string,unknown>);
       if(packet.type==='left')pulseActive=false;
       if(packet.type==='room'&&typeof packet.echo==='number'){

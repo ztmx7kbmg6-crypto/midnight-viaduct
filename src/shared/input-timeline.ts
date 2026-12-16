@@ -37,7 +37,7 @@ export function inputAtTime(
   return result;
 }
 
-/** A held control becomes neutral after roughly 400 ms without a server-received sample. */
-export function inputIsFreshAt(frame:InputFrame,tickTime:number,maxAgeMs=400){
+/** Hold the last sampled control briefly through mobile/Wi-Fi jitter; still fail safe on a real disconnect. */
+export function inputIsFreshAt(frame:InputFrame,tickTime:number,maxAgeMs=800){
   return tickTime-frame.at<maxAgeMs;
 }

@@ -38,6 +38,7 @@ const peerChannels=new Map<string,RTCDataChannel>();
 const peerProbeAt=new Map<string,number>();
 let lastPeerPose=0,lastPeerMetrics=0,peerPoseSent=0,peerPoseReceived=0;
 let lastPeerContactReport=0;
+const phaseRank:Record<string,number>={lobby:0,preparing:1,syncing:2,arming:3,countdown:4,race:5,results:6};
 const peerStates=new Map<string,LivePeerState&{tick:number}>(),peerRtts=new Map<string,number>();
 function postState(now:number){
   if(!state||now-lastPublished<40)return;
@@ -48,6 +49,9 @@ function postState(now:number){
 function installRoom(next:RoomState,id:string,startAtPerf?:number){
   const selfPlayer=next.players.find(player=>player.id===id);
   if(!selfPlayer)return;
+  // Cross-isolate D1 reads can briefly return an older revision. Never roll a
+  // live local prediction back to that stale room snapshot.
+  if(room&&room.start===next.start&&((phaseRank[next.phase]??0)<(phaseRank[room.phase]??0)||((phaseRank[next.phase]??0)===(phaseRank[room.phase]??0)&&next.tick<room.tick)))return;
   const previousState=state,wasRacing=room?.phase==='race';
   const newRace=roomStart!==next.start&&(next.phase==='countdown'||next.phase==='race');
   if(newRace){roomStart=next.start;raceStartAtPerf=startAtPerf??performance.now();sequence=0;poseSequence=0;pending=[];peerStates.clear();peerRtts.clear();lastPeerContactReport=0;visualCorrection.reset();input={gas:0,brake:0,steer:0,lights:true,manual:false,gearUp:false,gearDown:false};}

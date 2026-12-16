@@ -37,8 +37,8 @@ const localRooms=new Map<string,Room>();
 // Cross-isolate rooms use D1 as their shared transport. Keep this cadence
 // close to the pulse throttle so WebSocket fallback does not render only a
 // few new poses per second. Local rooms avoid these operations entirely.
-const DISTRIBUTED_ROOM_POLL_MS=50;
-const DISTRIBUTED_ROOM_CHECKPOINT_MS=100;
+const DISTRIBUTED_ROOM_POLL_MS=80;
+const DISTRIBUTED_ROOM_CHECKPOINT_MS=80;
 const emotes=new Set(['👍','⚡','🌙','🏁']);
 const stepMs=STEP*1000;
 let schemaReady:Promise<void>|undefined;
@@ -51,7 +51,12 @@ export default {async fetch(request:Request,env:Env,ctx?:ExecutionContext):Promi
   const url=new URL(request.url);
   if(url.pathname.startsWith('/auth/')){
     const origins=new Set([...allowedOrigins,...(env.ACCOUNT_ORIGINS??'').split(',').map(s=>s.trim()).filter(Boolean)]);
-    return accountApi(request,{clientId:env.GOOGLE_CLIENT_ID,origins,store:accountStore(env.DB),ip:request.headers.get('CF-Connecting-IP')??'unknown',canInvite:async(sub,code)=>{const room=await readStored(env.DB,code);return !!room&&['lobby','results'].includes(room.model.phase)&&Object.entries(room.accounts??{}).some(([id,account])=>account===sub&&room.model.players.some(p=>p.id===id));}});
+    return accountApi(request,{clientId:env.GOOGLE_CLIENT_ID,origins,store:accountStore(env.DB),ip:request.headers.get('CF-Connecting-IP')??'unknown',canInvite:async(sub,code)=>{const room=await readStored(env.DB,code);return !!room&&['lobby','results'].includes(room.model.phase)&&Object.entries(room.accounts??{}).some(([id,account])=>account===sub&&room.model.players.some(p=>p.id===id));},findActiveRace:async(friendCode)=>{
+      const friend=await env.DB.prepare('SELECT sub FROM mv_careers WHERE code=?').bind(friendCode).first<{sub:string}>();if(!friend)return null;
+      const rows=await env.DB.prepare("SELECT code,data FROM mv_rooms WHERE updated_at>? ORDER BY updated_at DESC LIMIT 100").bind(Date.now()-15000).all<{code:string;data:string}>();
+      for(const row of rows.results){try{const stored=JSON.parse(row.data) as Stored;if(stored.model.phase==='race'&&stored.model.players.length<5&&Object.values(stored.accounts??{}).includes(friend.sub))return row.code;}catch{/* Ignore corrupt or expired snapshots. */}}
+      return null;
+    }});
   }
   if(url.pathname==='/race'){
     if(!env.ROOM_HUB)return new Response('Room hub is not configured',{status:503});
@@ -244,7 +249,7 @@ async function processInput(member:Member,frame:WireInput,db:D1Database){
  if((room.model.phase!=='race'&&!clockReached)||!Number.isSafeInteger(frame.seq)||frame.seq<=member.lastSeq||now-member.lastInputAt<22)return;
  member.lastSeq=frame.seq;member.lastInputAt=now;member.lastInputEcho=Number.isFinite(frame.echoAt)?frame.echoAt:0;
  const inputFrame={seq:frame.seq,input:frame.input,at:now};rememberInputFrame(room.model.code,member.id,inputFrame);
- if(!hasAllLocalPlayers(room)&&now-member.lastInputPersistAt>=100){member.lastInputPersistAt=now;await writeInputFrame(db,room.model.code,member.id,frame.seq,frame.input,now);}
+ if(!hasAllLocalPlayers(room)&&now-member.lastInputPersistAt>=50){member.lastInputPersistAt=now;await writeInputFrame(db,room.model.code,member.id,frame.seq,frame.input,now);}
  if(room.model.host!==member.id)return;
  const previous=room.data,next=structuredClone(previous),previousPhase=previous.model.phase;
  advance(next,now,recentInputFrames(room.model.code,now,previous.lastTickAt),true);
@@ -277,20 +282,24 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database,ctx
   if(msg.token&&!session)return fail(member,'ログインの有効期限が切れています。再ログインしてください。');
   let build:MyCar|undefined;
   if(msg.buildId){if(!session)return fail(member,'マイカーにはログインが必要です。');build=(await getCareer(store,session.sub)).career.cars.find(c=>c.id===msg.buildId);if(!build||cars[car].id!==build.base)return fail(member,'マイカーを確認できません。');}
-  let data:Stored|null=null;
+  let data:Stored|null=null;let interrupting=false;
   if(type==='create'){
    const track=typeof msg.track==='string'?msg.track:'c1';if(!tracks.has(track))return fail(member,'コースを選択してください。');
    for(let i=0;i<30;i++){const code=randomCode();const model:RoomState={code,track,host:member.id,phase:'lobby',tick:0,start:0,players:[]};const candidate:Stored={model,lastTickAt:Date.now(),ended:-1,inputs:{},revision:0};if(await createStored(db,candidate)){data=candidate;break;}}
   }else{
    if(typeof msg.code!=='string'||!/^\d{6}$/.test(msg.code.trim()))return fail(member,'数字6桁のルームコードを入力してください。');data=await readStored(db,msg.code.trim().toUpperCase());if(!data)return fail(member,'ルームが見つかりません。');
-   if(!['lobby','results'].includes(data.model.phase))return fail(member,'レース中です。レース終了後に参加してください。');
+   if(data.model.phase==='race'&&msg.interrupt===true&&session){
+    const racers=[...new Set(Object.entries(data.accounts??{}).filter(([id])=>data!.model.players.some(p=>p.id===id)).map(([,sub])=>sub))].filter(sub=>sub!==session.sub);
+    for(const friendSub of racers){const a=session.sub<friendSub?session.sub:friendSub,b=session.sub<friendSub?friendSub:session.sub;const friendship=await db.prepare('SELECT 1 FROM mv_friends WHERE a=? AND b=? AND accepted=1').bind(a,b).first();if(friendship){interrupting=true;break;}}
+    if(!interrupting)return fail(member,'このレースに割り込めるフレンドがいないか、参加枠がありません。');
+   }else if(!['lobby','results'].includes(data.model.phase))return fail(member,'レース中はフレンド画面の「割り込む」から参加してください。');
    if(data.model.players.length>=5)return fail(member,'ルームは満員です。');
   }
   if(!data)return fail(member,'ルームを作成できませんでした。もう一度お試しください。');
-  const added=await mutate(db,data.model.code,stored=>{if(!['lobby','results'].includes(stored.model.phase)||stored.model.players.length>=5)return false;const slot=[0,1,2,3,4].find(i=>!stored.model.players.some(p=>p.slot===i));if(slot===undefined)return false;const vote=typeof msg.track==='string'&&tracks.has(msg.track)?msg.track:stored.model.track;stored.model.players.push({id:member.id,vote,day:msg.day===true,name:clean(msg.name,18)||'Driver',car,build,slot,ack:0,state:spawn(slot)});if(session)(stored.accounts??={})[member.id]=session.sub;stored.inputs[member.id]={seq:0,input:neutral,at:Date.now()};});
+  const added=await mutate(db,data.model.code,stored=>{if((!['lobby','results'].includes(stored.model.phase)&&!(interrupting&&stored.model.phase==='race'))||stored.model.players.length>=5)return false;const slot=[0,1,2,3,4].find(i=>!stored.model.players.some(p=>p.slot===i));if(slot===undefined)return false;const vote=typeof msg.track==='string'&&tracks.has(msg.track)?msg.track:stored.model.track;const state=spawn(slot);if(interrupting){state.s=Math.max(25,Math.min(...stored.model.players.map(p=>p.state.s))-9);state.speed=Math.max(12,Math.min(...stored.model.players.map(p=>p.state.speed)));}stored.model.players.push({id:member.id,vote,day:msg.day===true,name:clean(msg.name,18)||'Driver',car,build,slot,ack:0,state});if(session)(stored.accounts??={})[member.id]=session.sub;stored.inputs[member.id]={seq:0,input:neutral,at:Date.now()};});
   if(!added||!added.model.players.some(p=>p.id===member.id))return fail(member,'レース中または満員のため参加できません。');
   member.lastEventId=(await db.prepare('SELECT COALESCE(MAX(id),0) AS id FROM mv_room_events WHERE code=?').bind(added.model.code).first<{id:number}>())?.id??0;
-  const room=bindRoom(member,added,db);member.lastSeq=0;if(member.closed){member.disconnect?.();return;}sendRoom(room);return;
+  const room=bindRoom(member,added,db);member.lastSeq=0;if(member.closed){member.disconnect?.();return;}sendRoom(room);if(interrupting)for(const peer of room.members)if(!peer.closed)send(peer,{type:'challenge',name:clean(msg.name,18)||'挑戦者'});return;
  }
  let room=member.room;if(!room)return;
  if(type==='input'){
@@ -422,7 +431,24 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database,ctx
  if(type==='leave'){await leave(member,db);send(member,{type:'left'});return;}
  if(type==='vote'){
   if(!['lobby','results'].includes(room.model.phase)||typeof msg.track!=='string'||!tracks.has(msg.track))return;
-  const data=await mutate(db,room.model.code,d=>{const p=d.model.players.find(p=>p.id===member.id);if(!p||!['lobby','results'].includes(d.model.phase))return false;p.vote=msg.track as string;p.day=msg.day===true;});if(data){room.model=data.model;room.data=data;sendRoom(room);}return;
+  const data=await mutate(db,room.model.code,d=>{const p=d.model.players.find(p=>p.id===member.id);if(!p||!['lobby','results'].includes(d.model.phase))return false;p.vote=msg.track as string;p.day=msg.day===true;if(typeof msg.car==='number'&&Number.isInteger(msg.car)&&cars[msg.car])p.car=msg.car;p.ready=false;});if(data){room.model=data.model;room.data=data;sendRoom(room);}return;
+ }
+ if(type==='race-ready'){
+  if(!['lobby','results'].includes(room.model.phase)||typeof msg.track!=='string'||!tracks.has(msg.track))return;
+  const session=msg.token?await resolveAccountSession(accountStore(db),msg.token):null;
+  if(msg.token&&!session)return fail(member,'ログインの有効期限が切れています。再ログインしてください。');
+  const car=typeof msg.car==='number'&&Number.isInteger(msg.car)&&cars[msg.car]?msg.car:player.car;
+  let build:MyCar|undefined;
+  if(msg.buildId){if(!session)return fail(member,'マイカーにはログインが必要です。');build=(await getCareer(accountStore(db),session.sub)).career.cars.find(c=>c.id===msg.buildId);if(!build||cars[car].id!==build.base)return fail(member,'マイカーを確認できません。');}
+  const data=await mutate(db,room.model.code,d=>{
+   if(!['lobby','results'].includes(d.model.phase))return false;
+   const self=d.model.players.find(p=>p.id===member.id);if(!self)return false;
+   self.vote=msg.track as string;self.day=msg.day===true;self.car=car;self.build=build;self.ready=true;
+   if(d.model.players.length<2||!d.model.players.every(p=>p.ready))return;
+   const now=Date.now();d.model.track=ballot(d.model.players.map(p=>p.vote!),[...tracks.keys()]);d.model.day=ballot(d.model.players.map(p=>!!p.day),[false,true]);d.raceId=crypto.randomUUID();d.model.raceId=d.raceId;d.model.reactions={};d.model.seed=1+Math.floor(Math.random()*1e8);d.model.wet=Math.random()<.35;d.model.start=d.model.tick;d.model.startAt=undefined;d.model.phase='preparing';d.model.prepareDeadlineAt=now+PREPARE_TIMEOUT_MS;d.lastTickAt=now;d.ended=-1;
+   for(const p of d.model.players){Object.assign(p,{state:spawn(p.slot),ack:0,ready:false,synced:false,displayReady:false});d.inputs[p.id]={seq:0,input:neutral,at:now};}
+  });
+  if(data){room.model=data.model;room.data=data;if(data.model.phase==='preparing'){await db.prepare('DELETE FROM mv_room_input_frames WHERE code=?').bind(room.model.code).run();liveInputFrames.delete(room.model.code);}sendRoom(room);}return;
  }
  if(type==='start'){
   if(room.model.host!==member.id||!['lobby','results'].includes(room.model.phase))return;

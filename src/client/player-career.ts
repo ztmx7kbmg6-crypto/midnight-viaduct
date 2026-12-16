@@ -3,9 +3,9 @@ import {cars} from '../shared/physics.js';
 import {carPrice,upgradeKinds,upgradeLabels,upgradePrice,MAX_UPGRADE,paintHex,raceReward,type Career,type CareerAction,type MyCar} from '../shared/career.js';
 
 type Account={getToken:()=>string;getUser:()=>{name:string}|null};
-type Friend={code:string;name:string;accepted:number;incoming:number;online:number};
+type Friend={code:string;name:string;accepted:number;incoming:number;online:number;raceRoom?:string|null};
 type Invite={id:string;name:string;room:string};
-type Hooks={selectBuild:(build?:MyCar)=>void;refreshPreview:()=>void;joinRoom:(code:string)=>void;currentRoom:()=>string|undefined};
+type Hooks={selectBuild:(build?:MyCar)=>void;refreshPreview:()=>void;joinRoom:(code:string,interrupt?:boolean)=>void;currentRoom:()=>string|undefined};
 type Reply={career?:Career;friendCode?:string;friends?:Friend[];invites?:Invite[];run?:string;amount?:number;room?:string|null;error?:string};
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 function node<K extends keyof HTMLElementTagNameMap>(tag:K,text=''){const n=document.createElement(tag);n.textContent=text;return n;}
@@ -90,6 +90,7 @@ export function setupCareer(account:Account,hooks:Hooks){
     for(const f of friends){
       const row=node('div');row.className='friend-row';row.append(node('span',f.name+' · '+f.code+' · '+(f.online?'オンライン':'オフライン')));
       if(!f.accepted&&f.incoming)row.append(button('承認',()=>friendAction(f.code,'accept')));
+      if(f.accepted&&f.online&&f.raceRoom)row.append(button('割り込む',()=>{if(!window.confirm(f.name+' のレースに挑戦者として参加しますか？'))return;social.close();hooks.joinRoom(f.raceRoom!,true);}));
       if(f.accepted&&f.online&&hooks.currentRoom())row.append(button('招待',()=>{if(!window.confirm(f.name+' に招待を送りますか？'))return;void api('/invite',{code:f.code,room:hooks.currentRoom()}).then(()=>notice('招待を送信しました。')).catch(e=>notice(e.message));}));
       row.append(button(f.accepted?'解除':'取消',()=>friendAction(f.code,'remove')));list.append(row);
     }

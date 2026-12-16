@@ -58,6 +58,7 @@ function ensureRenderer():Promise<GameRender|null>{
     renderer.use(track);
     renderer.setDay(day.value==='day');
     renderer.setQuality(quality.value);
+    renderer.setFrameMode(el<HTMLSelectElement>('fps-target').value);
     renderer.setWeather(wet);
     return renderer;
   }).catch(error=>{console.error(error);toast('3D表示を初期化できませんでした。');return null;}).finally(()=>{rendererLoad=undefined;});
@@ -72,7 +73,7 @@ if(!onlineAvailable){onlineTab.disabled=true;onlineTab.title='公開デモ版で
 let track:Track=tracks.get('c1')!, car=3, onlinePreferred=false;
 let mode:'menu'|'solo'|'online'='menu';
 let wet=false,seed=0,reactions:Reactions={};
-let testMode=false,testPreviousTrack:Track|undefined,pendingInviteRoom:string|undefined;
+let testMode=false,testPreviousTrack:Track|undefined,pendingInviteRoom:string|undefined,pendingInterruptRoom:string|undefined;
 const nickname=el<HTMLInputElement>('driver');
 try{nickname.value=localStorage.getItem('mv-driver')||'';}catch{nickname.value='';}
 nickname.placeholder='名前を入力';
@@ -91,6 +92,7 @@ let localPrediction:State|undefined, localDraw:State|undefined, predictionSeq=0,
 const history=new Map<string,RemoteSnapshotBuffer>();
 const remoteContinuity=new Map<string,RemoteRenderContinuity>();
 let syncTime=0, syncTick=0, finishOpen=false, lastPhase='lobby';
+const onlinePhaseRank:Record<string,number>={lobby:0,preparing:1,syncing:2,arming:3,countdown:4,race:5,results:6};
 let lights=true, lastFrame=performance.now(), simulationFrame=performance.now(), simulationAccumulator=0, uiClock=0, onlineInputSignature='';
 let physicsWorker:Worker|undefined;
 type PeerLink={peerId:string;pc:RTCPeerConnection;channel?:RTCDataChannel;workerChannel:boolean;channelOpen:boolean;poses:PeerPoseBuffer;rtts:RttWindow;rttAt:number;lastProbeSent:number;lastStats:number;signalQueue:Promise<void>;retryTimer?:number};
@@ -282,6 +284,7 @@ function setTrack(next:Track) {
   el('hero-route').querySelector('span')!.textContent=track.route.name.toUpperCase();
   el('route-meta').textContent=(track.length/1000).toFixed(1)+' KM / '+(track.closed?'1 LAP':'SPRINT');
   selection();
+  if(room?.phase==='lobby')send({type:'vote',track:track.route.id,day:day.value==='day',car});
 }
 
 function setCar(next:number) {
@@ -291,6 +294,7 @@ function setCar(next:number) {
   el('car-spec').textContent=cars[car].type+'   /   '+Math.round(cars[car].top*3.6)+' KM/H';
   selection();
   previewCar(next);
+  if(room?.phase==='lobby')send({type:'vote',track:track.route.id,day:day.value==='day',car});
 }
 function radioSetting(name:'day'|'transmission'|'steering',initial:string){
   let callback:(()=>void)|undefined;
@@ -333,6 +337,7 @@ for(const route of routes) courseVote.add(new Option(route.jp,route.id));
 day.onchange=()=>{
   renderer?.setDay(day.value==='day');
   el('scene-meta').querySelector('b')!.textContent=day.value==='day'?'14:00 JST':'00:42 JST';
+  if(room?.phase==='lobby')send({type:'vote',track:track.route.id,day:day.value==='day',car});
 };
 courseVote.onchange=timeVote.onchange=()=>send({type:'vote',track:courseVote.value,day:timeVote.value==='day'});
 let initialCar=3;
@@ -344,8 +349,8 @@ function setMode(next:typeof mode) {
   simulationFrame=performance.now();simulationAccumulator=0;onlineInputSignature='';
   soloInputSignature='';
   if(next!=='online')stopPhysicsWorker();
-  if(driving)el('hud').append(quality);
-  else el('sound').before(quality);
+  if(driving){el('hud').append(quality,fpsTarget);}
+  else{el('sound').before(quality);el('wizard-tools').append(fpsTarget);}
   document.body.classList.toggle('driving',driving); el('hud').hidden=!driving;
   if(driving){
     el('speed').textContent='000';el('count').textContent='3';
@@ -375,7 +380,7 @@ function preferLandscape(){
   try{const orientation=screen.orientation as ScreenOrientation & {lock?:(value:string)=>Promise<void>};if(typeof orientation.lock==='function')void orientation.lock('landscape').catch(()=>{});}catch{/* CSS keeps the interface usable when the browser blocks orientation locking. */}
 }
 el('launch').onclick=()=>{preferLandscape();garagePreviewEnabled=true;previewCar(car);el('selectors').scrollIntoView({behavior:'smooth',block:'start'});};
-el('setup-launch').onclick=()=>{preferLandscape();if(onlinePreferred)showLobby();else startSolo();};
+el('setup-launch').onclick=()=>{preferLandscape();if(pendingInterruptRoom){el<HTMLInputElement>('code').value=pendingInterruptRoom;pendingInterruptRoom=undefined;showLobby();void join(true,true);}else if(onlinePreferred&&room){send({type:'race-ready',track:track.route.id,day:day.value==='day',car,token:account.getToken(),buildId:selectedBuild(career.state)?.id});toast('選択を送信しました。ルームで準備完了になりました。');}else if(onlinePreferred)showLobby();else startSolo();};
 el('exit').onclick=()=>void exitRace();
 el('results-exit').onclick=()=>void exitRace();
 el('again').onclick=()=>{
@@ -383,6 +388,10 @@ el('again').onclick=()=>{
   else {setMode('menu');showLobby();}
 };
 const quality=el<HTMLSelectElement>('quality');
+const fpsTarget=el<HTMLSelectElement>('fps-target');
+let savedFps='';try{savedFps=localStorage.getItem('mv-fps-target')??'';}catch{}
+fpsTarget.value=['stable','90','120','native'].includes(savedFps)?savedFps:'stable';
+fpsTarget.onchange=()=>{try{localStorage.setItem('mv-fps-target',fpsTarget.value);}catch{}renderer?.setFrameMode(fpsTarget.value);};
 const requestedQuality=new URLSearchParams(location.search).get('quality');
 let savedQuality='';
 try{savedQuality=localStorage.getItem('mv-quality')??'';}catch{}
@@ -398,7 +407,7 @@ quality.onchange=()=>{
 const account=setupAccount(()=>{
   return {driver:nickname.value.trim(),car:cars[car].id,transmission:transmission.value as AccountSettings['transmission'],
     steering:steeringMode.value as AccountSettings['steering'],sensitivity:Math.round(sensitivity()*100),
-    quality:quality.value as AccountSettings['quality'],garage:{}};
+    quality:quality.value as AccountSettings['quality'],fps:fpsTarget.value as AccountSettings['fps'],garage:{}};
 },settings=>{
   nickname.value=settings.driver;nickname.dispatchEvent(new Event('input'));
   const index=cars.findIndex(c=>c.id===settings.car);if(index>=0)setCar(index);
@@ -406,12 +415,13 @@ const account=setupAccount(()=>{
   steeringMode.value=settings.steering;steeringMode.dispatchEvent(new Event('change'));
   steeringSensitivity.value=String(settings.sensitivity);steeringSensitivity.dispatchEvent(new Event('input'));
   quality.value=settings.quality;quality.dispatchEvent(new Event('change'));
+  fpsTarget.value=settings.fps;fpsTarget.dispatchEvent(new Event('change'));
   selection();
 });
 const career=setupCareer(account,{
   selectBuild(build){if(build){const index=cars.findIndex(c=>c.id===build.base);if(index>=0)setCar(index);}else setCar(car);},
   refreshPreview(){garagePreviewEnabled=true;previewCar(car);},
-  joinRoom(code){if(room){pendingInviteRoom=code;send({type:'leave'});return;}joinInvitedRoom(code);},
+  joinRoom(code,interrupt){if(interrupt){pendingInterruptRoom=code;onlinePreferred=true;wizard.showCar();return;}if(room){pendingInviteRoom=code;send({type:'leave'});return;}joinInvitedRoom(code);},
   currentRoom:()=>room?.code
 });
 function applyControls(settings:AccountSettings){
@@ -421,8 +431,9 @@ function applyControls(settings:AccountSettings){
 }
 const wizard=setupWizard({
   solo:()=>el('solo-tab').click(),
-  online:()=>{onlinePreferred=true;},
-  launch:()=>{preferLandscape();if(onlinePreferred)showLobby();else startSolo();},
+  online:()=>{onlinePreferred=true;showLobby();},
+  launch:()=>{preferLandscape();if(pendingInterruptRoom){el<HTMLInputElement>('code').value=pendingInterruptRoom;pendingInterruptRoom=undefined;showLobby();void join(true,true);}else if(onlinePreferred&&room)send({type:'race-ready',track:track.route.id,day:day.value==='day',car,token:account.getToken(),buildId:selectedBuild(career.state)?.id});else if(onlinePreferred)showLobby();else startSolo();},
+  onlineMode:()=>onlinePreferred,
   selectBase:async(index)=>{await career.useBase();if(!selectedBuild(career.state))setCar(index);},
   currentCar:()=>car,
   defaults:()=>{transmission.value='auto';transmission.dispatchEvent(new Event('change'));steeringMode.value='slider';steeringMode.dispatchEvent(new Event('change'));steeringSensitivity.value='100';steeringSensitivity.dispatchEvent(new Event('input'));},
@@ -536,21 +547,18 @@ function showResults(drivers:Driver[]) {
 }
 resultsDialog.addEventListener('cancel',e=>e.preventDefault());
 
-function joinInvitedRoom(code:string){onlinePreferred=true;el<HTMLInputElement>('code').value=code;showLobby();void join(true);}
+function joinInvitedRoom(code:string,interrupt=false){onlinePreferred=true;el<HTMLInputElement>('code').value=code;showLobby();void join(true,interrupt);}
 function showLobby(){el('room-error').textContent='';if(!roomDialog.open)roomDialog.showModal();}
 el('close-room').onclick=()=>roomDialog.close();
+el('room-open').onclick=()=>showLobby();
 el('leave-room').onclick=()=>send({type:'leave'});
 el('create').onclick=()=>{preferLandscape();void join(false);};
 el('join').onclick=()=>{preferLandscape();void join(true);};
 let waitingForRoomStart=false,roomStartTimer=0;
 el('start-room').onclick=()=>{
-  if(waitingForRoomStart)return;
-  preferLandscape();waitingForRoomStart=true;
-  const button=el<HTMLButtonElement>('start-room');button.disabled=true;button.textContent='開始中…';
-  el('room-error').textContent='対戦を開始しています。画面が切り替わるまでお待ちください。';
-  send({type:'start'});
-  window.clearTimeout(roomStartTimer);
-  roomStartTimer=window.setTimeout(()=>{if(waitingForRoomStart){waitingForRoomStart=false;button.disabled=false;button.textContent='レースを開始 ↗';el('room-error').textContent='端末準備または通信同期がタイムアウトしました。全員の接続を確認してください。';}},PREPARE_TIMEOUT_MS+SYNC_TIMEOUT_MS+ARM_TIMEOUT_MS+5000);
+  if(!room)return;
+  preferLandscape();send({type:'race-ready',track:track.route.id,day:day.value==='day',car,token:account.getToken(),buildId:selectedBuild(career.state)?.id});
+  toast('準備完了を送信しました。全員の選択が終わると開始します。');
 };
 el('copy-code').onclick=async()=>{
   if(!room) return;
@@ -654,13 +662,13 @@ function connect():Promise<void>{
   }).finally(()=>{connecting=undefined;});
   return connecting;
 }
-async function join(existing:boolean){
+async function join(existing:boolean,interrupt=false){
   const create=el<HTMLButtonElement>('create'), join=el<HTMLButtonElement>('join');
   create.disabled=join.disabled=true;
   try{
     await connect();
     ensurePhysicsWorker();
-    send({type:existing?'join':'create',name:el<HTMLInputElement>('driver').value,code:el<HTMLInputElement>('code').value,track:track.route.id,day:day.value==="day",car,token:account.getToken(),buildId: selectedBuild(career.state)?.id});
+    send({type:existing?'join':'create',name:el<HTMLInputElement>('driver').value,code:el<HTMLInputElement>('code').value,track:track.route.id,day:day.value==="day",car,token:account.getToken(),buildId: selectedBuild(career.state)?.id,interrupt});
   }catch(e){el('room-error').textContent=(e as Error).message;}
   finally{create.disabled=join.disabled=false;}
 }
@@ -703,15 +711,16 @@ function updateLobby(){
   const start=el<HTMLButtonElement>('start-room');
   const raceStarting=['preparing','syncing','arming','countdown','race'].includes(room.phase);
   start.hidden=raceStarting;
-  start.disabled=waitingForRoomStart||room.host!==id||room.players.length<2;
-  start.textContent=room.phase==='preparing'?'端末を準備しています…':room.phase==='syncing'?'通信を同期しています…':waitingForRoomStart?'開始中…':'レースを開始 ↗';
+  const self=room.players.find(p=>p.id===id);
+  start.disabled=raceStarting||!self||!!self.ready||room.players.length<2;
+  start.textContent=self?.ready?'準備完了 ✓':'準備完了 ↗';
   el('votes').hidden=start.hidden||room.players.length<2;
   el('room-wait').hidden=room.players.length>1||raceStarting;
-  const self=room.players.find(p=>p.id===id);
+  el('room-open').hidden=!room;
   courseVote.value=self?.vote??room.track;
   timeVote.value=self?.day?'day':'night';
   el('players').replaceChildren(...room.players.map(p=>{
-    const li=document.createElement('li');li.textContent=p.name+(p.id===room!.host?' ◆':'')+'  /  '+(p.build?.name??cars[p.car].name)+' · '+tracks.get(p.vote!)?.route.jp+' '+(p.day?'昼':'夜');return li;
+    const li=document.createElement('li');li.textContent=p.name+(p.id===room!.host?' ◆':'')+'  /  '+(p.build?.name??cars[p.car].name)+' · '+tracks.get(p.vote!)?.route.jp+' '+(p.day?'昼':'夜')+(p.ready?' · 準備完了':' · 選択中');return li;
   }));
 }
 function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:string;message?:string;emote?:boolean;from?:string;payload?:unknown;echo?:number;workerRttMs?:number;serverNow?:number;clientClockAtReceive?:number;serverClockAtReceive?:number}){
@@ -731,6 +740,11 @@ function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:
     log.scrollTop=log.scrollHeight;
     if(mode==='online'&&!roomDialog.open)toast(line.textContent);
   }
+  if(msg.type==='challenge'){
+    const caption=el<HTMLElement>('challenge-caption');caption.hidden=false;caption.textContent=(msg.name||'挑戦者')+'　挑戦者参上！';
+    caption.style.animation='none';void caption.offsetHeight;caption.style.animation='';
+    window.setTimeout(()=>{caption.hidden=true;},4500);
+  }
   if(!msg.room) return;
   const previousPhase=room?.phase;
   const newRaceStart=!!room&&msg.room.start!==room.start&&['countdown','race'].includes(msg.room.phase);
@@ -746,8 +760,14 @@ function receive(msg:{type:string;id?:string;room?:RoomState;name?:string;text?:
     serverClockOffset=hasServerClock?serverClockOffset*.72+estimate*.28:estimate;
     hasServerClock=true;
   }
-  if(room&&msg.room.start===room.start&&msg.room.phase===room.phase&&msg.room.tick<room.tick)return;
+  if(room&&msg.room.start===room.start&&((onlinePhaseRank[msg.room.phase]??0)<(onlinePhaseRank[room.phase]??0)||((onlinePhaseRank[msg.room.phase]??0)===(onlinePhaseRank[room.phase]??0)&&msg.room.tick<room.tick)))return;
   room=msg.room;
+  if(room.phase==='lobby'&&mode==='menu'&&onlinePreferred){
+    roomDialog.close();el('room-open').hidden=false;wizard.showCar();
+  }
+  if(room.phase==='lobby'&&mode==='menu'&&onlinePreferred){
+    roomDialog.close();el('room-open').hidden=false;wizard.showCar();
+  }
   if(room.startAt&&['arming','countdown','race'].includes(room.phase)&&Date.now()+serverClockOffset<room.startAt+1000)
     armCountdownDisplay(room.startAt,Date.now()+serverClockOffset);
   reconcilePeers();
@@ -1005,6 +1025,8 @@ function drawHud(drivers:Driver[],local:Driver,tick:number) {
   el('speed').textContent=String(Math.round(state.speed*3.6)).padStart(3,'0');
   el('needle').style.transform='rotate('+(-132+clamp(state.rpm/9000,0,1)*264)+'deg)';
   el('progress').style.width=clamp(state.s/finishDistance(track)*100,0,100)+'%';
+  const remaining=Math.max(0,finishDistance(track)-state.s);
+  el('distance-left').textContent=(remaining>=1000?(remaining/1000).toFixed(1)+' km':Math.ceil(remaining)+' m');
   const startAt=mode==='online'?room?.startAt:soloRaceStartAt;
   const countdown=countdownLabel(mode==='online'?Date.now()+serverClockOffset:Date.now(),startAt??0);
   const synchronizing=mode==='online'&&(room?.phase==='preparing'||room?.phase==='syncing');
@@ -1030,7 +1052,9 @@ function drawHud(drivers:Driver[],local:Driver,tick:number) {
 const menuDriver:Driver={id:'showroom',name:'YOU',car:0,slot:0,ack:0,state:spawn()};
 function renderFrame(now:number) {
   requestAnimationFrame(renderFrame);
-  const dt=clamp((now-lastFrame)/1000,0,.12);lastFrame=now;
+  const cap=fpsTarget.value==='stable'?60:fpsTarget.value==='native'?0:Number(fpsTarget.value);
+  if(cap>0&&now-lastFrame<1000/cap)return;
+  const dt=clamp((now-lastFrame)/1000,0,.25);lastFrame=now;
   let local:Driver|undefined, drivers:Driver[]=[], tick=0;
   if(mode==='menu'){
     menuDriver.car=car;

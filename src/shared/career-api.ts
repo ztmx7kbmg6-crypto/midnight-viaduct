@@ -50,7 +50,7 @@ export async function awardCareer(store:AccountStore,sub:string,race:string,amou
 const pair=(a:string,b:string)=>a<b?[a,b]:[b,a];
 export type CareerReply={status:number;body:unknown};
 export async function careerApi(request:Request,store:AccountStore,sub:string,body:Record<string,unknown>|null,
-  canInvite?:(sub:string,code:string)=>Promise<boolean>):Promise<CareerReply>{
+  canInvite?:(sub:string,code:string)=>Promise<boolean>,findActiveRace?:(friendCode:string)=>Promise<string|null>):Promise<CareerReply>{
   const reply=(body:unknown,status=200)=>({status,body});
   const path=new URL(request.url).pathname,method=request.method,now=Date.now();
   const {career,code}=await getCareer(store,sub);
@@ -95,7 +95,9 @@ export async function careerApi(request:Request,store:AccountStore,sub:string,bo
       JOIN mv_careers c ON c.sub=u.sub LEFT JOIN mv_presence p ON p.sub=u.sub WHERE f.a=? OR f.b=?`,sub,now-25000,sub,sub,sub);
     const invites=await store.first<{data:string}>(`SELECT json_group_array(json_object('id',i.id,'name',u.name,'room',i.room)) AS data
       FROM mv_invites i JOIN mv_auth_users u ON u.sub=i.sender WHERE i.recipient=? AND i.expires>?`,sub,now);
-    return reply({friends:JSON.parse(friends?.data??'[]'),invites:JSON.parse(invites?.data??'[]')});
+    const friendList=JSON.parse(friends?.data??'[]') as Array<{code:string;accepted:number;online:number;raceRoom?:string|null}>;
+    if(findActiveRace)for(const friend of friendList)if(friend.accepted&&friend.online)friend.raceRoom=await findActiveRace(friend.code);
+    return reply({friends:friendList,invites:JSON.parse(invites?.data??'[]')});
   }
   if(method==='POST'&&['/auth/career/friend','/auth/career/invite','/auth/career/respond'].includes(path)){
     const bucket='career:'+sub+':'+Math.floor(now/60000);
