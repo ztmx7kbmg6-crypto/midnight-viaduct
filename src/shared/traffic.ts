@@ -4,7 +4,7 @@ import {angleDifference,type Track} from './tracks.js';
 // Two monotonic lane timetables share one alternating arrival sequence. This
 // prevents independently phased cars from occupying both narrow touge lanes.
 const tables=new WeakMap<Track,Float64Array[]>();
-const trafficCars=['blue-rally-hatchback','drift-sedan','modern-muscle-car','rally-sedan']
+const trafficCars=['blue-rally-hatchback','drift-sedan','modern-muscle-car','rally-sedan','4runner','g500','1970s-japanese-coupe']
   .map(id=>cars.findIndex(car=>car.id===id));
 if(trafficCars.some(index=>index<0))throw Error('General traffic vehicle catalog is incomplete');
 function timetable(track:Track){
@@ -56,15 +56,16 @@ export function traffic(track:Track,seed:number,tick:number,at:number,radius:num
   const reach=radius+clearGap;
   const mountain=track.route.environment==='mountain';
   const period=mountain?12:8.5;
+  const firstLane=(seed>>>5)&1;
   const phase=elapsed+5+(seed%23)*.16;
   const laneWander=Math.min(.42,track.route.width*.045);
   for(const [lane,t] of timetable(track).entries()){
     const from=t[clamp(Math.floor((at-reach)/track.spacing),0,t.length-1)];
     const to=t[clamp(Math.ceil((at+reach)/track.spacing),0,t.length-1)];
     for(let event=Math.max(0,Math.floor((from-phase)/period)-1);event<=Math.ceil((to-phase)/period)+1;event++){
-      if((event&1)!==lane)continue;
+      if(((event+firstLane)&1)!==lane)continue;
       const hash=Math.imul(seed+event*41,0x9e3779b1)>>>0;
-      const time=phase+event*period+hash/4294967296*period*.18;
+      const time=phase+event*period+hash/4294967296*period*.32;
       if(time<from||time>to||time<0||time>=t[t.length-1])continue;
       const id='traffic-'+event,hit=hits?.[id];
       const {s,speed}=locate(t,time,track.spacing);
@@ -88,7 +89,9 @@ export function traffic(track:Track,seed:number,tick:number,at:number,radius:num
         state.panel=hit.panel;
       }
       if(state.s<8||state.s>track.length-8||Math.abs(state.s-at)>reach+3)continue;
-      result.push({id,name:'',car:trafficCars[hash%trafficCars.length],slot:-1,ack:0,state});
+      const kind=(hash>>>12)%10;
+      const trafficType=kind===0||kind===1?'truck':kind===2||kind===3?'van':'passenger';
+      result.push({id,name:'',car:trafficCars[hash%trafficCars.length],trafficType,slot:-1,ack:0,state});
     }
   }
   result.sort((a,b)=>a.state.s-b.state.s||a.id.localeCompare(b.id));
@@ -103,7 +106,7 @@ export function traffic(track:Track,seed:number,tick:number,at:number,radius:num
   for(let i=result.length-1;i>=0;i--)if(Math.abs(result[i].state.s-at)>radius+3)result.splice(i,1);
   return result;
 }
-export function hitTraffic(v:State,others:Driver[],track:Track,hits?:Reactions,tick=0){
+export function hitTraffic(v:State,others:Driver[],track:Track,hits?:Reactions,tick=0,ram=false){
   for(const {id,state:b} of others){
     const dx=v.offset-b.offset,ds=v.s-b.s;
     const side=2.03-Math.abs(dx),end=4.52-Math.abs(ds);
@@ -125,7 +128,7 @@ export function hitTraffic(v:State,others:Driver[],track:Track,hits?:Reactions,t
       v.offset=clamp(v.offset+clamp(target-v.offset,-.20,.20),-edge,edge);
       if(closing>0){
         v.direction=clamp(v.direction+sign*Math.min(.05,closing*.005),-1.45,1.45);
-        v.speed*=1-.06*force;
+        if(!ram)v.speed*=1-.06*force;
       }
     }else{
       const target=b.s+sign*4.54;
@@ -133,19 +136,19 @@ export function hitTraffic(v:State,others:Driver[],track:Track,hits?:Reactions,t
       if(closing>0){
         if(sign<0){
           const momentum=b.speed+closing*.42;
-          v.speed=Math.min(v.speed,Math.max(Math.min(12,v.speed),momentum));
+          if(!ram)v.speed=Math.min(v.speed,Math.max(Math.min(12,v.speed),momentum));
         }else v.speed=Math.max(v.speed,b.speed+1);
       }
     }
     v.yaw=v.direction;v.slip=v.speed*Math.sin(v.direction);
     if(impactForce<.08)continue;
     v.impact=Math.max(v.impact,impactForce);
-    dent(v,panel,impactForce*.09);
+    if(!ram)dent(v,panel,impactForce*.09);
     if(!hits)continue;
     dent(b,panel^1,impactForce*.09);
     hits[id]={tick,force:impactForce,panel:panel^1,dents:b.dents,
       dx:clamp(prev.dx+push,-2,2),ds:clamp(prev.ds,-9,9),
       vx:clamp(prev.vx-(lateral?sign*closing*.61:Math.sign(dx)*force*1.4),-6,6),
-      vs:clamp(prev.vs+(lateral?-impactForce*3:-sign*closing*.42),-5,11)};
+      vs:clamp(prev.vs+(lateral?-impactForce*(ram?8:3):-sign*closing*(ram?1.3:.42)),-5,ram?38:11)};
   }
 }

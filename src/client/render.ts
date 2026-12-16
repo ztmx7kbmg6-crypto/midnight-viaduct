@@ -177,6 +177,8 @@ export class GameRender {
   private ultra=false;
   private pixelScale=1;
   private stableFps=false;
+  private frameTargetMs=1000/60;
+  private scaleCap=1;
   private stableSlowFrames=0;
   private stableFastFrames=0;
   private lastCity=0;
@@ -343,7 +345,11 @@ export class GameRender {
     this.simple.enabled=!this.reflection;
   }
   get preset(){return this.minimum?'minimum':this.quick?'performance':this.ultra?'ultra':'high';}
-  setFrameMode(value:string){this.stableFps=value==='30'||value==='60'||value==='stable';this.stableSlowFrames=0;this.stableFastFrames=0;this.bloom.enabled=!this.quick&&!this.stableFps;this.speedPass.uniforms.lowCost.value=Number(this.quick||this.stableFps);void this.makeReflection();}
+  setFrameMode(value:string){
+    const fps=Number(value);this.frameTargetMs=1000/([30,60,90,120].includes(fps)?fps:60);
+    this.stableFps=fps===30;this.stableSlowFrames=0;this.stableFastFrames=0;
+    this.bloom.enabled=!this.quick&&!this.stableFps;this.speedPass.uniforms.lowCost.value=Number(this.quick||this.stableFps);void this.makeReflection();
+  }
   setQuality(value:string){
     const wasQuick=this.quick;
     this.minimum=value==='minimum';
@@ -411,15 +417,31 @@ export class GameRender {
     this.renderer.transmissionResolutionScale=this.quick?.35:this.ultra?1:.6;
     this.lastWidth=width;this.lastHeight=height;
     this.pixelScale=this.minimum ? .58 : this.quick ? .72 : Math.min(devicePixelRatio,this.ultra ? 2 : 1.16,Math.sqrt((this.ultra?4200000:1900000)/(width*height)));
+    this.scaleCap=this.pixelScale;
     this.renderer.setPixelRatio(this.pixelScale);this.renderer.setSize(width,height,false);
     this.composer.setPixelRatio(this.pixelScale);this.composer.setSize(width,height);
     this.camera.aspect=width/height; this.camera.updateProjectionMatrix();
   }
-  draw(drivers:Driver[],local:Driver,menu:boolean,time:number,dt:number){
-    if(this.stableFps){
-      if(dt>.021){this.stableSlowFrames++;this.stableFastFrames=0;}else if(dt<.014){this.stableFastFrames++;this.stableSlowFrames=0;}else{this.stableSlowFrames=0;this.stableFastFrames=0;}
-      if(this.stableSlowFrames>=8){this.pixelScale=Math.max(.48,this.pixelScale*.9);this.renderer.setPixelRatio(this.pixelScale);this.renderer.setSize(this.canvas.clientWidth,this.canvas.clientHeight,false);this.composer.setPixelRatio(this.pixelScale);this.composer.setSize(this.canvas.clientWidth,this.canvas.clientHeight);this.stableSlowFrames=0;}
-      else if(this.stableFastFrames>=180){const cap=this.minimum?.58:this.quick?.72:Math.min(devicePixelRatio,this.ultra?2:1.16,Math.sqrt(1900000/(this.canvas.clientWidth*this.canvas.clientHeight)));this.pixelScale=Math.min(cap,this.pixelScale*1.04);this.renderer.setPixelRatio(this.pixelScale);this.renderer.setSize(this.canvas.clientWidth,this.canvas.clientHeight,false);this.composer.setPixelRatio(this.pixelScale);this.composer.setSize(this.canvas.clientWidth,this.canvas.clientHeight);this.stableFastFrames=0;}
+  draw(drivers:Driver[],local:Driver,menu:boolean,time:number,dt:number,displayMs=0){
+    // Adapt to actual frame time at every FPS target. A dropped frame is
+    // quantized by the display refresh rate, so use a short moving budget.
+    if(dt>0&&dt<.25){
+      const budget=Math.max(this.frameTargetMs,displayMs);
+      if(dt*1000>budget*1.22){this.stableSlowFrames++;this.stableFastFrames=0;}
+      else if(dt*1000<budget*1.08){this.stableFastFrames++;this.stableSlowFrames=Math.max(0,this.stableSlowFrames-1);}
+      else{this.stableSlowFrames=Math.max(0,this.stableSlowFrames-1);this.stableFastFrames=0;}
+      let scale=this.pixelScale;
+      if(this.stableSlowFrames>=5){scale=Math.max(.32,scale*.84);this.stableSlowFrames=0;}
+      else if(this.stableFastFrames>=180){scale=Math.min(this.scaleCap,scale*1.05);this.stableFastFrames=0;}
+      if(Math.abs(scale-this.pixelScale)>.005){
+        this.pixelScale=scale;
+        if(this.reflection)this.reflection.enabled=scale>=.72;
+        this.bloom.enabled=!this.quick&&!this.stableFps&&scale>=.60;
+        this.speedPass.uniforms.lowCost.value=Number(this.quick||this.stableFps||scale<.72);
+        const w=this.canvas.clientWidth,h=this.canvas.clientHeight;
+        this.renderer.setPixelRatio(scale);this.renderer.setSize(w,h,false);
+        this.composer.setPixelRatio(scale);this.composer.setSize(w,h);
+      }
     }
     this.resize();
     const ids=new Set(drivers.map(d=>d.id));
@@ -430,8 +452,7 @@ export class GameRender {
       const buildKey=d.build?JSON.stringify(d.build):undefined;
       if(!v||v.index!==d.car||v.buildKey!==buildKey){
         v?.vehicle.dispose();
-        const commercial=['blue-rally-hatchback','drift-sedan','modern-muscle-car','rally-sedan'].includes(cars[d.car]?.id);
-        v={vehicle:new VisualCar(d.car,d.slot===-1&&commercial,vehicle=>this.applyVehicleDetail(vehicle),this.quick,d.build),index:d.car,buildKey}; this.visual.set(d.id,v); this.scene.add(v.vehicle.object);
+        v={vehicle:new VisualCar(d.car,d.slot===-1&&d.trafficType&&d.trafficType!=='passenger'?d.trafficType:false,vehicle=>this.applyVehicleDetail(vehicle),this.quick,d.build),index:d.car,buildKey}; this.visual.set(d.id,v); this.scene.add(v.vehicle.object);
         this.applyVehicleDetail(v.vehicle);
       }
       v.vehicle.object.visible=(menu||d.state.s>=local.state.s-3.5||d.state.s<local.state.s-10)&&!(d.id===local.id&&!menu&&this.cameraMode===2);
@@ -492,8 +513,8 @@ export class GameRender {
       target.updateMatrixWorld();
     }
     if(time-this.lastCity>200){
-      const cityRange=this.quick||this.stableFps?(menu?520:local.state.speed>68?500:local.state.speed>42?610:700):760;
-      const cityTiles=this.quick||this.stableFps?(menu?10:local.state.speed>68?8:local.state.speed>42?12:16):24;
+      const cityRange=this.quick||this.stableFps||this.pixelScale<.72?(menu?520:local.state.speed>68?500:local.state.speed>42?610:700):760;
+      const cityTiles=this.quick||this.stableFps||this.pixelScale<.72?(menu?10:local.state.speed>68?8:local.state.speed>42?12:16):24;
       // Minimum keeps the detailed roadside silhouettes generated by the track,
       // while streaming only the nearest PLATEAU tiles. Those tiles are the
       // heaviest mobile geometry and distant ones contribute little at speed.

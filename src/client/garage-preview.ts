@@ -2,6 +2,7 @@ import type {MyCar} from '../shared/career.js';
 import * as T from 'three';
 import {cars} from '../shared/physics.js';
 import {release,vehicle} from './finish.js';
+import {VisualCar} from './car.js';
 
 /** A single-model, side-on viewer. It renders only after a car is selected. */
 export class GaragePreview {
@@ -9,6 +10,7 @@ export class GaragePreview {
   private readonly scene=new T.Scene();
   private readonly camera=new T.OrthographicCamera(-3.2,3.2,2.2,-2.2,.1,80);
   private model:T.Object3D|null=null;
+  private special:VisualCar|null=null;
   private request=0;
   private disposed=false;
   private width=0;
@@ -46,9 +48,16 @@ export class GaragePreview {
     const status=document.getElementById('garage-loading');
     if(status){status.hidden=false;status.textContent='車両モデルを読み込み中...';}
     try{
+      if(cfg.id==='ramjet-omega'){
+        if(this.special){this.special.dispose();this.special=null;this.model=null;}
+        else if(this.model){this.scene.remove(this.model);release(this.model);this.model=null;}
+        this.special=new VisualCar(index,false,undefined,this.compact,build);
+        this.model=this.special.object;this.scene.add(this.model);this.resize();this.render();if(status)status.hidden=true;return;
+      }
       const result=await vehicle(cfg.id,cfg.color,this.compact,build?parseInt(build.paint.slice(1),16):undefined,build?.upgrades.aero??0);
       if(this.disposed||token!==this.request){release(result.root);return;}
-      if(this.model){this.scene.remove(this.model);release(this.model);}
+      if(this.special){this.special.dispose();this.special=null;this.model=null;}
+      else if(this.model){this.scene.remove(this.model);release(this.model);}
       this.model=result.root;
       this.model.rotation.y=0;
       this.scene.add(this.model);
@@ -72,7 +81,8 @@ export class GaragePreview {
   dispose(){
     if(this.disposed)return;
     this.disposed=true;this.request++;this.observer.disconnect();
-    if(this.model){this.scene.remove(this.model);release(this.model);this.model=null;}
+    if(this.special){this.special.dispose();this.special=null;this.model=null;}
+    else if(this.model){this.scene.remove(this.model);release(this.model);this.model=null;}
     this.renderer.dispose();
   }
 

@@ -55,7 +55,7 @@ const server = createServer((req,res) => {
       if(method!=='GET'&&method!=='HEAD'){init.body=Readable.toWeb(req) as ReadableStream;init.duplex='half';}
       const request=new Request('http://'+host+req.url,init);
       const origins=new Set(origin&&originAllowed(origin,host)?[origin]:[]);
-      const result=await accountApi(request,{clientId:process.env.GOOGLE_CLIENT_ID,origins,store,ip:req.socket.remoteAddress??'unknown',canInvite:async(sub,code)=>{const room=rooms.get(code);return !!room&&['lobby','results'].includes(room.model.phase)&&[...room.members].some(m=>m.accountSub===sub);}});
+      const result=await accountApi(request,{clientId:process.env.GOOGLE_CLIENT_ID,adminEmail:process.env.ADMIN_EMAIL,origins,store,ip:req.socket.remoteAddress??'unknown',canInvite:async(sub,code)=>{const room=rooms.get(code);return !!room&&['lobby','results'].includes(room.model.phase)&&[...room.members].some(m=>m.accountSub===sub);}});
       res.writeHead(result.status,Object.fromEntries(result.headers));res.end(Buffer.from(await result.arrayBuffer()));
     })().catch(()=>{if(!res.headersSent)res.writeHead(503);res.end();});
     return;
@@ -171,6 +171,7 @@ wss.on('connection',(socket:WebSocket)=>{
           if(msg.buildId){build=(await getCareer(store!,session.sub)).career.cars.find(b=>b.id===msg.buildId);if(!build||build.base!==cars[c].id)return fail('マイカーを確認できません。');}}
         else if(msg.buildId)return fail('マイカーにはログインが必要です。');
       }catch{return fail('アカウントを確認できません。');}
+      if(cars[c].id==='ramjet-omega'&&!build)return fail('OMEGA はガレージで購入してください。');
       if(socket.readyState!==WebSocket.OPEN||member.room)return;
       let room:Room|undefined;
       if (type==='create') {
@@ -333,7 +334,7 @@ function tickRooms() {
         if (next) { member.input=next.input; member.inputTime=now; p.ack=next.seq; }
         const command=now-member.inputTime<220?member.input:{...neutral,manual:member.input.manual,lights:member.input.lights};
         simulate(p.state,command,track,effectiveCar(p.car,p.build),model.tick-model.start+1,model.wet);
-        hitTraffic(p.state,traffic(track,model.seed!,model.tick-model.start,p.state.s,8,model.reactions),track,model.reactions,model.tick-model.start);
+        hitTraffic(p.state,traffic(track,model.seed!,model.tick-model.start,p.state.s,8,model.reactions),track,model.reactions,model.tick-model.start,cars[p.car]?.id==='ramjet-omega');
       }
       if (!model.players.some(p=>p.state.finish)) resolveContacts(model.players,track);
       if (finishFrame(model.players,previous,track,model.tick-model.start+1) || model.tick-model.start>60*60*15) model.phase='results';

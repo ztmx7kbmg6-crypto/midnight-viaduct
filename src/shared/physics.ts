@@ -37,6 +37,7 @@ export const cars = [
   { id:'widebody-drift-car', name:'Widebody Drift', type:'RWD · DRIFT', color:0xaa60dd, top:90, power:8.84, grip:0.96 },
   { id:'widebody-supercar', name:'Widebody Supercar', type:'RWD · SPORT', color:0x83ce27, top:91, power:9.05, grip:1.02 },
   { id:'yellow-sports-car', name:'Yellow Sports', type:'RWD · SPORT', color:0xffb210, top:92, power:9.26, grip:1.04 },
+  { id:'ramjet-omega', name:'OMEGA RAMJET', type:'JET · RAM / PROTOTYPE', color:0x171c29, top:150, power:18, grip:1.38 },
 ];
 export type Car = typeof cars[number];
 export interface Input { gas:number; brake:number; steer:number; lights:boolean; manual:boolean; gearUp:boolean; gearDown:boolean }
@@ -174,8 +175,8 @@ export function simulate(v:State,input:Input,track:Track,car:Car,tick:number,wet
     // first contact, then let the cooldown prevent per-frame speed draining.
     if(v.railCooldown<=0){
       v.impact=Math.max(v.impact,force);
-      dent(v,side<0?0:1,force*.065);
-      v.speed=Math.max(0,v.speed-ARCADE_HANDLING.railImpactLoss);
+      if(car.id!=='ramjet-omega')dent(v,side<0?0:1,force*.065);
+      if(car.id!=='ramjet-omega')v.speed=Math.max(0,v.speed-ARCADE_HANDLING.railImpactLoss);
       v.railCooldown=ARCADE_HANDLING.railCooldown;
       const rebound=clamp(.045+force*.055,.045,.10);
       v.direction-=side*rebound;
@@ -248,16 +249,16 @@ export function aiSteering(v:State,track:Track,lane:number):number{
   const err=angleDifference(track.at(v.s).heading+v.direction,bearing);
   return clamp(Math.atan(5.34*Math.sin(err)/look)/wheelAngle(1,v.speed)*1.18,-1,1);
 }
-export function aiInput(v:State,track:Track,lane:number,pace:number,wet=false):Input{
+export function aiInput(v:State,track:Track,lane:number,pace:number,wet=false,difficulty=1):Input{
   const profile=cornerSpeeds(track);
   const idx=Math.min(profile.length-1,Math.max(0,Math.floor((v.s+v.speed*.16)/track.spacing)));
-  const target=Math.min(pace,profile[idx]*(wet?.9:1));
+  const target=Math.min(pace,profile[idx]*(wet?.9:1)*[.82,1,1.12,1.24][difficulty]);
   const steer=aiSteering(v,track,lane);
-  return {gas:clamp((target-v.speed)*.33+.55,0,1),brake:clamp((v.speed-target)*.32,0,1),
+  return {gas:clamp((target-v.speed)*(.25+difficulty*.065)+.55,0,1),brake:clamp((v.speed-target)*.32,0,1),
     steer,lights:true,manual:false,gearUp:false,gearDown:false};
 }
 
-export interface Driver { vote?:string; day?:boolean; ready?:boolean; synced?:boolean; displayReady?:boolean; build?:MyCar; id:string; name:string; car:number; slot:number; ack:number; state:State }
+export interface Driver { trafficType?:'passenger'|'van'|'truck'; vote?:string; day?:boolean; ready?:boolean; synced?:boolean; displayReady?:boolean; build?:MyCar; id:string; name:string; car:number; slot:number; ack:number; state:State }
 export type Phase = 'lobby'|'preparing'|'syncing'|'arming'|'countdown'|'race'|'results';
 export interface TrafficHit {
   tick:number; dx:number; ds:number; vx:number; vs:number;
@@ -292,6 +293,21 @@ export function resolveContacts(players:Driver[],track:Track){
     const ds=b.s-a.s, dx=b.offset-a.offset;
     const lateral=2.04-Math.abs(dx), longitudinal=4.42-Math.abs(ds);
     if(lateral<=0 || longitudinal<=0) continue;
+    const ramA=cars[players[i].car]?.id==='ramjet-omega',ramB=cars[players[j].car]?.id==='ramjet-omega';
+    if(ramA!==ramB){
+      const ram=ramA?a:b,other=ramA?b:a;
+      const sideHit=lateral<longitudinal,dir=Math.sign(other.offset-ram.offset)||1;
+      if(sideHit){
+        other.offset=clamp(other.offset+dir*.22,-edge,edge);
+        other.direction=clamp(other.direction+dir*.055,-1.45,1.45);
+      }else{
+        const forward=Math.sign(other.s-ram.s)||1;
+        other.s+=forward*.9;
+        if(forward>0)other.speed=Math.max(other.speed,ram.speed*.95);
+      }
+      other.impact=1;dent(other,sideHit?0:3,.06);
+      continue;
+    }
     const side=lateral<longitudinal;
     const direction=Math.sign(side?dx:ds)||1;
     const impulse=Math.max(0,direction*(side?a.slip-b.slip:a.speed-b.speed))*.61;

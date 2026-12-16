@@ -4,12 +4,12 @@ import {finishFrame,resolveContacts,STEP,cars,aiInput,finishDistance,simulate,sp
 import {tracks,type Track} from '../shared/tracks.js';
 
 type Command=
-  |{type:'start';track:string;car:number;build?:MyCar;wet:boolean;seed:number;startAt:number}
+  |{type:'start';difficulty?:number;track:string;car:number;build?:MyCar;wet:boolean;seed:number;startAt:number}
   |{type:'input';input:Input}
   |{type:'stop'};
 type Event={type:'state';tick:number;drivers:Driver[];reactions:Reactions;finished:boolean};
 const scope=self as unknown as {onmessage:((event:MessageEvent<Command>)=>void)|null;postMessage(message:Event):void};
-let track:Track|undefined,drivers:Driver[]=[],wet=false,seed=0,tick=0,startAt=0,input:Input={gas:0,brake:0,steer:0,lights:true,manual:false,gearUp:false,gearDown:false};
+let track:Track|undefined,drivers:Driver[]=[],wet=false,seed=0,difficulty=1,tick=0,startAt=0,input:Input={gas:0,brake:0,steer:0,lights:true,manual:false,gearUp:false,gearDown:false};
 let reactions:Reactions={},accumulator=0,last=performance.now(),lastPublish=0,finished=false,gearUpQueued=false,gearDownQueued=false;
 function publish(now:number){
   if(now-lastPublish<50)return;
@@ -29,9 +29,9 @@ function simulateTick(){
     let lane=index%2?1.65:-1.65;
     const obstacle=nearby.filter(other=>other.state.s>player.state.s-6&&other.state.speed<player.state.speed+3).sort((a,b)=>a.state.s-b.state.s)[0];
     if(obstacle)lane=-Math.sign(obstacle.state.offset)*2;
-    const command=index===0?playerInput:aiInput(player.state,track,lane,81+index*2.4,wet);
+    const command=index===0?playerInput:aiInput(player.state,track,lane,[61,79,94,112][difficulty]+index*1.6,wet,difficulty);
     simulate(player.state,command,track,effectiveCar(player.car,player.build),tick+1,wet);
-    hitTraffic(player.state,nearby,track,reactions,tick);
+    hitTraffic(player.state,nearby,track,reactions,tick,cars[player.car]?.id==='ramjet-omega');
   }
   if(!drivers.some(player=>player.state.finish))resolveContacts(drivers,track);
   finished=finishFrame(drivers,previous,track,tick+1)||tick>60*60*15;
@@ -43,9 +43,9 @@ scope.onmessage=(event:MessageEvent<Command>)=>{
     input={...command.input,gearUp:false,gearDown:false};return;
   }
   if(command.type==='stop'){track=undefined;drivers=[];reactions={};finished=true;return;}
-  track=tracks.get(command.track);wet=command.wet;seed=command.seed;startAt=command.startAt;tick=0;finished=false;accumulator=0;last=performance.now();lastPublish=0;gearUpQueued=gearDownQueued=false;reactions={};
+  difficulty=Math.max(0,Math.min(3,command.difficulty??1));track=tracks.get(command.track);wet=command.wet;seed=command.seed;startAt=command.startAt;tick=0;finished=false;accumulator=0;last=performance.now();lastPublish=0;gearUpQueued=gearDownQueued=false;reactions={};
   drivers=[{id:'you',name:'YOU',car:command.car,build:command.build,slot:0,ack:0,state:spawn(0)},
-    ...['Rei','Kai','Mio','Ren'].map((name,index)=>({id:'bot-'+index,name,car:(command.car+index+1)%cars.length,slot:index+1,ack:0,state:spawn(index+1)}))];
+    ...['Rei','Kai','Mio','Ren'].map((name,index)=>({id:'bot-'+index,name,car:difficulty===3?[17,18,22,24][index]:(command.car+index+1)%cars.length,slot:index+1,ack:0,state:spawn(index+1)}))];
   publish(performance.now());
 };
 globalThis.setInterval(()=>{

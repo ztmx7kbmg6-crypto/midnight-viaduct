@@ -50,6 +50,8 @@ let redGlow:T.Texture|undefined, shadowGlow:T.Texture|undefined;
 export class VisualCar {
   readonly object=new T.Group();
   readonly frame=new T.Group();
+  private extras=new T.Group();
+  private jetFlames:T.Mesh[]=[];
   private wheels:T.Group[]=[];
   private tires:T.Group[]=[];
   private brake=light(0xff131e,2.9);
@@ -152,7 +154,7 @@ export class VisualCar {
   private modelRequest=0;
   private index:number;
   private build?:MyCar;
-  constructor(index:number,commercial=false,onImported?:(vehicle:VisualCar)=>void,compact=false,build?:MyCar) {
+  constructor(index:number,commercial:false|'van'|'truck'=false,onImported?:(vehicle:VisualCar)=>void,compact=false,build?:MyCar) {
     this.index=index;this.build=build;
     this.compact=compact;
     this.onImported=onImported;
@@ -161,7 +163,7 @@ export class VisualCar {
       shadowGlow??=gradient('#02030aeb');
       const mat=new T.MeshBasicMaterial({map:shadowGlow,transparent:true,depthWrite:false});
       this.shadow=mesh(this.object,new T.PlaneGeometry(3.2,5.8),mat,0,.02,0);
-      van(this.frame,this.brake,this.head,this.wheels,this.tires);
+      van(this.frame,this.brake,this.head,this.wheels,this.tires,commercial==='truck');
       this.bindPanels(this.frame);
       return;
     }
@@ -221,12 +223,46 @@ export class VisualCar {
         this.wheels.push(wheel); this.tires.push(spin);
       }
     }
+    this.frame.add(this.extras);
+    const parts=build?.parts;
+    if(parts){
+      const trim=metal(0x242934,.65,.36);
+      if(parts.body>0){
+        mesh(this.extras,new T.BoxGeometry(1.93+parts.body*.10,.07,.36),trim,0,.19,2.21);
+        for(const sign of [-1,1])mesh(this.extras,new T.BoxGeometry(.08+parts.body*.045,.10,2.4),trim,sign*1.04,.21,0);
+      }
+      if(parts.wing>0){
+        const height=1.0+parts.wing*.14;
+        for(const x of [-.63,.63])mesh(this.extras,new T.BoxGeometry(.07,height-.86,.14),trim,x,(height+.86)/2,-1.91);
+        mesh(this.extras,new T.BoxGeometry(1.65+parts.wing*.12,.075,.23+parts.wing*.045),trim,0,height,-1.94);
+      }
+      if(parts.wheels>0){
+        const rim=metal([0,0x444953,0xc49b48,0x171a20][parts.wheels],.74,.29);
+        for(const x of [-1.13,1.13])for(const z of [-1.38,1.35]){
+          const cap=mesh(this.extras,new T.CylinderGeometry(.19,.19,.023,12),rim,x,.38,z);cap.rotation.z=Math.PI/2;
+        }
+      }
+      if(parts.neon>0){
+        const neon=light([0,0x168cff,0xff1935,0xb541ff,0x23ff72,0xe4f6ff][parts.neon],3);
+        for(const x of [-.91,.91])mesh(this.extras,new T.BoxGeometry(.045,.035,2.45),neon,x,.15,0);
+      }
+    }
+    if(cfg.id==='ramjet-omega'){
+      const armor=metal(0x353c4f,.8,.26),gold=metal(0xd99c35,.7,.25),flame=light(0x36aaff,5);
+      const spike=mesh(this.extras,new T.ConeGeometry(.77,2.15,3),armor,0,.52,2.78);
+      spike.rotation.x=Math.PI/2;
+      for(const x of [-.76,.76]){
+        const jet=mesh(this.extras,new T.CylinderGeometry(.29,.34,.86,14),armor,x,.48,-2.35);jet.rotation.x=Math.PI/2;
+        const ring=mesh(this.extras,new T.TorusGeometry(.29,.055,8,18),gold,x,.48,-2.79);
+        const f=mesh(this.extras,new T.ConeGeometry(.22,1.15,12),flame,x,.48,-3.28);f.rotation.x=-Math.PI/2;this.jetFlames.push(f);
+      }
+    }
     this.bindPanels(this.frame);
     for(const x of [-.89,.89])for(const z of [-1.36,1.36]){
       const patch=mesh(this.shadow,new T.PlaneGeometry(.96,1.44),shadowMat,x,-z,.009);
       patch.renderOrder=1;
     }
-    void this.loadModel(cfg.id,cfg.color,this.compact);
+    if(cfg.id!=='ramjet-omega')void this.loadModel(cfg.id,cfg.color,this.compact);
   }
   private async loadModel(id:string,color:number,minimum:boolean){
     const request=++this.modelRequest;
@@ -243,7 +279,7 @@ export class VisualCar {
         const disc=mesh(wheel,discGeometry,this.rotor,0,0,0);
         disc.geometry=discGeometry.clone();
       }
-      for(const child of this.frame.children)child.visible=false;
+      for(const child of this.frame.children)if(child!==this.extras)child.visible=false;
       model.root.visible=true;
       this.frame.add(model.root);
       this.onImported?.(this);
@@ -278,6 +314,7 @@ export class VisualCar {
       for(const m of this.imported.rears)m.emissiveIntensity=v.braking?6:v.lights?2:.12;
       for(const m of this.imported.fronts)m.emissiveIntensity=v.lights?4:0;
     }
+    for(const f of this.jetFlames)f.scale.set(.75+v.throttle*.25,.5+v.throttle*2,.75+v.throttle*.25);
     const p=pose(v,track);
     this.object.position.set(p.x,p.y,p.z); this.object.rotation.y=p.heading;
     this.frame.rotation.x=-p.grade-v.pitch*.67; this.frame.rotation.z=-v.roll;

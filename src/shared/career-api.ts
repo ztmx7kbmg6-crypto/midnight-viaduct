@@ -12,12 +12,17 @@ async function schema(store:AccountStore){
         'CREATE TABLE IF NOT EXISTS mv_careers (sub TEXT PRIMARY KEY REFERENCES mv_auth_users(sub) ON DELETE CASCADE, code TEXT UNIQUE NOT NULL, credits INTEGER NOT NULL, revision INTEGER NOT NULL, data TEXT NOT NULL)',
         'CREATE TABLE IF NOT EXISTS mv_career_rewards (sub TEXT NOT NULL REFERENCES mv_auth_users(sub) ON DELETE CASCADE, race TEXT NOT NULL, amount INTEGER NOT NULL, PRIMARY KEY(sub,race))',
         'CREATE TRIGGER IF NOT EXISTS mv_career_reward_credit AFTER INSERT ON mv_career_rewards BEGIN UPDATE mv_careers SET credits=credits+NEW.amount,revision=revision+1 WHERE sub=NEW.sub; END',
-        'CREATE TABLE IF NOT EXISTS mv_career_runs (id TEXT PRIMARY KEY, sub TEXT NOT NULL REFERENCES mv_auth_users(sub) ON DELETE CASCADE, track TEXT NOT NULL, started INTEGER NOT NULL, minimum INTEGER NOT NULL)',
+        'CREATE TABLE IF NOT EXISTS mv_career_runs (id TEXT PRIMARY KEY, sub TEXT NOT NULL REFERENCES mv_auth_users(sub) ON DELETE CASCADE, track TEXT NOT NULL, started INTEGER NOT NULL, minimum INTEGER NOT NULL, difficulty INTEGER NOT NULL DEFAULT 1)',
         'CREATE TABLE IF NOT EXISTS mv_friends (a TEXT NOT NULL REFERENCES mv_auth_users(sub) ON DELETE CASCADE, b TEXT NOT NULL REFERENCES mv_auth_users(sub) ON DELETE CASCADE, requester TEXT NOT NULL, accepted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(a,b))',
         'CREATE TABLE IF NOT EXISTS mv_presence (sub TEXT PRIMARY KEY REFERENCES mv_auth_users(sub) ON DELETE CASCADE, seen INTEGER NOT NULL)',
         'CREATE TABLE IF NOT EXISTS mv_invites (id TEXT PRIMARY KEY, sender TEXT NOT NULL REFERENCES mv_auth_users(sub) ON DELETE CASCADE, recipient TEXT NOT NULL REFERENCES mv_auth_users(sub) ON DELETE CASCADE, room TEXT NOT NULL, expires INTEGER NOT NULL)',
         'CREATE INDEX IF NOT EXISTS mv_invites_recipient ON mv_invites(recipient,expires)'
       ])await store.run(sql);
+      try{await store.first('SELECT difficulty FROM mv_career_runs LIMIT 1');}
+      catch{
+        try{await store.run('ALTER TABLE mv_career_runs ADD COLUMN difficulty INTEGER NOT NULL DEFAULT 1');}
+        catch(error){try{await store.first('SELECT difficulty FROM mv_career_runs LIMIT 1');}catch{throw error;}}
+      }
     })().catch(error=>{initialized.delete(store);throw error;});
     initialized.set(store,task);
   }
@@ -42,7 +47,7 @@ export async function getCareer(store:AccountStore,sub:string):Promise<{career:C
   return {code:row.code,career:{...JSON.parse(row.data) as Career,credits:row.credits,revision:row.revision}};
 }
 export async function awardCareer(store:AccountStore,sub:string,race:string,amount:number){
-  if(!Number.isSafeInteger(amount)||amount<=0||amount>12000)return 0;
+  if(!Number.isSafeInteger(amount)||amount<=0||amount>26400)return 0;
   await getCareer(store,sub);
   const row=await store.first<{amount:number}>('INSERT INTO mv_career_rewards(sub,race,amount) VALUES(?,?,?) ON CONFLICT(sub,race) DO NOTHING RETURNING amount',sub,race,amount);
   return row?.amount??0;
@@ -50,11 +55,12 @@ export async function awardCareer(store:AccountStore,sub:string,race:string,amou
 const pair=(a:string,b:string)=>a<b?[a,b]:[b,a];
 export type CareerReply={status:number;body:unknown};
 export async function careerApi(request:Request,store:AccountStore,sub:string,body:Record<string,unknown>|null,
-  canInvite?:(sub:string,code:string)=>Promise<boolean>,findActiveRace?:(friendCode:string)=>Promise<string|null>):Promise<CareerReply>{
+  canInvite?:(sub:string,code:string)=>Promise<boolean>,findActiveRace?:(friendCode:string)=>Promise<string|null>,adminEmail?:string):Promise<CareerReply>{
   const reply=(body:unknown,status=200)=>({status,body});
   const path=new URL(request.url).pathname,method=request.method,now=Date.now();
   const {career,code}=await getCareer(store,sub);
-  if(path==='/auth/career'&&method==='GET')return reply({career,friendCode:code});
+  const admin=!!adminEmail&&!!await store.first('SELECT 1 FROM mv_auth_users WHERE sub=? AND lower(email)=lower(?)',sub,adminEmail.trim());
+  if(path==='/auth/career'&&method==='GET')return reply({career,friendCode:code,admin});
   if(path==='/auth/career/reward'&&method==='GET'){
     const race=new URL(request.url).searchParams.get('race');
     if(!race||!/^[a-f0-9-]{36}$/i.test(race))return reply({error:'invalid_race'},400);
@@ -63,29 +69,30 @@ export async function careerApi(request:Request,store:AccountStore,sub:string,bo
   }
   if(path==='/auth/career/action'&&method==='POST'){
     if(!body||body.revision!==career.revision)return reply({error:'revision_conflict',career},409);
-    const next=applyCareerAction(career,body.action,id);
+    const next=applyCareerAction(career,body.action,id,admin);
     if(!next)return reply({error:'invalid_action',career},400);
     const saved=await store.first<{revision:number}>('UPDATE mv_careers SET credits=?,data=?,revision=revision+1 WHERE sub=? AND revision=? RETURNING revision',
       next.credits,JSON.stringify(next),sub,career.revision);
     if(!saved)return reply({error:'revision_conflict',career:(await getCareer(store,sub)).career},409);
-    return reply({career:{...next,revision:saved.revision},friendCode:code});
+    return reply({career:{...next,revision:saved.revision},friendCode:code,admin});
   }
   if(path==='/auth/career/run'&&method==='POST'){
     const track=typeof body?.track==='string'?tracks.get(body.track):undefined;
     const base=typeof body?.car==='string'?cars.find(c=>c.id===body.car):undefined;
-    if(!track||!base)return reply({error:'invalid_run'},400);
+    const difficulty=body?.difficulty??1;
+    if(!track||!base||typeof difficulty!=='number'||!Number.isInteger(difficulty)||difficulty<0||difficulty>3)return reply({error:'invalid_run'},400);
     const run=id(),minimum=Math.floor(Math.max(0,track.length-40)/(base.top*1.054+13)*800);
     await store.run('DELETE FROM mv_career_runs WHERE sub=?',sub);
-    await store.run('INSERT INTO mv_career_runs(id,sub,track,started,minimum) VALUES(?,?,?,?,?)',run,sub,track.route.id,now,minimum);
+    await store.run('INSERT INTO mv_career_runs(id,sub,track,started,minimum,difficulty) VALUES(?,?,?,?,?,?)',run,sub,track.route.id,now,minimum,difficulty);
     return reply({run});
   }
   if(path==='/auth/career/finish'&&method==='POST'){
     if(typeof body?.run!=='string'||typeof body.place!=='number'||!Number.isInteger(body.place)||body.place<1||body.place>5)return reply({error:'invalid_run'},400);
-    const run=await store.first<{started:number;minimum:number}>('DELETE FROM mv_career_runs WHERE id=? AND sub=? AND started<=? AND started>? RETURNING started,minimum',
+    const run=await store.first<{started:number;minimum:number;difficulty:number}>('DELETE FROM mv_career_runs WHERE id=? AND sub=? AND started<=? AND started>? RETURNING started,minimum,difficulty',
       body.run,sub,now,now-3600000);
     if(!run||now-run.started<run.minimum)return reply({error:'invalid_run'},400);
     // Offline results are reported by the client. Cap the reward at a conservative fixed amount.
-    const amount=await awardCareer(store,sub,'solo:'+body.run,raceReward(body.place,false));
+    const amount=await awardCareer(store,sub,'solo:'+body.run,raceReward(body.place,false,true,run.difficulty));
     return reply({amount,career:(await getCareer(store,sub)).career});
   }
   if(path==='/auth/career/social'&&method==='GET'){

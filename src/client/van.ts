@@ -4,7 +4,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {paint} from './finish.js';
 
 // Unranked delivery van. Batch the body by finish, leaving the axles independent.
-export function van(frame:T.Group,tail:T.Material,head:T.Material,wheels:T.Group[],tires:T.Group[]){
+export function van(frame:T.Group,tail:T.Material,head:T.Material,wheels:T.Group[],tires:T.Group[],truck=false){
   const enamel=paint(0xe4e5e1);
   const window=new T.MeshStandardMaterial({color:0x122031,metalness:.53,roughness:.14});
   const rubber=new T.MeshStandardMaterial({color:0x12141a,roughness:.82});
@@ -16,6 +16,27 @@ export function van(frame:T.Group,tail:T.Material,head:T.Material,wheels:T.Group
     if(!batches.has(mat))batches.set(mat,[]);
     batches.get(mat)!.push(geo);
     return geo;
+  }
+  if(truck){
+    part(enamel,0,.73,1.05,1.83,.97,2.18,.14);
+    part(enamel,0,1.39,1.08,1.77,.94,2.05,.13);
+    part(window,0,1.49,2.08,1.57,.62,.045,.02);
+    part(alloy,0,1.25,-1.10,1.90,1.75,2.42,.08);
+    part(rubber,0,.35,0,1.75,.22,4.38,.05);
+    for(const side of [-1,1]){
+      part(window,side*.892,1.51,1.19,.045,.60,1.24);
+      part(stripe,side*.96,1.01,-1.1,.025,.13,2.33);
+      part(tail,side*.72,.68,-2.19,.24,.18,.045);
+      part(head,side*.64,.84,2.15,.38,.21,.04);
+      for(const z of [-1.34,1.35]){
+        const wheel=new T.Group(),spin=new T.Group();wheel.position.set(side*.85,.33,z);wheel.add(spin);frame.add(wheel);
+        spin.add(new T.Mesh(new T.CylinderGeometry(.33,.33,.22,18).rotateZ(Math.PI/2),rubber),
+          new T.Mesh(new T.CylinderGeometry(.20,.20,.23,16).rotateZ(Math.PI/2),alloy));
+        wheels.push(wheel);tires.push(spin);
+      }
+    }
+    for(const [mat,parts] of batches){frame.add(new T.Mesh(mergeGeometries(parts),mat));for(const geo of parts)geo.dispose();}
+    return;
   }
   part(enamel,0,.73,0,1.83,.97,4.32,.145);
   part(enamel,0,1.33,-.26,1.78,1.04,3.77,.16);

@@ -22,7 +22,7 @@ interface DurableObjectId {}
 interface DurableObjectStub {fetch(request:Request):Promise<Response>}
 interface DurableObjectNamespace {idFromName(name:string):DurableObjectId;get(id:DurableObjectId):DurableObjectStub}
 interface DurableObjectState extends ExecutionContext {acceptWebSocket?(socket:WebSocket):void;getWebSockets?():WebSocket[]}
-type Env={DB:D1Database;ROOM_HUB?:DurableObjectNamespace;TURN_KEY_ID?:string;TURN_KEY_API_TOKEN?:string;GOOGLE_CLIENT_ID?:string;ACCOUNT_ORIGINS?:string};
+type Env={DB:D1Database;ROOM_HUB?:DurableObjectNamespace;TURN_KEY_ID?:string;TURN_KEY_API_TOKEN?:string;GOOGLE_CLIENT_ID?:string;ADMIN_EMAIL?:string;ACCOUNT_ORIGINS?:string};
 const accountStores=new WeakMap<D1Database,AccountStore>();
 function accountStore(db:D1Database):AccountStore{
   let store=accountStores.get(db);
@@ -51,7 +51,7 @@ export default {async fetch(request:Request,env:Env,ctx?:ExecutionContext):Promi
   const url=new URL(request.url);
   if(url.pathname.startsWith('/auth/')){
     const origins=new Set([...allowedOrigins,...(env.ACCOUNT_ORIGINS??'').split(',').map(s=>s.trim()).filter(Boolean)]);
-    return accountApi(request,{clientId:env.GOOGLE_CLIENT_ID,origins,store:accountStore(env.DB),ip:request.headers.get('CF-Connecting-IP')??'unknown',canInvite:async(sub,code)=>{const room=await readStored(env.DB,code);return !!room&&['lobby','results'].includes(room.model.phase)&&Object.entries(room.accounts??{}).some(([id,account])=>account===sub&&room.model.players.some(p=>p.id===id));},findActiveRace:async(friendCode)=>{
+    return accountApi(request,{clientId:env.GOOGLE_CLIENT_ID,adminEmail:env.ADMIN_EMAIL,origins,store:accountStore(env.DB),ip:request.headers.get('CF-Connecting-IP')??'unknown',canInvite:async(sub,code)=>{const room=await readStored(env.DB,code);return !!room&&['lobby','results'].includes(room.model.phase)&&Object.entries(room.accounts??{}).some(([id,account])=>account===sub&&room.model.players.some(p=>p.id===id));},findActiveRace:async(friendCode)=>{
       const friend=await env.DB.prepare('SELECT sub FROM mv_careers WHERE code=?').bind(friendCode).first<{sub:string}>();if(!friend)return null;
       const rows=await env.DB.prepare("SELECT code,data FROM mv_rooms WHERE updated_at>? ORDER BY updated_at DESC LIMIT 100").bind(Date.now()-15000).all<{code:string;data:string}>();
       for(const row of rows.results){try{const stored=JSON.parse(row.data) as Stored;if(stored.model.phase==='race'&&stored.model.players.length<5&&Object.values(stored.accounts??{}).includes(friend.sub))return row.code;}catch{/* Ignore corrupt or expired snapshots. */}}
@@ -282,6 +282,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database,ctx
   if(msg.token&&!session)return fail(member,'ログインの有効期限が切れています。再ログインしてください。');
   let build:MyCar|undefined;
   if(msg.buildId){if(!session)return fail(member,'マイカーにはログインが必要です。');build=(await getCareer(store,session.sub)).career.cars.find(c=>c.id===msg.buildId);if(!build||cars[car].id!==build.base)return fail(member,'マイカーを確認できません。');}
+  if(cars[car].id==='ramjet-omega'&&!build)return fail(member,'OMEGA はガレージで購入してください。');
   let data:Stored|null=null;let interrupting=false;
   if(type==='create'){
    const track=typeof msg.track==='string'?msg.track:'c1';if(!tracks.has(track))return fail(member,'コースを選択してください。');
@@ -440,6 +441,7 @@ async function handle(member:Member,msg:Record<string,unknown>,db:D1Database,ctx
   const car=typeof msg.car==='number'&&Number.isInteger(msg.car)&&cars[msg.car]?msg.car:player.car;
   let build:MyCar|undefined;
   if(msg.buildId){if(!session)return fail(member,'マイカーにはログインが必要です。');build=(await getCareer(accountStore(db),session.sub)).career.cars.find(c=>c.id===msg.buildId);if(!build||cars[car].id!==build.base)return fail(member,'マイカーを確認できません。');}
+  if(cars[car].id==='ramjet-omega'&&!build)return fail(member,'OMEGA はガレージで購入してください。');
   const data=await mutate(db,room.model.code,d=>{
    if(!['lobby','results'].includes(d.model.phase))return false;
    const self=d.model.players.find(p=>p.id===member.id);if(!self)return false;
@@ -496,7 +498,7 @@ function advance(data:Stored,now:number,framesByPlayer:Record<string,InputFrame[
    const fresh=inputIsFreshAt(stored,tickTime);
    const command=fresh?stored.input:{...neutral,manual:stored.input.manual,lights:stored.input.lights};
    simulate(p.state,command,track,effectiveCar(p.car,p.build),elapsed+1,!!model.wet);
-   hitTraffic(p.state,traffic(track,model.seed!,elapsed,p.state.s,8,model.reactions),track,model.reactions!,elapsed);
+   hitTraffic(p.state,traffic(track,model.seed!,elapsed,p.state.s,8,model.reactions),track,model.reactions!,elapsed,cars[p.car]?.id==='ramjet-omega');
   }
   if(!model.players.some(p=>p.state.finish))resolveContacts(model.players,track);
   if(finishFrame(model.players,previous,track,elapsed+1)||elapsed>60*60*15){

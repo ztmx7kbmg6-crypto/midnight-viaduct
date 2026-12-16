@@ -6,12 +6,13 @@ type Account={getToken:()=>string;getUser:()=>{name:string}|null};
 type Friend={code:string;name:string;accepted:number;incoming:number;online:number;raceRoom?:string|null};
 type Invite={id:string;name:string;room:string};
 type Hooks={selectBuild:(build?:MyCar)=>void;refreshPreview:()=>void;joinRoom:(code:string,interrupt?:boolean)=>void;currentRoom:()=>string|undefined};
-type Reply={career?:Career;friendCode?:string;friends?:Friend[];invites?:Invite[];run?:string;amount?:number;room?:string|null;error?:string};
+type Reply={admin?:boolean;career?:Career;friendCode?:string;friends?:Friend[];invites?:Invite[];run?:string;amount?:number;room?:string|null;error?:string};
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 function node<K extends keyof HTMLElementTagNameMap>(tag:K,text=''){const n=document.createElement(tag);n.textContent=text;return n;}
 function button(text:string,fn:()=>void,cls='secondary'){const b=node('button',text);b.type='button';b.className=cls;b.onclick=fn;return b;}
 
 export function setupCareer(account:Account,hooks:Hooks){
+  let admin=false;
   let state:Career|null=null,friendCode='',generation=0,run='',friends:Friend[]=[],invites:Invite[]=[],busy=false,socialBusy=false;
   const garage=el<HTMLDialogElement>('career-dialog'),social=el<HTMLDialogElement>('social-dialog'),inviteDialog=el<HTMLDialogElement>('invite-dialog');
   let editing:string|null=null,activeInvite:Invite|undefined;
@@ -34,17 +35,17 @@ export function setupCareer(account:Account,hooks:Hooks){
     if(!response.ok){if(data.career)state=data.career;throw new Error(data.error==='revision_conflict'?'別の端末で更新されています。もう一度操作してください。':data.error==='invalid_action'?'残高、レベル、入力内容を確認してください。':'操作できませんでした。接続と入力を確認してください。');}
     return data;
   }
-  function changed(){renderGarage();el('wallet-display').textContent=(state?.credits??guestCredits).toLocaleString('ja-JP')+' CR';el('career-balance').textContent=state?state.credits.toLocaleString('ja-JP')+' CR':'—';}
+  function changed(){renderGarage();el('wallet-display').textContent=admin?'ADMIN · UNLIMITED':(state?.credits??guestCredits).toLocaleString('ja-JP')+' CR';el('career-balance').textContent=state?state.credits.toLocaleString('ja-JP')+' CR':'—';}
   async function refresh(){
     const g=generation;if(!account.getToken())return;
-    try{const data=await api('');if(g!==generation)return;state=data.career??null;friendCode=data.friendCode??'';changed();hooks.selectBuild(state?.cars.find(c=>c.id===state?.selected));}
+    try{const data=await api('');if(g!==generation)return;state=data.career??null;admin=data.admin===true;friendCode=data.friendCode??'';changed();hooks.selectBuild(state?.cars.find(c=>c.id===state?.selected));}
     catch(error){if(g===generation)notice(error instanceof Error?error.message:'ガレージに接続できません。');}
   }
   async function action(a:CareerAction){
     if(!state||busy)return false;
     busy=true;const g=generation;
     try{const data=await api('/action',{revision:state.revision,action:a});if(g!==generation)return false;
-      if(data.career)state=data.career;changed();hooks.selectBuild(state?.cars.find(c=>c.id===state?.selected));notice('保存しました。');return true;
+      if(data.career)state=data.career;if(data.admin!==undefined)admin=data.admin;changed();hooks.selectBuild(state?.cars.find(c=>c.id===state?.selected));notice('保存しました。');return true;
     }catch(error){notice(error instanceof Error?error.message:'保存できませんでした。');changed();return false;}finally{busy=false;}
   }
   function renderGarage(){
@@ -62,9 +63,9 @@ export function setupCareer(account:Account,hooks:Hooks){
     el<HTMLButtonElement>('garage-edit').hidden=!current;
     el('garage-upgrades').replaceChildren();
     if(current)for(const kind of upgradeKinds){
-      const level=current.upgrades[kind],price=upgradePrice(kind,level);
+      const level=current.upgrades[kind]??0,price=upgradePrice(kind,level);
       const b=button(upgradeLabels[kind]+' Lv.'+level+(level<MAX_UPGRADE?' · '+price.toLocaleString()+' CR':' · MAX'),()=>{void action({type:'upgrade',id:current.id,kind}).then(()=>fillEditor(current.id));});
-      b.disabled=level>=MAX_UPGRADE||state.credits<price;el('garage-upgrades').append(b);
+      b.disabled=level>=MAX_UPGRADE||(!admin&&state.credits<price);el('garage-upgrades').append(b);
     }
   }
   function fillEditor(id:string|null){
@@ -73,13 +74,14 @@ export function setupCareer(account:Account,hooks:Hooks){
     el<HTMLSelectElement>('garage-base').disabled=!!c;
     el<HTMLInputElement>('garage-name').value=c?.name??'';
     el<HTMLInputElement>('garage-paint').value=c?.paint??paintHex(cars[3].color);
+    for(const k of ['body','wing','wheels','neon'] as const)el<HTMLSelectElement>('part-'+k).value=String(c?.parts?.[k]??0);
     renderGarage();
   }
   el('career-open').onclick=()=>{notice('');if(!account.getToken()){notice('アカウントから Google ログインしてください。');el('account-open').click();return;}fillEditor(state?.selected??null);garage.showModal();void refresh();};
   el('career-close').onclick=()=>garage.close();
   el('garage-new').onclick=()=>fillEditor(null);
   el('garage-base').onchange=()=>{if(!editing){const c=cars.find(c=>c.id===el<HTMLSelectElement>('garage-base').value);if(c)el<HTMLInputElement>('garage-paint').value=paintHex(c.color);}};
-  const editor=()=>({name:el<HTMLInputElement>('garage-name').value.trim(),paint:el<HTMLInputElement>('garage-paint').value});
+  const editor=()=>({name:el<HTMLInputElement>('garage-name').value.trim(),paint:el<HTMLInputElement>('garage-paint').value,parts:{body:Number(el<HTMLSelectElement>('part-body').value),wing:Number(el<HTMLSelectElement>('part-wing').value),wheels:Number(el<HTMLSelectElement>('part-wheels').value),neon:Number(el<HTMLSelectElement>('part-neon').value)}});
   el('garage-create').onclick=()=>{void action({type:'create',base:el<HTMLSelectElement>('garage-base').value,...editor()}).then(ok=>{if(ok)fillEditor(state?.selected??null);});};
   el('garage-edit').onclick=()=>{if(editing)void action({type:'edit',id:editing,...editor()}).then(()=>hooks.refreshPreview());};
   el('garage-select-edit').onclick=()=>{const selected=state?.selected??state?.cars[0]?.id;if(selected)fillEditor(selected);};
@@ -124,7 +126,7 @@ export function setupCareer(account:Account,hooks:Hooks){
   el('social-close').onclick=()=>social.close();
   el('friend-add').onclick=()=>{const code=el<HTMLInputElement>('friend-input').value.trim();if(!/^\d{6}$/.test(code)){notice('数字6桁を入力してください。');return;}friendAction(code,'request');};
   function identityChanged(){
-    generation++;state=null;friendCode='';friends=[];invites=[];seen.clear();run='';changed();renderSocial();
+    generation++;admin=false;state=null;friendCode='';friends=[];invites=[];seen.clear();run='';changed();renderSocial();
     if(garage.open)garage.close();if(social.open)social.close();if(inviteDialog.open)inviteDialog.close();
     if(account.getToken()){void refresh();void poll();}
   }
@@ -133,9 +135,9 @@ export function setupCareer(account:Account,hooks:Hooks){
   return {
     get state(){return state;},
     async useBase(){if(state?.selected)await action({type:'select',id:null});},
-    async startSolo(track:string,car:string){run='';if(!account.getToken())return;try{run=(await api('/run',{track,car})).run??'';}catch{notice('賞金記録を開始できませんでした。');}},
-    async finishSolo(place:number){
-      if(!account.getToken())return guestAward(raceReward(place,false));
+    async startSolo(track:string,car:string,difficulty=1){run='';if(!account.getToken())return;try{run=(await api('/run',{track,car,difficulty})).run??'';}catch{notice('賞金記録を開始できませんでした。');}},
+    async finishSolo(place:number,difficulty=1){
+      if(!account.getToken())return guestAward(raceReward(place,false,true,difficulty));
       const ticket=run;run='';if(!ticket)return null;
       try{const data=await api('/finish',{run:ticket,place});if(data.career)state=data.career;changed();return data.amount??0;}
       catch{notice('賞金を保存できませんでした。');return null;}

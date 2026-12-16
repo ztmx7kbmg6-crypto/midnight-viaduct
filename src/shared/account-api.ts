@@ -8,10 +8,11 @@ export interface AccountStore {
 }
 export type AccountApiOptions={
   clientId?:string;
+  adminEmail?:string;
   origins:ReadonlySet<string>;
   store:AccountStore;
   ip:string;
-  verify?:(token:string,clientId:string,nonce:string)=>Promise<{sub:string;name:string}>;
+  verify?:(token:string,clientId:string,nonce:string)=>Promise<{sub:string;name:string;email?:string}>;
   canInvite?:(sub:string,code:string)=>Promise<boolean>;
   findActiveRace?:(friendCode:string)=>Promise<string|null>;
 };
@@ -22,12 +23,12 @@ export async function verifyGoogleToken(token:string,clientId:string,nonce:strin
   if(typeof payload.sub!=='string'||!payload.sub||payload.nonce!==nonce||
     (payload.azp!==undefined&&payload.azp!==clientId))throw new Error('Invalid Google identity');
   const name=typeof payload.name==='string'?Array.from(payload.name.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').trim()).slice(0,80).join(''):'';
-  return {sub:payload.sub,name:name||'Google ユーザー'};
+  return {sub:payload.sub,name:name||'Google ユーザー',email:payload.email_verified===true&&typeof payload.email==='string'?payload.email.toLowerCase():undefined};
 }
 
 const schema=[
   'CREATE TABLE IF NOT EXISTS mv_auth_challenges (hash TEXT PRIMARY KEY, expires INTEGER NOT NULL)',
-  'CREATE TABLE IF NOT EXISTS mv_auth_users (sub TEXT PRIMARY KEY, name TEXT NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS mv_auth_users (sub TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT)',
   'CREATE TABLE IF NOT EXISTS mv_auth_sessions (hash TEXT PRIMARY KEY, sub TEXT NOT NULL REFERENCES mv_auth_users(sub) ON DELETE CASCADE, expires INTEGER NOT NULL)',
   'CREATE INDEX IF NOT EXISTS mv_auth_sessions_expiry ON mv_auth_sessions(expires)',
   'CREATE TABLE IF NOT EXISTS mv_auth_profiles (sub TEXT PRIMARY KEY REFERENCES mv_auth_users(sub) ON DELETE CASCADE, revision INTEGER NOT NULL, settings TEXT NOT NULL)',
@@ -36,7 +37,13 @@ const schema=[
 const ready=new WeakMap<AccountStore,Promise<void>>();
 function ensure(store:AccountStore){
   let promise=ready.get(store);
-  if(!promise){promise=Promise.all(schema.map(sql=>store.run(sql))).then(()=>undefined).catch(error=>{ready.delete(store);throw error;});ready.set(store,promise);}
+  if(!promise){promise=Promise.all(schema.map(sql=>store.run(sql))).then(async()=>{
+    try{await store.first('SELECT email FROM mv_auth_users LIMIT 1');}
+    catch{
+      try{await store.run('ALTER TABLE mv_auth_users ADD COLUMN email TEXT');}
+      catch(error){try{await store.first('SELECT email FROM mv_auth_users LIMIT 1');}catch{throw error;}}
+    }
+  }).catch(error=>{ready.delete(store);throw error;});ready.set(store,promise);}
   return promise;
 }
 function randomToken(){
@@ -97,11 +104,11 @@ export async function accountApi(request:Request,options:AccountApiOptions):Prom
       }
       const body=await readBody(request);
       if(!body||typeof body.nonce!=='string'||!tokenPattern.test(body.nonce)||typeof body.credential!=='string'||body.credential.length>12000)return reply({error:'invalid_request'},400);
-      let identity:{sub:string;name:string};
+      let identity:{sub:string;name:string;email?:string};
       try{identity=await (options.verify??verifyGoogleToken)(body.credential,clientId,body.nonce);}catch{return reply({error:'invalid_identity'},401);}
       const consumed=await store.first<{hash:string}>('DELETE FROM mv_auth_challenges WHERE hash=? AND expires>? RETURNING hash',await hash(body.nonce),now);
       if(!consumed)return reply({error:'expired_challenge'},401);
-      await store.run('INSERT INTO mv_auth_users(sub,name) VALUES(?,?) ON CONFLICT(sub) DO UPDATE SET name=excluded.name',identity.sub,identity.name);
+      await store.run('INSERT INTO mv_auth_users(sub,name,email) VALUES(?,?,NULLIF(?,\'\')) ON CONFLICT(sub) DO UPDATE SET name=excluded.name,email=excluded.email',identity.sub,identity.name,identity.email??'');
       const token=randomToken();
       await store.run('INSERT INTO mv_auth_sessions(hash,sub,expires) VALUES(?,?,?)',await hash(token),identity.sub,now+sessionsMs);
       return reply({token,user:{name:identity.name},profile:await profile(store,identity.sub)});
@@ -114,7 +121,7 @@ export async function accountApi(request:Request,options:AccountApiOptions):Prom
     if(!session)return reply({error:'unauthorized'},401);
     if(path.startsWith('/auth/career')){
       const body=request.method==='POST'?await readBody(request):null;
-      const result=await careerApi(request,store,session.sub,body,options.canInvite,options.findActiveRace);
+      const result=await careerApi(request,store,session.sub,body,options.canInvite,options.findActiveRace,options.adminEmail);
       return reply(result.body,result.status);
     }
     const user:AccountUser={name:session.name};

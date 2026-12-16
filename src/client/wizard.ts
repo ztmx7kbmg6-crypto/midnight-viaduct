@@ -20,7 +20,7 @@ export function setupWizard(h:Hooks){
     el('wizard-next').textContent=step===5?(h.onlineMode()?'準備完了 →':'開始 →'):'次へ →';
     if(step===2)h.refreshPreview();
     if(step===4)updateCourse();
-    if(step===3)el<HTMLButtonElement>('control-saved').disabled=!h.hasSaved();
+    if(step===3){el<HTMLButtonElement>('control-saved').disabled=!h.hasSaved();el('difficulty-label').hidden=h.onlineMode();}
   }
   el('title-enter').onclick=()=>show(1);
   el('wizard-solo').onclick=()=>{h.solo();show(2);};

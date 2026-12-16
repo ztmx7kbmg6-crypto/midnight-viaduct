@@ -93,6 +93,7 @@ const history=new Map<string,RemoteSnapshotBuffer>();
 const remoteContinuity=new Map<string,RemoteRenderContinuity>();
 let syncTime=0, syncTick=0, finishOpen=false, lastPhase='lobby';
 const onlinePhaseRank:Record<string,number>={lobby:0,preparing:1,syncing:2,arming:3,countdown:4,race:5,results:6};
+let frameDue=0,rawFrame=0,displayMs=1000/60;
 let lights=true, lastFrame=performance.now(), simulationFrame=performance.now(), simulationAccumulator=0, uiClock=0, onlineInputSignature='';
 let physicsWorker:Worker|undefined;
 type PeerLink={peerId:string;pc:RTCPeerConnection;channel?:RTCDataChannel;workerChannel:boolean;channelOpen:boolean;poses:PeerPoseBuffer;rtts:RttWindow;rttAt:number;lastProbeSent:number;lastStats:number;signalQueue:Promise<void>;retryTimer?:number};
@@ -273,7 +274,10 @@ for(const [i,c] of cars.entries()) {
   button.className='car-choice'; button.dataset.car=String(i);
   const dot=document.createElement('i');dot.style.setProperty('--paint','#'+c.color.toString(16).padStart(6,'0'));
   const name=document.createElement('b');name.textContent=c.name;const type=document.createElement('small');type.textContent=c.type;
-  button.append(dot,name,type); button.onclick=()=>setCar(i);
+  button.append(dot,name,type); button.onclick=()=>{
+    if(c.id==='ramjet-omega'&&selectedBuild(career.state)?.base!==c.id){el('career-open').click();return;}
+    setCar(i);
+  };
   el('cars').append(button);
 }
 function setTrack(next:Track) {
@@ -434,7 +438,11 @@ const wizard=setupWizard({
   online:()=>{onlinePreferred=true;showLobby();},
   launch:()=>{preferLandscape();if(pendingInterruptRoom){el<HTMLInputElement>('code').value=pendingInterruptRoom;pendingInterruptRoom=undefined;showLobby();void join(true,true);}else if(onlinePreferred&&room)send({type:'race-ready',track:track.route.id,day:day.value==='day',car,token:account.getToken(),buildId:selectedBuild(career.state)?.id});else if(onlinePreferred)showLobby();else startSolo();},
   onlineMode:()=>onlinePreferred,
-  selectBase:async(index)=>{await career.useBase();if(!selectedBuild(career.state))setCar(index);},
+  selectBase:async(index)=>{
+    if(cars[index].id==='ramjet-omega'&&selectedBuild(career.state)?.base!==cars[index].id){el('career-open').click();return;}
+    if(cars[index].id==='ramjet-omega')return;
+    await career.useBase();if(!selectedBuild(career.state))setCar(index);
+  },
   currentCar:()=>car,
   defaults:()=>{transmission.value='auto';transmission.dispatchEvent(new Event('change'));steeringMode.value='slider';steeringMode.dispatchEvent(new Event('change'));steeringSensitivity.value='100';steeringSensitivity.dispatchEvent(new Event('input'));},
   hasSaved:()=>!!account.getProfile(),
@@ -490,8 +498,13 @@ function startSolo() {
   });
 }
 let startingSolo=false;
+const difficultySelect=el<HTMLSelectElement>('ai-difficulty');
+try{const saved=localStorage.getItem('mv-difficulty');if(saved!==null&&['0','1','2','3'].includes(saved))difficultySelect.value=saved;}catch{}
+difficultySelect.onchange=()=>{try{localStorage.setItem('mv-difficulty',difficultySelect.value);}catch{}};
+let soloDifficulty=1;
 async function startSoloWhenReady(){
-  if(!testMode)await career.startSolo(track.route.id,cars[car].id);
+  soloDifficulty=Number(difficultySelect.value);
+  if(!testMode)await career.startSolo(track.route.id,cars[car].id,soloDifficulty);
   if(!await ensureRenderer()){toast('WebGL 2が利用できないため、レースを開始できません。');return;}
   if(room){send({type:'leave'});room=undefined;updateLobby();}
   hideResults(); soloTick=0; lights=true; simulationAccumulator=0;
@@ -505,13 +518,13 @@ async function startSoloWhenReady(){
     if(soloWorker!==worker||mode!=='solo')return;
     soloTick=event.data.tick;soloDrivers=event.data.drivers;reactions=event.data.reactions;
     if(event.data.finished){
-      if(testMode){worker.postMessage({type:'start',track:track.route.id,car,build:selectedBuild(career.state),wet,seed,startAt:Date.now()});return;}
+      if(testMode){worker.postMessage({type:'start',difficulty:soloDifficulty,track:track.route.id,car,build:selectedBuild(career.state),wet,seed,startAt:Date.now()});return;}
       worker.terminate();soloWorker=undefined;showResults(soloDrivers);
     }
   };
   soloRaceStartAt=scheduleRaceStartAt(Date.now(),SOLO_START_LEAD_MS);
   armCountdownDisplay(soloRaceStartAt,Date.now());
-  worker.postMessage({type:'start',track:track.route.id,car,build:selectedBuild(career.state),wet,seed,startAt:soloRaceStartAt});
+  worker.postMessage({type:'start',difficulty:soloDifficulty,track:track.route.id,car,build:selectedBuild(career.state),wet,seed,startAt:soloRaceStartAt});
 }
 async function exitRace() {
   const wasTest=testMode;testMode=false;document.body.classList.remove('test-drive');el('test-tune').hidden=true;
@@ -534,7 +547,7 @@ function showResults(drivers:Driver[]) {
   finishOpen=true;
   const place=ranked(drivers).findIndex(p=>p.id===(mode==='online'?id:'you'))+1;
   const reward=el('result-reward');reward.textContent='賞金を確認しています…';
-  const pending=mode==='online'?career.finishOnline(room?.raceId,place):career.finishSolo(place);
+  const pending=mode==='online'?career.finishOnline(room?.raceId,place):career.finishSolo(place,soloDifficulty);
   void pending.then(amount=>{reward.textContent=amount===null?'賞金を確認できませんでした。':'獲得賞金 '+amount.toLocaleString('ja-JP')+' CR';});
   el('results').replaceChildren(...ranked(drivers).map(p=>{
     const li=document.createElement('li');
@@ -1052,8 +1065,12 @@ function drawHud(drivers:Driver[],local:Driver,tick:number) {
 const menuDriver:Driver={id:'showroom',name:'YOU',car:0,slot:0,ack:0,state:spawn()};
 function renderFrame(now:number) {
   requestAnimationFrame(renderFrame);
-  const cap=Number(fpsTarget.value);
-  if(cap>0&&now-lastFrame<1000/cap)return;
+  if(rawFrame){const interval=now-rawFrame;if(interval>3&&interval<40)displayMs=displayMs*.94+interval*.06;}rawFrame=now;
+  const cap=Number(fpsTarget.value),period=1000/Math.max(1,cap);
+  if(!frameDue||now-frameDue>period*3)frameDue=now;
+  if(now+.45<frameDue)return;
+  frameDue+=period;
+
   const dt=clamp((now-lastFrame)/1000,0,.25);lastFrame=now;
   let local:Driver|undefined, drivers:Driver[]=[], tick=0;
   if(mode==='menu'){
@@ -1076,6 +1093,6 @@ function renderFrame(now:number) {
   audio.update(local.state,mode!=='menu',effectiveCar(local.car,local.build));
   const roadUsers=mode==='menu'?drivers:drivers.concat(traffic(track,seed,tick,local.state.s,265,reactions));
   const preparing=mode==='online'&&!!room&&['preparing','syncing','arming'].includes(room.phase);
-  if(mode!=='menu'&&!preparing)renderer?.draw(roadUsers,local,false,now,dt);
+  if(mode!=='menu'&&!preparing)renderer?.draw(roadUsers,local,false,now,dt,displayMs);
 }
 requestAnimationFrame(renderFrame);
