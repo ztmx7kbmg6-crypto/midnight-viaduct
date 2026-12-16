@@ -31,8 +31,6 @@ export class GaragePreview {
     const fill=new T.DirectionalLight(0xffffff,1.15);fill.position.set(1,2,-7);this.scene.add(fill);
     const floor=new T.Mesh(new T.PlaneGeometry(200,200),new T.MeshStandardMaterial({color:0x151923,roughness:.82,metalness:.08}));
     floor.rotation.x=-Math.PI/2;floor.position.y=-.025;this.scene.add(floor);
-    const line=new T.Mesh(new T.PlaneGeometry(200,.018),new T.MeshBasicMaterial({color:0xff7650,transparent:true,opacity:.55}));
-    line.rotation.x=-Math.PI/2;line.position.y=.002;this.scene.add(line);
     this.camera.position.set(12,3.0,0);this.camera.lookAt(0,.78,0);
     this.observer=new ResizeObserver(()=>this.resize());this.observer.observe(canvas);
     this.resize();
@@ -93,7 +91,7 @@ export class GaragePreview {
     this.width=width;this.height=height;
     const ratio=Math.min(window.devicePixelRatio||1,1.25);
     this.renderer.setPixelRatio(ratio);this.renderer.setSize(width,height,false);
-    const aspect=width/height,viewHeight=4.35;
+    const aspect=width/height,viewHeight=Math.max(2.65,8/aspect);
     this.camera.left=-viewHeight*aspect/2;this.camera.right=viewHeight*aspect/2;
     this.camera.top=viewHeight/2;this.camera.bottom=-viewHeight/2;
     this.camera.updateProjectionMatrix();this.render();

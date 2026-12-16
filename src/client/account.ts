@@ -45,7 +45,7 @@ export function setupAccount(getSettings:()=>AccountSettings,applySettings:(sett
   let displayedIdentity='';
   function display(){
     const identity=token+'|'+(user?.name??'');if(identity!==displayedIdentity){displayedIdentity=identity;window.dispatchEvent(new Event('mv-account-changed'));}
-    open.textContent=user?'アカウント · '+user.name:'アカウント';
+    el('account-menu-detail').textContent=user?user.name:'Google ログイン・設定の保存';
     actions.hidden=!user;button.hidden=!!user;
     (el('account-load') as HTMLButtonElement).disabled=busy||!profile;
     for(const id of ['account-save','account-logout','account-delete'])(el(id) as HTMLButtonElement).disabled=busy;

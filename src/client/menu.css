@@ -1,0 +1,245 @@
+:root {
+  --ui-bg: #111419;
+  --ui-surface: #1b2028;
+  --ui-border: #ffffff22;
+  --ui-text: #f5f7fb;
+  --ui-muted: #aeb8c7;
+  --ui-accent: #a7d0ff;
+  --ui-font: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic", sans-serif;
+}
+
+#setup-wizard {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+  background: var(--ui-bg);
+  color: var(--ui-text);
+  font-family: var(--ui-font);
+}
+body.driving #setup-wizard { display: none; }
+.wizard-bar, #wizard-footer {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: .65rem max(4vw, env(safe-area-inset-right)) .65rem max(4vw, env(safe-area-inset-left));
+  background: #14181f;
+}
+.wizard-bar { border-bottom: 1px solid var(--ui-border); padding-top: max(.65rem, env(safe-area-inset-top)); }
+#wizard-footer { border-top: 1px solid var(--ui-border); padding-bottom: max(.65rem, env(safe-area-inset-bottom)); }
+.wizard-brand { padding: 0; text-align: left; font-size: clamp(.86rem, 1.6vw, 1.2rem); font-weight: 720; }
+#wizard-tools, .wizard-choices, .home-actions, .wizard-strip {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+}
+#wizard-tools { flex-wrap: wrap; justify-content: flex-end; height: auto; }
+#wallet-display, #wizard-progress { color: var(--ui-muted); font-size: .78rem; font-variant-numeric: tabular-nums; }
+#wallet-display { margin-right: .4rem; }
+#setup-wizard :is(.primary,.secondary), dialog.panel :is(.primary,.secondary), .race-nav .secondary {
+  min-height: 42px;
+  padding: .6rem 1rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font: 650 .84rem/1.2 var(--ui-font);
+  letter-spacing: 0;
+  text-transform: none;
+  box-shadow: none;
+}
+#setup-wizard .primary, dialog.panel .primary { color: #102339; background: var(--ui-accent); }
+#setup-wizard .secondary, dialog.panel .secondary, .race-nav .secondary {
+  color: var(--ui-text);
+  background: #ffffff0f;
+  border-color: var(--ui-border);
+}
+#wizard-tools .secondary { background: transparent; border-color: transparent; }
+#wizard-tools #settings-open { border-color: var(--ui-border); background: #ffffff0e; }
+#setup-wizard button:enabled:hover, dialog.panel button:enabled:hover { filter: brightness(1.15); }
+:is(#setup-wizard, dialog.panel) :is(button, select, input, a, summary):focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+
+.wizard-content { min-height: 0; overflow: auto; scrollbar-width: thin; }
+.wizard-page {
+  width: min(68rem, 100%);
+  margin: auto;
+  padding: clamp(1rem, 3vh, 2rem) max(1.1rem, 4vw);
+}
+.wizard-page h2 { margin: 0 0 .7em; font-size: clamp(1.6rem, 3.4vw, 2.8rem); letter-spacing: -.045em; line-height: 1.15; }
+.title-page { position: relative; display: grid; align-items: center; isolation: isolate; min-height: 100%; width: 100%; margin: 0; padding-inline: max(6vw, env(safe-area-inset-left)); }
+.home-art, .title-page::after { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
+.home-art { object-fit: cover; object-position: 68% 60%; }
+.title-page::after { content: ""; background: linear-gradient(90deg, #080d17ed 0%, #080d17b0 26%, #080d171e 66%); }
+.home-copy { padding-block: 1.2rem; }
+.home-copy h1 { margin: 0; font: 740 clamp(3.4rem, 9.6vw, 9rem)/.91 var(--ui-font); letter-spacing: -.075em; }
+.home-copy p { margin: 1.1rem 0 1.55rem; color: #e0e7f2; font-size: clamp(.87rem, 1.5vw, 1.17rem); line-height: 1.6; }
+.home-actions { flex-wrap: wrap; }
+.home-actions .primary span { margin-left: .5rem; }
+.home-actions .secondary { background: #141d2bd9 !important; }
+
+#wizard-car-preview .garage-preview { height: clamp(140px, 42vh, 440px); border-radius: 20px; }
+#wizard-car-preview .garage-preview::after { display: none; }
+#wizard-car-preview .garage-preview>b { font: 680 clamp(.88rem, 2vw, 1.5rem)/1.15 var(--ui-font); bottom: 12px; right: 16px; }
+.wizard-strip { margin-block: .5rem; }
+#wizard-car-list { flex: 1; min-width: 0; }
+#wizard-car-list #cars { display: flex; overflow-x: auto; gap: .45rem; padding: 4px; scrollbar-width: thin; }
+#wizard-car-list .car-choice { display: flex; flex: 0 0 auto; align-items: center; min-height: 42px; padding: .5rem .8rem; white-space: nowrap; }
+#wizard-car-list .car-choice small, #wizard-car-list .car-choice i,
+#wizard-handling .setup-stage>small { display: none; }
+#wizard-handling .setup-stage { display: grid; grid-template-columns: 1fr 1fr; gap: .55rem 1rem; margin: .75rem 0; }
+#wizard-handling .setup-stage h2, #wizard-handling .steering-title { margin: 0; font-size: .91rem; grid-row: 1; align-self: end; }
+#wizard-handling :is(.transmission-choice,.steering-choice) { min-width: 0; grid-row: 2; }
+#wizard-handling .sensitivity-control { grid-column: 1 / -1; }
+#wizard-handling :is(.transmission-choice,.steering-choice) span { min-height: 52px; }
+#difficulty-label { display: flex; align-items: center; gap: .65rem; margin-top: 1rem; flex-wrap: wrap; font-size: .85rem; }
+#course-preview {
+  min-height: clamp(110px, 29vh, 340px);
+  height: clamp(110px, 29vh, 340px);
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: center;
+  padding: .75rem;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: 20px;
+  margin-bottom: .75rem;
+}
+#course-preview svg { width: 100%; height: 100%; min-height: 0; }
+#course-preview path { stroke: var(--ui-accent); stroke-width: 2; fill: none; stroke-linejoin: round; stroke-linecap: round; }
+#course-preview-details { display: grid; gap: .4rem; padding: .6rem; }
+#course-preview-name { font-size: clamp(.97rem, 2.3vw, 1.65rem); }
+#route-meta { font-size: .77rem; color: var(--ui-muted); }
+#wizard-routes #routes { display: flex; overflow-x: auto; gap: .5rem; padding: 4px; scrollbar-width: thin; }
+#wizard-routes .route { flex: 1 0 8rem; min-height: 56px; display: grid; grid-template: auto auto / 1fr; text-align: center; align-content: center; }
+#wizard-routes .route svg { display: none; }
+#wizard-routes .route b { font-size: .84rem; }
+#wizard-time .time-choice { max-width: 44rem; }
+.wizard-page :is(.route,.car-choice,.sensitivity-control,.transmission-choice span,.steering-choice span,.time-choice span) {
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  box-shadow: none;
+}
+.wizard-page :is([aria-pressed="true"],input:checked + span) { border-color: var(--ui-accent); background: #222f40; }
+.wizard-page :is(.time-choice,.steering-choice,.transmission-choice) input:focus-visible + span { outline: 2px solid var(--ui-accent); }
+.wizard-page input[type="range"] { accent-color: var(--ui-accent); }
+.wizard-page .muted, .wizard-page small { color: var(--ui-muted); }
+
+dialog.panel {
+  width: min(36rem, calc(100% - 2rem));
+  max-height: 90svh;
+  overflow: auto;
+  background: #171b22;
+  color: var(--ui-text);
+  border: 1px solid var(--ui-border);
+  border-radius: 23px;
+  padding: clamp(1rem, 3vw, 1.8rem);
+  font-family: var(--ui-font);
+}
+dialog.panel::backdrop { background: #05070aaa; backdrop-filter: blur(5px); }
+dialog.panel h2 { margin: 0; font-size: clamp(1.35rem, 3vw, 1.75rem); letter-spacing: -.035em; }
+dialog.panel .panel-heading { align-items: center; margin-bottom: 1rem; }
+dialog.panel .icon { border-radius: 50%; background: #ffffff10; width: 38px; height: 38px; }
+dialog.panel input:not([type="color"]), dialog.panel select, #ai-difficulty {
+  color: var(--ui-text);
+  background: #101318;
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+  font: inherit;
+  padding: .6rem .75rem;
+}
+dialog.panel :is(#quality, #fps-target) { font: 650 .82rem var(--ui-font); max-width: none; }
+dialog.panel label { font-size: .85rem; color: var(--ui-muted); }
+#career-dialog label { margin-top: .6rem; }
+#career-balance, #friend-code, dialog.panel .room-title strong { color: var(--ui-accent); }
+#room-dialog #start-room, #room-dialog #leave-room { margin-top: .5rem; }
+dialog.panel .chat-log { border-radius: 10px; margin-top: .75rem; }
+#settings-dialog { width: min(34rem, calc(100% - 2rem)); }
+.settings-group { background: var(--ui-surface); border-radius: 15px; padding-inline: .85rem; }
+.settings-group + .settings-group { margin-top: .85rem; }
+#settings-dialog .settings-row, #settings-dialog :is(.settings-link,#account-open) {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: .8rem;
+  min-height: 49px;
+  padding: .65rem .1rem;
+  color: var(--ui-text);
+  font-size: .92rem;
+  text-align: left;
+}
+.settings-group > * + * { border-top: 1px solid var(--ui-border); }
+.settings-group small { display: block; margin-top: .22rem; color: var(--ui-muted); font-size: .72rem; }
+.settings-row #sound { min-width: 4.25rem; justify-content: center; border-radius: 999px; padding: .55rem .75rem; color: var(--ui-text); background: #303742; font: 680 .84rem var(--ui-font); }
+.settings-row #sound[aria-pressed="true"] { background: var(--ui-accent); color: #102339; }
+.settings-row #sound span { display: inline; }
+#settings-dialog .settings-group button > span:last-child[aria-hidden] { color: var(--ui-muted); }
+#settings-live-note { font-size: .78rem; }
+
+#hud .race-nav { position: absolute; z-index: 2; top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); display: flex; gap: .3rem; }
+#hud .race-nav #exit { position: static; }
+#hud .race-nav .secondary { min-height: 32px; padding: .4rem .62rem; background: #121923da; font-size: .7rem; }
+#hud .race-info { top: max(47px, calc(env(safe-area-inset-top) + 39px)); left: max(12px, env(safe-area-inset-left)); }
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .wizard-bar, #wizard-footer { padding-block: .25rem; }
+  .wizard-bar { padding-top: max(.25rem, env(safe-area-inset-top)); }
+  #wizard-footer { padding-bottom: max(.25rem, env(safe-area-inset-bottom)); }
+  .wizard-page { padding-block: .55rem; }
+  .wizard-page h2 { font-size: 1.35rem; margin-bottom: .45rem; }
+  .home-copy h1 { font-size: clamp(3rem, 9vw, 5rem); }
+  .home-copy p { margin: .65rem 0 .8rem; }
+  #setup-wizard :is(.primary,.secondary) { min-height: 34px; padding: .3rem .75rem; }
+  #wizard-car-preview .garage-preview { height: clamp(96px, 39vh, 170px); }
+  #wizard-car-list .car-choice { min-height: 34px; }
+}
+@media (max-width: 570px) {
+  #wallet-display { display: none; }
+  #wizard-tools { gap: .15rem; }
+  #wizard-tools .secondary { font-size: .72rem; padding-inline: .5rem; }
+  .home-art { object-position: 72% 50%; }
+  .title-page::after { background: linear-gradient(0deg, #080d17f5, #080d177a 48%, #080d170a 82%); }
+  .title-page { align-items: end; padding-bottom: max(3.2rem, env(safe-area-inset-bottom)); }
+  #wizard-handling .setup-stage { display: flex; flex-direction: column; }
+  #wizard-handling .setup-stage :is(h2,.steering-title) { align-self: flex-start; }
+}
+
+.car-preview-caption {
+  position: absolute;
+  bottom: .7rem;
+  right: 1rem;
+  display: grid;
+  gap: .12rem;
+  text-align: right;
+  pointer-events: none;
+  text-shadow: 0 2px 8px #000;
+}
+.car-preview-caption b { font-size: clamp(.85rem, 2vw, 1.5rem); }
+.car-preview-caption #car-spec { color: var(--ui-muted); font: 620 .68rem var(--ui-font); }
+#course-preview-description { color: var(--ui-muted); font-size: .78rem; line-height: 1.4; }
+#wizard-routes .route b { grid-row: 1; font-style: normal; }
+#wizard-routes .route small { grid-row: 2; font-family: var(--ui-font); letter-spacing: 0; }
+#setup-wizard .transmission-choice b, #steering-sensitivity-value { color: var(--ui-accent); }
+#setup-wizard input[type="range"] { accent-color: var(--ui-accent); }
+#setup-wizard .route[aria-pressed="true"], #setup-wizard .car-choice[aria-pressed="true"] { box-shadow: none; }
+#settings-dialog form { margin: 0; }
+
+@media (max-height: 500px) and (min-width: 580px) and (orientation: landscape) {
+  #settings-dialog { width: min(43rem, calc(100% - 2rem)); }
+  #settings-dialog[open] { display: grid; grid-template-columns: 1.2fr 1fr; gap: .7rem; }
+  #settings-dialog .panel-heading, #settings-live-note { grid-column: 1 / -1; margin: 0; }
+  #settings-dialog .settings-group { margin: 0; align-self: start; }
+  #wizard-handling .setup-stage { gap: .35rem .75rem; margin: .5rem 0; }
+  #wizard-handling .sensitivity-control { padding: .35rem; gap: .2rem; }
+  #wizard-handling :is(.transmission-choice,.steering-choice) span { min-height: 42px; padding-block: .35rem; }
+  #difficulty-label { margin-top: .45rem; }
+  #ai-difficulty { padding-block: .35rem; }
+}
+.wizard-choices { flex-wrap: wrap; }
+@media (max-height: 500px) and (min-width: 580px) and (orientation: landscape) {
+  #wizard-handling .sensitivity-control small { display: none; }
+}

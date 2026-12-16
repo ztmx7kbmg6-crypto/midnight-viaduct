@@ -2,11 +2,12 @@ import {setupWizard} from './wizard.js';
 import {effectiveCar,selectedBuild} from '../shared/career.js';
 import {setupCareer} from './player-career.js';
 import './style.css';
+import './menu.css';
 import {traffic} from '../shared/traffic.js';
 import type { GameRender } from './render.js';
 import { DrivingAudio } from './audio.js';
 import { angleDifference, routes, tracks, type Track } from '../shared/tracks.js';
-import { STEP, cars, clamp, finishDistance, spawn, steeringInput, stepButtonSteering, type Driver, type Input, type RoomState, type Reactions, type State } from '../shared/physics.js';
+import { STEP, cars, clamp, finishDistance, neutral, spawn, steeringInput, stepButtonSteering, type Driver, type Input, type RoomState, type Reactions, type State } from '../shared/physics.js';
 import { ARM_TIMEOUT_MS, PREPARE_TIMEOUT_MS, SOLO_START_LEAD_MS, SYNC_TIMEOUT_MS, countdownLabel, epochToPerformanceStart, scheduleRaceStartAt } from '../shared/race-clock.js';
 import {decodePeerPose,decodeRttProbe,encodePeerPose,encodeRttProbe,PEER_POSE_SEND_INTERVAL_MS,peerRetryDelayMs,PeerPoseBuffer,REMOTE_PREDICTION_LIMIT_SECONDS,RemoteRenderContinuity,RemoteSnapshotBuffer,RttWindow,shouldUsePeerPose} from './netcode.js';
 import {stepRemoteMotion} from './remote-motion.js';
@@ -260,10 +261,9 @@ for(const row of routes) {
   const button=document.createElement('button');
   button.className='route'; button.style.setProperty('--route',row.color); button.dataset.id=row.id;
   button.title=row.description;
-  button.innerHTML='<small></small><b></b><span></span><svg viewBox="0 0 98 78" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"/></svg>';
-  button.querySelector('small')!.textContent=row.tag;
-  button.querySelector('b')!.textContent=row.name;
-  button.querySelector('span')!.textContent=row.jp;
+  button.innerHTML='<b></b><small></small><svg viewBox="0 0 98 78" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+  button.querySelector('small')!.textContent=row.name;
+  button.querySelector('b')!.textContent=row.jp;
   const path=button.querySelector('path')!;
   path.setAttribute('d',miniPath(tracks.get(row.id)!)); path.style.color=row.color;
   button.onclick=()=>setTrack(tracks.get(row.id)!);
@@ -286,7 +286,8 @@ function setTrack(next:Track) {
   for(const btn of document.querySelectorAll<HTMLButtonElement>('.route')) btn.setAttribute('aria-pressed',String(btn.dataset.id===track.route.id));
   el('hero-route').querySelector('b')!.textContent=track.route.jp;
   el('hero-route').querySelector('span')!.textContent=track.route.name.toUpperCase();
-  el('route-meta').textContent=(track.length/1000).toFixed(1)+' KM / '+(track.closed?'1 LAP':'SPRINT');
+  el('route-meta').textContent=(track.length/1000).toFixed(1)+' km · '+(track.closed?'1周':'スプリント');
+  el('course-preview-description').textContent=track.route.description;
   selection();
   if(room?.phase==='lobby')send({type:'vote',track:track.route.id,day:day.value==='day',car});
 }
@@ -353,8 +354,6 @@ function setMode(next:typeof mode) {
   simulationFrame=performance.now();simulationAccumulator=0;onlineInputSignature='';
   soloInputSignature='';
   if(next!=='online')stopPhysicsWorker();
-  if(driving){el('hud').append(quality,fpsTarget);}
-  else{el('sound').before(quality);el('wizard-tools').append(fpsTarget);}
   document.body.classList.toggle('driving',driving); el('hud').hidden=!driving;
   if(driving){
     el('speed').textContent='000';el('count').textContent='3';
@@ -464,8 +463,19 @@ el('test-save').onclick=()=>{el('test-status').textContent='保存中…';void a
 el('test-exit').onclick=()=>void exitRace();
 function setSoundButton(enabled:boolean){
   el('sound').setAttribute('aria-pressed',String(enabled));
-  el('sound').querySelector('span')!.textContent='サウンド '+(enabled?'ON':'OFF');
+  el('sound').querySelector('span')!.textContent=enabled?'オン':'オフ';
 }
+const settingsDialog = el<HTMLDialogElement>('settings-dialog');
+function openSettings() {
+  if (settingsDialog.open) return;
+  clearControls();
+  el('settings-live-note').hidden = mode === 'menu';
+  settingsDialog.showModal();
+}
+el('settings-open').onclick = openSettings;
+el('race-settings').onclick = openSettings;
+el('settings-help').onclick = () => el('help').click();
+el('settings-credits').onclick = () => el('credits').click();
 el('sound').onclick=()=>{
   const pending=audio.toggle();
   setSoundButton(audio.enabled);
@@ -492,7 +502,7 @@ function startSolo() {
   releaseGaragePreview();
   void startSoloWhenReady().finally(()=>{
     if(mode==='menu'&&testMode){testMode=false;if(testPreviousTrack)setTrack(testPreviousTrack);testPreviousTrack=undefined;wizard.showHandling();}
-    startingSolo=false;button.disabled=false;button.textContent='選択した設定でスタート　↗';next.disabled=false;next.textContent='開始 →';
+    startingSolo=false;button.disabled=false;button.textContent='選択した設定でスタート　↗';next.disabled=false;next.textContent='レース開始';
     el('startup-status').querySelector('span')!.textContent='スタート時刻に同期しています…';
     el('startup-status').hidden=mode!=='solo'||Date.now()>=soloRaceStartAt-3000;
   });
@@ -846,7 +856,7 @@ let lastTouchSteer=0,lastTouchSteerAt=performance.now(),touchSteerRate=0;
 let lastRawSteer=0,lastRawSteerAt=performance.now(),rawSteerRate=0;
 const bound=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyX','KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','KeyC','KeyP','Escape','Enter'];
 window.addEventListener('keydown',e=>{
-  if(mode==='menu'||roomDialog.open||resultsDialog.open||info.open||!bound.includes(e.code))return;
+  if(mode==='menu'||roomDialog.open||resultsDialog.open||info.open||settingsDialog.open||el<HTMLDialogElement>('account-dialog').open||!bound.includes(e.code))return;
   e.preventDefault();keys.add(e.code);
   if(mode==='solo')sendSoloInput();
   if(e.repeat)return;
@@ -930,6 +940,7 @@ for(const button of document.querySelectorAll<HTMLButtonElement>('#touch button,
   button.onlostpointercapture=e=>release(e.pointerId);
 }
 function readInput():Input{
+  if (settingsDialog.open) return {...neutral,manual:transmission.value==='manual'};
   const held=(control:string,...codes:string[])=>[...touch.values()].includes(control)||codes.some(code=>keys.has(code));
   // A camera looking down the +Z race axis sees negative local X to screen right.
   const pad=Array.from(navigator.getGamepads?.()??[]).find(p=>p?.mapping==='standard');
