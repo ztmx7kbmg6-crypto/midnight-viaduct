@@ -52,12 +52,11 @@ export class GaragePreview {
         this.special=new VisualCar(index,false,undefined,this.compact,build);
         this.model=this.special.object;this.scene.add(this.model);this.resize();this.render();if(status)status.hidden=true;return;
       }
-      const result=await vehicle(cfg.id,cfg.color,this.compact,build?parseInt(build.paint.slice(1),16):undefined,build?.upgrades.aero??0);
+      const result=await vehicle(cfg.id,cfg.color,this.compact,build?parseInt(build.paint.slice(1),16):undefined,build?.upgrades.aero??0,build?.parts?.wheels??0);
       if(this.disposed||token!==this.request){release(result.root);return;}
       if(this.special){this.special.dispose();this.special=null;this.model=null;}
       else if(this.model){this.scene.remove(this.model);release(this.model);}
       this.model=result.root;
-      this.model.rotation.y=0;
       this.scene.add(this.model);
       this.resize();
       this.render();

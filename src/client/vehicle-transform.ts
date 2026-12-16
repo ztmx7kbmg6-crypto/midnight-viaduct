@@ -2,19 +2,20 @@ import * as T from 'three';
 
 const dimensions:Record<string,number>={g500:4.6,'4runner':4.9};
 const realScans=new Set(['458','g500','4runner','mustang-scan']);
-const scannedAxles:Record<string,[number,number,number]>={
-  g500:[.88,1.42,.39],
-  '4runner':[.83,1.39,.39],
-  'mustang-scan':[.79,1.36,.36],
+type Axle = { z:number; radius:number };
+export const scanAxles:Record<string,{width:number; tireWidth:number; front:Axle; rear:Axle}>={
+  g500:{width:.793,tireWidth:.265,front:{z:1.46,radius:.393},rear:{z:-1.265,radius:.398}},
+  '4runner':{width:.791,tireWidth:.312,front:{z:1.64,radius:.397},rear:{z:-1.255,radius:.397}},
+  'mustang-scan':{width:.802,tireWidth:.244,front:{z:1.295,radius:.366},rear:{z:-1.225,radius:.365}},
+  db11:{width:.82,tireWidth:.246,front:{z:1.34,radius:.35},rear:{z:-1.32,radius:.354}},
 };
 
-/** Four x/y/z/radius tuples for photogrammetry meshes whose wheel geometry is fused. */
-export function scanWheelCenters(id:string){
-  const [halfTrack,axle,radius]=scannedAxles[id]??[0,0,0];
-  return new Float32Array([
-    -halfTrack,radius,axle,radius, halfTrack,radius,axle,radius,
-    -halfTrack,radius,-axle,radius, halfTrack,radius,-axle,radius,
-  ]);
+/** Chassis-space centers for the wheels fused into each original scan. */
+export function scanWheelCenters(id:string) {
+  const scan=scanAxles[id];
+  if(!scan)return new Float32Array(16);
+  return new Float32Array([scan.front,scan.rear].flatMap(({z,radius})=>
+    [-scan.width,scan.width].flatMap(x=>[x,radius,z,radius])));
 }
 
 /** Aligns an imported vehicle's forward axis with +Z, centers it, and puts its tires on y=0. */

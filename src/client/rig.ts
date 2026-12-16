@@ -1,5 +1,7 @@
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import * as T from 'three';
+import {tireGeometry,tireMaterial} from './tire.js';
+import {scanAxles} from './vehicle-transform.js';
 
 // Wheel track half-width, front and rear axle distances, lamp offset and height (metres).
 const profiles:Record<string,number[]>={
@@ -29,33 +31,30 @@ const profiles:Record<string,number[]>={
   'yellow-sports-car':[.81,1.23,1.42,.55,.80],
 };
 
-function wheelAssembly(radius:number,side:number,spokes:number){
+function wheelAssembly(radius:number,side:number,spokes:number,width:number,compact:boolean){
   const hub=new T.Group();
   hub.rotation.order='YXZ';
-  const tire=new T.MeshStandardMaterial({color:0x17191c,roughness:.82});
-  const alloy=new T.MeshStandardMaterial({color:0xc3c6cc,metalness:.94,roughness:.23});
-  const ring=new T.Mesh(new T.TorusGeometry(radius-.056,.056,10,48),tire);
-  ring.rotation.y=Math.PI/2;
-  ring.position.x=.093*side;
-  hub.add(ring);
-  const tread=new T.Mesh(new T.CylinderGeometry(radius,radius,.235,48,1,true),tire);
-  tread.rotation.z=Math.PI/2;
-  hub.add(tread);
-  const rim=new T.Mesh(new T.TorusGeometry(radius-.101,.017,8,48),alloy);
-  rim.position.x=.133*side;
+  hub.userData.rollRadius=radius;
+  const tire=tireMaterial();
+  const alloy=new T.MeshStandardMaterial({color:0xc3c6cc,metalness:.86,roughness:.31});
+  alloy.name='replacement-rim';
+  hub.add(new T.Mesh(tireGeometry(radius,width,compact?40:64),tire));
+  const face=width*.49;
+  const rim=new T.Mesh(new T.TorusGeometry(radius*.75,.017,8,compact?32:56),alloy);
+  rim.position.x=face*side;
   rim.rotation.y=Math.PI/2;
   hub.add(rim);
-  const spoke=new T.BoxGeometry(.042,radius-.108,.033);
+  const spoke=new T.BoxGeometry(.025,radius*.67,.035);
   for(let i=0;i<spokes;i++){
     const angle=i*Math.PI*2/spokes;
     const arm=new T.Mesh(spoke,alloy);
-    arm.position.set(.132*side,Math.cos(angle)*.125,Math.sin(angle)*.125);
+    arm.position.set(face*side,Math.cos(angle)*radius*.36,Math.sin(angle)*radius*.36);
     arm.rotation.x=angle;
     hub.add(arm);
   }
   const center=new T.Mesh(new T.CylinderGeometry(.055,.055,.05,16),alloy);
   center.rotation.z=Math.PI/2;
-  center.position.x=.145*side;
+  center.position.x=(face+.013)*side;
   hub.add(center);
   // Each axle rotates independently, but its fixed parts can share two draw calls.
   for(const material of [alloy,tire]){
@@ -96,52 +95,74 @@ function addLights(root:T.Group,body:T.Mesh,rear:boolean,x:number,y:number){
     }
   }
   for(const {parts,material} of groups){
-    if(!parts.length)throw Error('No lamp surface found');
+    if(!parts.length){if(material!==led)material.dispose();continue;}
     root.add(new T.Mesh(mergeGeometries(parts),material));
     for(const part of parts)part.dispose();
   }
   return led;
 }
 
-export function rigCoupe(root:T.Group,id:string,wheels:T.Object3D[],rears:T.MeshPhysicalMaterial[],fronts:T.MeshPhysicalMaterial[]){
+export function rigCoupe(root:T.Group,id:string,wheels:T.Object3D[],rears:T.MeshPhysicalMaterial[],fronts:T.MeshPhysicalMaterial[],compact:boolean){
+  const scan=scanAxles[id];
   const [width,front,rear,lamp,height]=profiles[id];
-  const body=root.children[0] as T.Mesh;
-  const geometry=body.geometry;
-  geometry.applyMatrix4(body.matrixWorld);
-  root.position.setScalar(0);
-  root.scale.setScalar(1);
-  root.updateMatrixWorld(true);
-  const radius=width>.91?.382:.359;
-  const vertices=geometry.getAttribute('position');
-  const index=geometry.getIndex();
-  const kept:number[]=[];
-  const point=new T.Vector3();
-  // Remove the fused wheels while retaining the fenders and the original UV atlas.
-  for(let i=0;i<(index?.count??vertices.count);i+=3){
-    const face=[i,i+1,i+2].map(n=>index?index.getX(n):n);
-    point.setScalar(0);
-    for(const n of face){
-      point.x+=vertices.getX(n)/3;
-      point.y+=vertices.getY(n)/3;
-      point.z+=vertices.getZ(n)/3;
+  const defaultRadius=width>.91?.382:.359;
+  const halfTrack=scan?.width??width;
+  const tireWidth=scan?.tireWidth??.235;
+  const axles=[scan?.front??{z:front,radius:defaultRadius},scan?.rear??{z:-rear,radius:defaultRadius}];
+
+  // Cut the original wheels in chassis coordinates, preserving the body UV atlas.
+  // The scans have wheels in the same mesh as the body and can have several primitives.
+  root.updateWorldMatrix(true,true);
+  const meshParts:T.Mesh[]=[];
+  root.traverse(part=>{if(part instanceof T.Mesh)meshParts.push(part);});
+  const inverse=new T.Matrix4().copy(root.matrixWorld).invert();
+  const point=new T.Vector3(),vertex=new T.Vector3();
+  for(const body of meshParts){
+    const geometry=body.geometry;
+    const vertices=geometry.getAttribute('position');
+    const index=geometry.getIndex();
+    const kept:number[]=[];
+    const transform=body.matrixWorld;
+    const groups=geometry.groups.length?geometry.groups.slice():[{start:0,count:index?.count??vertices.count,materialIndex:0}];
+    const hadGroups=geometry.groups.length>0;
+    geometry.clearGroups();
+    for(const group of groups){
+      const start=kept.length;
+      for(let i=group.start;i+2<group.start+group.count;i+=3){
+        const a=index?index.getX(i):i,b=index?index.getX(i+1):i+1,c=index?index.getX(i+2):i+2;
+        point.fromBufferAttribute(vertices,a).add(vertex.fromBufferAttribute(vertices,b)).add(vertex.fromBufferAttribute(vertices,c));
+        point.multiplyScalar(1/3).applyMatrix4(transform);
+        const axle=point.z>0?axles[0]:axles[1];
+        const cutRadius=axle.radius+(scan ? .045 : .02);
+        const withinArch=Math.hypot(point.y-axle.radius,point.z-axle.z)<cutRadius;
+        if(withinArch&&Math.abs(point.x)>halfTrack-tireWidth*.92)continue;
+        kept.push(a,b,c);
+      }
+      if(hadGroups)geometry.addGroup(start,kept.length-start,group.materialIndex);
     }
-    const dz=point.z-(point.z>0?front:-rear);
-    if(Math.abs(point.x)>width-.21 && Math.hypot(point.y-radius,dz)<radius+.012)continue;
-    kept.push(...face);
+    geometry.setIndex(kept);
   }
-  geometry.setIndex(kept);
-  geometry.computeBoundingSphere();
-  for(const z of [front,-rear])for(const side of [-1,1]){
-    const wheel=wheelAssembly(radius,side,5+id.length%6);
-    wheel.position.set(side*width,radius,z);
-    wheel.name='wheel_'+(z>0?'f':'r')+(side>0?'l':'r');
+
+  // Attach each wheel to an unscaled chassis, with its own axle and contact radius.
+  const chassis=new T.Group();
+  for(const axle of axles)for(const side of [-1,1]){
+    const wheel=wheelAssembly(axle.radius,side,5+id.length%6,tireWidth,compact);
+    wheel.position.set(side*halfTrack,axle.radius,axle.z);
+    wheel.name='wheel_'+(axle.z>0?'f':'r')+(side>0?'l':'r');
     wheels.push(wheel);
-    root.add(wheel);
-    const well=new T.Mesh(new T.CircleGeometry(radius+.03,40),new T.MeshBasicMaterial({color:0x070809,side:T.DoubleSide}));
+    chassis.add(wheel);
+    const well=new T.Mesh(new T.CircleGeometry(axle.radius+.032,40),new T.MeshBasicMaterial({color:0x0b0d10,side:T.DoubleSide}));
     well.rotation.y=Math.PI/2;
-    well.position.set((width-.16)*side,radius+.02,z);
-    root.add(well);
+    well.position.set((halfTrack-tireWidth*.65)*side,axle.radius+.018,axle.z);
+    chassis.add(well);
   }
-  rears.push(addLights(root,body,true,lamp,height));
-  fronts.push(addLights(root,body,false,width*.73,.59));
+  if(!scan||id==='db11'){
+    const body=meshParts[0];
+    rears.push(addLights(chassis,body,true,lamp,height));
+    fronts.push(addLights(chassis,body,false,width*.73,.59));
+  }
+  // Cancel the normalized model's transform for the chassis-space attachments.
+  chassis.matrixAutoUpdate=false;
+  chassis.matrix.copy(inverse);
+  root.add(chassis);
 }

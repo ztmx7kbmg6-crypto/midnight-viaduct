@@ -4,7 +4,7 @@ import {vehicle,release,paint as finish,carbon as fiber,hasMinimumVehicleAsset} 
 import * as T from 'three';
 import { cars, pose, wheelAngle, type State } from '../shared/physics.js';
 import { type Track } from '../shared/tracks.js';
-import {scanWheelCenters} from './vehicle-transform.js';
+import {tireGeometry as roundTire} from './tire.js';
 
 const bodyRings = [
   [-2.22,.90,.57,.22,.13],[-2.04,1.03,.91,.20,.17],[-1.55,1.08,.95,.19,.08],[-.98,1.01,.89,.17,.10],
@@ -31,8 +31,7 @@ function mesh(parent:T.Object3D,geometry:T.BufferGeometry,material:T.Material,x:
 }
 const metal=(color:number,metalness=.55,roughness=.44)=>new T.MeshStandardMaterial({color,metalness,roughness});
 const light=(color:number,power:number)=>new T.MeshBasicMaterial({color:new T.Color(color).multiplyScalar(power)});
-const tireGeometry=new T.CylinderGeometry(.37,.37,.245,26);
-tireGeometry.rotateZ(Math.PI/2);
+const tireGeometry=roundTire(.37,.245,48);
 const discGeometry=new T.CylinderGeometry(.265,.265,.029,24);
 discGeometry.rotateZ(Math.PI/2);
 const gradient=(color:string)=>{
@@ -61,57 +60,22 @@ export class VisualCar {
   private rotor=metal(0x605e58,.81,.31);
   private dents={value:new T.Vector4()};
   private inverseFrame={value:new T.Matrix4()};
-  private scanWheels={value:new Float32Array(16)};
-  private wheelSpin={value:0};
-  private wheelSteer={value:0};
   private bindPanels(root:T.Object3D){
     root.traverse(o=>{
       if(!(o instanceof T.Mesh) || !(o.material instanceof T.MeshPhysicalMaterial))return;
+      for(let parent=o.parent;parent&&parent!==root;parent=parent.parent)if(parent.name.startsWith('wheel_'))return;
       const material=o.material as T.MeshPhysicalMaterial;
       material.onBeforeCompile=shader=>{
         shader.uniforms.crush=this.dents;
         shader.uniforms.toFrame=this.inverseFrame;
-        shader.uniforms.scanWheels=this.scanWheels;
-        shader.uniforms.wheelSpin=this.wheelSpin;
-        shader.uniforms.wheelSteer=this.wheelSteer;
         shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
           uniform vec4 crush;
           uniform mat4 toFrame;
-          uniform vec4 scanWheels[4];
-          uniform float wheelSpin;
-          uniform float wheelSteer;
           varying float panelWear;
           varying vec2 wearCoord;
-          float wheelMask(vec3 relative,float radius){
-            float radial=length(relative.yz);
-            return step(.1,radius)*smoothstep(.055,.12,radial)*(1.-smoothstep(radius+.012,radius+.058,radial))
-              *(1.-smoothstep(.145,.23,abs(relative.x)));
-          }
-          vec3 rotateScanWheel(vec3 point,vec4 wheel,float spin,float steer){
-            vec3 relative=point-wheel.xyz;
-            float mask=wheelMask(relative,wheel.w);
-            float direction=wheel.z>0.?steer:0.;
-            float c=cos(direction),s=sin(direction);
-            vec3 steered=vec3(c*relative.x+s*relative.z,relative.y,-s*relative.x+c*relative.z);
-            c=cos(spin);s=sin(spin);
-            vec3 rolled=vec3(steered.x,c*steered.y-s*steered.z,s*steered.y+c*steered.z);
-            return point+mask*(rolled-relative);
-          }
-          vec3 rotateScanNormal(vec3 point,vec3 n,vec4 wheel,float spin,float steer){
-            vec3 relative=point-wheel.xyz;
-            float mask=wheelMask(relative,wheel.w);
-            float direction=wheel.z>0.?steer:0.;
-            float c=cos(direction),s=sin(direction);
-            vec3 steered=vec3(c*n.x+s*n.z,n.y,-s*n.x+c*n.z);
-            c=cos(spin);s=sin(spin);
-            vec3 rolled=vec3(steered.x,c*steered.y-s*steered.z,s*steered.y+c*steered.z);
-            return normalize(mix(n,rolled,mask));
-          }
         `).replace('#include <begin_vertex>',`#include <begin_vertex>
           mat4 chassis=toFrame*modelMatrix;
-          vec3 sourcePanel=(chassis*vec4(position,1.)).xyz;
-          vec3 panel=sourcePanel;
-          for(int i=0;i<4;i++)panel=rotateScanWheel(panel,scanWheels[i],wheelSpin,wheelSteer);
+          vec3 panel=(chassis*vec4(position,1.)).xyz;
           float side=panel.x<0.?crush.x:crush.y;
           float endDamage=panel.z<0.?crush.z:crush.w;
           float bodyHeight=smoothstep(.16,.36,panel.y)*(1.-smoothstep(1.08,1.4,panel.y));
@@ -123,22 +87,18 @@ export class VisualCar {
           vec3 delta=vec3(-sign(panel.x)*side*.075*sideZone,
             side*.008*sin(panel.z*18.)*sideZone,
             -sign(panel.z)*endDamage*.12*endZone);
-          transformed+=inverse(mat3(chassis))*(panel-sourcePanel+delta*fold);
-        `).replace('#include <beginnormal_vertex>',`#include <beginnormal_vertex>
-          mat4 normalChassis=toFrame*modelMatrix;
-          vec3 normalPanelPosition=(normalChassis*vec4(position,1.)).xyz;
-          vec3 normalPanel=normalize(mat3(normalChassis)*normal);
-          for(int i=0;i<4;i++)normalPanel=rotateScanNormal(normalPanelPosition,normalPanel,scanWheels[i],wheelSpin,wheelSteer);
-          objectNormal=normalize(inverse(mat3(normalChassis))*normalPanel);
+          transformed+=inverse(mat3(chassis))*(delta*fold);
         `);
         shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
           varying float panelWear;
           varying vec2 wearCoord;
         `).replace('#include <color_fragment>',`#include <color_fragment>
           float grit=fract(sin(dot(floor(wearCoord*63.),vec2(12.9898,78.233)))*43758.5453);
+          float detail=1.-smoothstep(.035,.10,length(fwidth(wearCoord)));
+          grit=mix(.5,grit,detail);
           float visibleWear=pow(max(panelWear,0.),.62);
           float scratchNoise=fract(sin(dot(floor(wearCoord*vec2(10.,73.)),vec2(12.9898,78.233)))*43758.5453);
-          float scratches=step(.965,scratchNoise)*smoothstep(.02,.15,panelWear);
+          float scratches=step(.965,scratchNoise)*detail*smoothstep(.02,.15,panelWear);
           float scrape=visibleWear*(.44+.16*grit)+scratches*.55;
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.16,.17,.18),min(.72,scrape*.72));
         `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
@@ -168,7 +128,6 @@ export class VisualCar {
       return;
     }
     const cfg=cars[index];
-    this.scanWheels.value.set(scanWheelCenters(cfg.id));
     const paint=finish(build?parseInt(build.paint.slice(1),16):cfg.color);
     const carbon=fiber(), accent=metal(0x2a3039,.76,.3), rubber=metal(0x14151a,.01,.93);
     const window=metal(0x142435,.62,.24); window.side=T.DoubleSide;
@@ -236,7 +195,7 @@ export class VisualCar {
         for(const x of [-.63,.63])mesh(this.extras,new T.BoxGeometry(.07,height-.86,.14),trim,x,(height+.86)/2,-1.91);
         mesh(this.extras,new T.BoxGeometry(1.65+parts.wing*.12,.075,.23+parts.wing*.045),trim,0,height,-1.94);
       }
-      if(parts.wheels>0){
+      if(parts.wheels>0&&cfg.id==='ramjet-omega'){
         const rim=metal([0,0x444953,0xc49b48,0x171a20][parts.wheels],.74,.29);
         for(const x of [-1.13,1.13])for(const z of [-1.38,1.35]){
           const cap=mesh(this.extras,new T.CylinderGeometry(.19,.19,.023,12),rim,x,.38,z);cap.rotation.z=Math.PI/2;
@@ -267,7 +226,7 @@ export class VisualCar {
   private async loadModel(id:string,color:number,minimum:boolean){
     const request=++this.modelRequest;
     try{
-      const model=await vehicle(id,color,minimum,this.build?parseInt(this.build.paint.slice(1),16):undefined,this.build?.upgrades.aero??0);
+      const model=await vehicle(id,color,minimum,this.build?parseInt(this.build.paint.slice(1),16):undefined,this.build?.upgrades.aero??0,this.build?.parts?.wheels??0);
       if(this.retired||request!==this.modelRequest){release(model.root);return;}
       if(this.imported){this.imported.root.removeFromParent();release(this.imported.root);this.imported=undefined;}
       this.imported=model;
@@ -304,12 +263,9 @@ export class VisualCar {
   update(v:State,track:Track,elapsed:number,dt:number) {
     if(this.imported){
       for(const wheel of this.imported.wheels){
-        wheel.rotation.x+=(this.imported.root.rotation.y===0?1:-1)*v.speed*dt/.356;
+        const direction=wheel.userData.spinDirection??1;
+        wheel.rotation.x=(wheel.rotation.x+direction*v.speed*dt/(wheel.userData.rollRadius??.356))%(Math.PI*2);
         if(wheel.name.startsWith('wheel_f'))wheel.rotation.y=wheelAngle(v.steer,v.speed);
-      }
-      if(this.imported.wheels.length===0&&this.scanWheels.value[3]>0){
-        this.wheelSpin.value=(this.wheelSpin.value+v.speed*dt/this.scanWheels.value[3])%(Math.PI*2);
-        this.wheelSteer.value=wheelAngle(v.steer,v.speed);
       }
       for(const m of this.imported.rears)m.emissiveIntensity=v.braking?6:v.lights?2:.12;
       for(const m of this.imported.fronts)m.emissiveIntensity=v.lights?4:0;
